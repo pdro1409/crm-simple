@@ -1,7 +1,11 @@
 -- Envio avançado: assinatura do atendente, reações com emoji e mensagens agendadas.
+-- Vem depois de 20261208161254_automacoes.sql: as funções recriadas aqui (registrar_mensagem_enviada e
+-- registrar_mensagem_recebida) partem das versões da migration de automações e só acrescentam a assinatura.
+-- confirmar_envio, falhar_envio, atualizar_status_mensagem e os triggers de evento de automação não mudam.
 -- Locks antes de qualquer DDL, na ordem em que a aplicação trava (leads → conversas → mensagens;
 -- contas e membros só são lidos ou referenciados por FK depois). auth.users entra por causa da FK de
 -- mensagem_reacoes.usuario_id (share row exclusive basta para criar a FK e não bloqueia leituras).
+-- As tabelas de automação não entram: esta migration não muda nenhuma delas (só corpos de função as citam).
 -- Se a aplicação abortar por lock_timeout ou deadlock, nada fica pela metade: basta reaplicar.
 -- Transação explícita: set local e lock table valem para o arquivo inteiro, seja qual for o aplicador.
 begin;
@@ -25,11 +29,17 @@ alter table public.membros
 alter table public.mensagens
   add column assinatura text check (assinatura is null or length(assinatura) between 1 and 120);
 
--- Envio pelo CRM com a assinatura. A assinatura muda a lista de argumentos: a versão antiga sai.
-drop function public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text);
+-- Envio (CRM ou automação) com a assinatura. Base: a versão de 20261208161254_automacoes.sql, com
+-- p_assinatura acrescentado no fim. A versão de 9 argumentos sai e nenhum overload fica: chamadas
+-- posicionais com p_origem (automacao_iniciar_envio, 9 argumentos) e chamadas nomeadas do PostgREST
+-- (a API, com ou sem p_origem/p_assinatura) resolvem para a única função, sem PGRST203.
+drop function public.registrar_mensagem_enviada(
+  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem);
 
--- Registra mensagem enviada pelo CRM (status pendente) e atualiza prévias.
--- Atribui o responsável se a conversa não tem um.
+-- Registra mensagem enviada (status pendente) e atualiza prévias.
+--  * p_origem 'crm' (padrão): atribui o responsável se a conversa não tem um e zera nao_lidas.
+--  * p_origem 'automacao': não mexe no responsável nem em nao_lidas; p_usuario_id pode ser nulo.
+--  * p_assinatura: nome que vai como prefixo "*{nome}:*\n" no WhatsApp; mensagens.texto fica sem ele.
 -- Trava na mesma ordem de registrar_mensagem_recebida (advisory → lead → conversa) para não haver deadlock.
 create or replace function public.registrar_mensagem_enviada(
   p_conta_id uuid,
@@ -40,6 +50,7 @@ create or replace function public.registrar_mensagem_enviada(
   p_midia_path text default null,
   p_midia_mime text default null,
   p_midia_nome text default null,
+  p_origem public.mensagem_origem default 'crm',
   p_assinatura text default null
 )
 returns uuid
@@ -50,7 +61,13 @@ declare
   v_telefone text;
   v_msg uuid;
   v_previa text;
+  v_automacao boolean;
 begin
+  if p_origem is null or p_origem not in ('crm', 'automacao') then
+    raise exception 'origem_invalida' using errcode = '22023';
+  end if;
+  v_automacao := p_origem = 'automacao';
+
   select l.telefone into v_telefone
     from public.conversas c join public.leads l on l.id = c.lead_id
    where c.id = p_conversa_id and c.conta_id = p_conta_id;
@@ -65,7 +82,7 @@ begin
   insert into public.mensagens
     (conta_id, conversa_id, direcao, origem, tipo, texto, midia_path, midia_mime, midia_nome, status, enviado_por, assinatura)
   values
-    (v_conversa.conta_id, v_conversa.id, 'saida', 'crm', p_tipo, p_texto, p_midia_path, p_midia_mime, p_midia_nome,
+    (v_conversa.conta_id, v_conversa.id, 'saida', p_origem, p_tipo, p_texto, p_midia_path, p_midia_mime, p_midia_nome,
      'pendente', p_usuario_id, nullif(trim(p_assinatura), ''))
   returning id into v_msg;
 
@@ -74,8 +91,8 @@ begin
   update public.conversas
      set ultima_mensagem_em = now(),
          ultima_mensagem_previa = v_previa,
-         nao_lidas = 0,
-         responsavel_id = coalesce(responsavel_id, p_usuario_id)
+         nao_lidas = case when v_automacao then nao_lidas else 0 end,
+         responsavel_id = case when v_automacao then responsavel_id else coalesce(responsavel_id, p_usuario_id) end
    where id = v_conversa.id;
 
   update public.leads
@@ -86,9 +103,11 @@ begin
 end;
 $$;
 
-revoke execute on function public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, text)
+revoke execute on function public.registrar_mensagem_enviada(
+  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)
   from public, anon, authenticated;
-grant execute on function public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, text)
+grant execute on function public.registrar_mensagem_enviada(
+  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)
   to service_role;
 
 -- Texto que o WhatsApp recebeu para uma mensagem assinada: "*{nome}:*" e, se houver texto, "\n{texto}".
@@ -105,9 +124,9 @@ $$;
 revoke execute on function public.texto_assinado(text, text) from public, anon, authenticated;
 grant execute on function public.texto_assinado(text, text) to service_role;
 
--- REGRA CENTRAL. Igual à da fundação; só muda a conciliação do eco (fromMe) de envio que ficou sem
--- confirmação: a mensagem assinada chega da Evolution com o prefixo "*{nome}:*\n", e o banco guarda
--- o texto sem ele. Mensagem sem assinatura casa pelo texto puro; mensagem assinada só casa com o texto
+-- REGRA CENTRAL. Igual à de 20261208161254_automacoes.sql (evento lead_novo, eco casando com 'crm' ou
+-- 'automacao'); só muda a conciliação do eco (fromMe) de envio que ficou sem confirmação: a mensagem
+-- assinada chega da Evolution com o prefixo "*{nome}:*\n", e o banco guarda o texto sem ele. Mensagem sem assinatura casa pelo texto puro; mensagem assinada só casa com o texto
 -- com o prefixo da própria assinatura (o CRM sempre envia o prefixo, então um eco sem ele é outra mensagem,
 -- escrita no celular, e entra como mensagem do celular).
 create or replace function public.registrar_mensagem_recebida(
@@ -183,6 +202,8 @@ begin
     insert into public.lead_movimentos (conta_id, lead_id, de_etapa_id, para_etapa_id, de_etapa_nome, para_etapa_nome, motivo)
       select v_lead.conta_id, v_lead.id, null, e.id, null, e.nome, 'entrada'
         from public.etapas e where e.id = v_entrada;
+    insert into public.automacao_eventos (conta_id, tipo, lead_id, dados)
+      values (v_lead.conta_id, 'lead_novo', v_lead.id, jsonb_build_object('conexao_id', v_conexao.id));
     v_lead_criado := true;
   elsif not p_from_me then
     select tipo into v_etapa_tipo from public.etapas where id = v_lead.etapa_id;
@@ -200,8 +221,8 @@ begin
     on conflict (lead_id, conexao_id) do nothing;
   select id into v_conversa from public.conversas where lead_id = v_lead.id and conexao_id = v_conexao.id;
 
-  -- Eco de envio do CRM cuja confirmação se perdeu (timeout do provedor): casa com a mensagem
-  -- pendente/falha sem externo_id, do mesmo tipo e texto, dos últimos 10 minutos.
+  -- Eco de envio do CRM ou de automação cuja confirmação se perdeu (timeout do provedor): casa com a
+  -- mensagem pendente/falha sem externo_id, do mesmo tipo e texto, dos últimos 10 minutos.
   -- Texto: o eco de mensagem assinada vem com o prefixo da assinatura.
   if p_from_me and p_externo_id is not null then
     update public.mensagens m
@@ -209,7 +230,7 @@ begin
      where m.id = (
        select m2.id from public.mensagens m2
         where m2.conversa_id = v_conversa
-          and m2.origem = 'crm'
+          and m2.origem in ('crm', 'automacao')
           and m2.externo_id is null
           and m2.status in ('pendente', 'falhou')
           and m2.tipo = p_tipo

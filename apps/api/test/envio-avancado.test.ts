@@ -182,6 +182,9 @@ describe('envio avançado', () => {
         (await amb.admin.from(t).select('id', { count: 'exact', head: true }).eq('conta_id', contaId)).count;
       const antesMsgs = await contar('mensagens');
       const antesMovs = await contar('lead_movimentos');
+      const contarEventos = async () =>
+        (await amb.admin.from('automacao_eventos').select('id', { count: 'exact', head: true }).eq('conta_id', contaId)).count;
+      const antesEventos = await contarEventos();
 
       expect((await amb.webhook(webhook, reacao(enviada.body.externo_id, '👍'))).status).toBe(200);
       await amb.webhook(webhook, reacao(enviada.body.externo_id, '❤️'));
@@ -202,6 +205,8 @@ describe('envio avançado', () => {
         .select('id', { count: 'exact', head: true })
         .eq('mensagem_id', enviada.body.id);
       expect(count).toBe(0);
+      // Reação não é mensagem: não gera evento de automação (nem mensagem_recebida, nem movimento).
+      expect(await contarEventos()).toBe(antesEventos);
     });
 
     it('recebida do celular (fromMe) vira autor usuario sem usuario_id; mensagem desconhecida é ignorada', async () => {
@@ -461,6 +466,15 @@ describe('envio avançado', () => {
       expect(porId.get(futura.id)).toMatchObject({ status: 'pendente', mensagem_id: null });
       const { data: msg } = await amb.admin.from('mensagens').select('*').eq('id', porId.get(t.id)!.mensagem_id!).single();
       expect(msg).toMatchObject({ origem: 'crm', status: 'enviada', enviado_por: admin.id, texto: 'vencida' });
+      // Agendada enviada é um envio do CRM como outro qualquer: saída não gera evento de automação; só a
+      // mensagem do lead (LEAD-1) gerou mensagem_recebida.
+      const { data: eventos } = await amb.admin
+        .from('automacao_eventos')
+        .select('tipo, dados')
+        .eq('conta_id', contaId)
+        .eq('tipo', 'mensagem_recebida');
+      expect(eventos).toHaveLength(1);
+      expect((eventos![0]!.dados as { mensagem_id: string }).mensagem_id).not.toBe(msg!.id);
 
       expect(await executarCicloAgendadas(deps, { contaId, agora: relogio })).toEqual({ enviadas: 0, falhas: 0, recuperadas: 0 });
       expect(amb.fake.enviosTexto).toHaveLength(1);

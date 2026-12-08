@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
+select plan(61);
 
 -- Conta R: admin, atendente 1 (vê a conexão), atendente 2 (sem acesso). Conta S: outra empresa.
 insert into auth.users (id, email) values
@@ -85,6 +85,48 @@ select is(
 update public.conversas set nao_lidas = 0 where id = :'conv';
 
 -- ---------------------------------------------------------------------------
+-- Convivência com as automações (20261208161254_automacoes.sql)
+-- ---------------------------------------------------------------------------
+-- Mensagem do lead continua gerando os eventos (lead novo + mensagem recebida) com a regra central desta migration.
+select is((select count(*)::int from public.automacao_eventos where lead_id = :'lead' and tipo = 'lead_novo'), 1,
+  'lead criado por mensagem gera lead_novo');
+select is(
+  (select dados ->> 'mensagem_id' from public.automacao_eventos where lead_id = :'lead' and tipo = 'mensagem_recebida'),
+  :'msg', 'mensagem do lead gera mensagem_recebida');
+-- Saída (CRM assinada, eco conciliado, eco do celular) não gera evento de mensagem, como nas automações.
+select is((select count(*)::int from public.automacao_eventos where lead_id = :'lead' and tipo = 'mensagem_recebida'), 1,
+  'envios assinados, ecos e mensagens do celular não geram mensagem_recebida');
+
+-- Assinatura e origem juntas: a função é uma só (sem overload); posicional com p_origem continua valendo.
+select is(
+  (select count(*)::int from pg_proc where proname = 'registrar_mensagem_enviada' and pronamespace = 'public'::regnamespace),
+  1, 'registrar_mensagem_enviada sem overload');
+select public.registrar_mensagem_enviada(:'conta', :'conv', null, 'texto', 'da automação', null, null, null, 'automacao')
+  as auto1 \gset
+select results_eq(
+  $$select origem::text, assinatura, enviado_por from public.mensagens where id = '$$ || :'auto1' || $$'$$,
+  $$values ('automacao', null::text, null::uuid)$$,
+  'chamada posicional da automação (9 argumentos) grava origem automacao sem assinatura');
+select is(
+  (select mensagem_id from public.registrar_mensagem_recebida(
+    '00000000-0000-0000-0000-0000000c02a1', '5511966660001', null, 'ECO-AUTO', true, 'texto', 'da automação')),
+  :'auto1'::uuid, 'eco de mensagem de automação concilia com a pendente');
+select public.registrar_mensagem_enviada(:'conta', :'conv', '00000000-0000-0000-0000-0000000002a2', 'texto', 'nomeada',
+  p_origem => 'crm', p_assinatura => 'At 1') as nomeada \gset
+select results_eq(
+  $$select origem::text, assinatura from public.mensagens where id = '$$ || :'nomeada' || $$'$$,
+  $$values ('crm', 'At 1')$$,
+  'chamada nomeada com p_origem e p_assinatura');
+select throws_ok(
+  format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, p_origem => %L, p_assinatura => %L)',
+    :'conta', :'conv', 'texto', 'x', 'lead', 'Ana'),
+  '22023', 'origem_invalida', 'origem inválida continua recusada com assinatura');
+select is((select count(*)::int from public.automacao_eventos where lead_id = :'lead' and tipo = 'mensagem_recebida'), 1,
+  'envio de automação e envio assinado não geram mensagem_recebida');
+select count(*)::int as eventos_antes_reacao from public.automacao_eventos where conta_id = :'conta' \gset
+update public.conversas set nao_lidas = 0 where id = :'conv';
+
+-- ---------------------------------------------------------------------------
 -- registrar_reacao
 -- ---------------------------------------------------------------------------
 select (select row(c.*)::text from public.conversas c where c.id = :'conv') as conv_antes \gset
@@ -114,6 +156,8 @@ select is((select row(l.*)::text from public.leads l where l.id = :'lead'), :'le
   'reação não mexe no lead nem reabre do ganho');
 select is((select count(*)::int from public.lead_movimentos where lead_id = :'lead'), :movs, 'reação não cria movimento');
 select is((select count(*)::int from public.mensagens where conta_id = :'conta'), :msgs, 'reação não cria mensagem');
+select is((select count(*)::int from public.automacao_eventos where conta_id = :'conta'), :eventos_antes_reacao,
+  'reação não gera evento de automação');
 
 -- Outra conta: mesmo telefone e mesmo externo_id, conexão da conta S → não acha a mensagem da conta R.
 select is(public.registrar_reacao('00000000-0000-0000-0000-0000000c02b1', '5511966660001', 'R1', false, '👍'),
@@ -172,6 +216,21 @@ select is((select count(*)::int from public.reservar_agendadas(10, now() + inter
 select is((select count(*)::int from public.recuperar_agendadas_presas(now() + interval '11 minutes', 10, :'conta')), 2,
   'presas há mais de 10 min viram falhou (a reservada no relógio adiantado ainda não)');
 
+select is((select count(*)::int from public.automacao_eventos where conta_id = :'conta'), :eventos_antes_reacao,
+  'reações (do lead, do celular e remoção) não geram evento de automação');
+
+-- Depois de tudo isso, a mensagem nova do lead continua gerando o evento (e reentra do ganho no funil).
+select mensagem_id as msg2, reentrou from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02a1', '5511966660001', null, 'R2', false, 'texto', 'voltei') \gset
+select is(
+  (select count(*)::int from public.automacao_eventos
+    where lead_id = :'lead' and tipo = 'mensagem_recebida' and dados ->> 'mensagem_id' = :'msg2'), 1,
+  'nova mensagem do lead gera mensagem_recebida');
+select is(
+  (select count(*)::int from public.automacao_eventos
+    where lead_id = :'lead' and tipo = 'lead_entrou_etapa' and dados ->> 'motivo' = 'reentrada_automatica'), 1,
+  'reentrada do ganho gera lead_entrou_etapa');
+
 -- ---------------------------------------------------------------------------
 -- RLS e permissões
 -- ---------------------------------------------------------------------------
@@ -207,7 +266,8 @@ select is(
   or has_function_privilege('authenticated', 'public.reservar_agendadas(integer, timestamptz, uuid)', 'execute')
   or has_function_privilege('authenticated', 'public.recuperar_agendadas_presas(timestamptz, integer, uuid)', 'execute')
   or has_function_privilege('authenticated',
-    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, text)', 'execute'),
+    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)',
+    'execute'),
   false, 'authenticated não executa as funções novas');
 select throws_ok($$select public.reservar_agendadas(10)$$, '42501', null, 'chamar reservar_agendadas dá permissão negada');
 
