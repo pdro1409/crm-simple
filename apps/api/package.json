@@ -12,7 +12,8 @@
     "start": "node dist/server.js",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "criar-conta": "tsx --env-file-if-exists=.env src/scripts/criar-conta.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

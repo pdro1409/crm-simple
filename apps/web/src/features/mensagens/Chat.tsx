@@ -1,16 +1,37 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Link } from 'react-router'
-import { ArrowLeft, PanelRight, WifiOff } from 'lucide-react'
-import { EstadoErro, EstadoVazio } from '@/components/estado'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  MessageSquarePlus,
+  PanelRight,
+  PanelRightClose,
+  UserRoundCheck,
+  WifiOff,
+} from 'lucide-react'
+import { EstadoErro } from '@/components/estado'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { Dica } from '@/components/ui/tooltip'
 import { chaveDia, formatarTelefone, nomeOuTelefone, rotuloDia } from '@/lib/formato'
-import { useMapaConexoes } from '../conexoes/hooks'
+import { useFotoLead } from '@/lib/fotos-leads'
+import { useRede } from '@/lib/online'
+import type { Conexao } from '@/lib/tipos'
+import { cn } from '@/lib/utils'
+import { useEuObrigatorio } from '../auth/sessao'
+import { CAMINHO_CONEXOES } from '../config/secoes'
+import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
+import { useMapaPermissoes } from '../permissoes/hooks'
 import { Bolha } from './Bolha'
+import { useAssumidaPorOutro } from './hooks-assumida'
 import { CaixaEnvio } from './CaixaEnvio'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
+import { useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
+import { SeletorNumero } from './SeletorNumero'
+import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
+import { TagsCabecalho } from './TagsCabecalho'
 import {
   achatarMensagens,
   useEnviarMensagem,
@@ -20,41 +41,169 @@ import {
   type MensagemVista,
 } from './hooks-mensagens'
 
-export function Chat({ conversa, aoAbrirPainel }: { conversa: ConversaDetalhe; aoAbrirPainel: () => void }) {
-  const conexao = useMapaConexoes().get(conversa.conexao_id)
+export function Chat({
+  conversa,
+  painelAberto,
+  aoAlternarPainel,
+}: {
+  conversa: ConversaDetalhe
+  painelAberto: boolean
+  aoAlternarPainel: () => void
+}) {
+  const eu = useEuObrigatorio()
+  const admin = eu.papel === 'admin'
+  const navegar = useNavigate()
+  const { data: conexoes = [] } = useConexoes()
+  const mapaConexoes = useMapaConexoes()
+  const permissoes = useMapaPermissoes()
+  const conversasLead = useConversasDoLead(conversa.lead_id)
+  // Número escolhido no seletor que ainda não tem conversa: mostra o chat vazio de "nova conversa".
+  const [novaPor, setNovaPor] = useState<string | null>(null)
+  const conexao = mapaConexoes.get(novaPor ?? conversa.conexao_id)
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
+  const foto = useFotoLead(conversa.lead.foto_path)
   const desconectada = conexao && conexao.status !== 'conectado'
+  // Bloqueia só quando o usuário deixa de enxergar a conversa (não é admin, não tem ver_todas no número
+  // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
+  const { nome: assumidaPor, bloqueada } = useAssumidaPorOutro(conversa, { usuarioId: eu.usuarioId, admin }, permissoes)
+
+  const opcoes = useMemo(() => {
+    const doLead = conversasLead.data ?? []
+    const comAtual = doLead.some((c) => c.id === conversa.id)
+      ? doLead
+      : [...doLead, { id: conversa.id, conexao_id: conversa.conexao_id }]
+    return montarOpcoesNumero({ conexoes, conversasDoLead: comAtual, permissoes, admin })
+  }, [conexoes, conversasLead.data, conversa.id, conversa.conexao_id, permissoes, admin])
+
+  function aoEscolherNumero(o: OpcaoNumero) {
+    if (o.acao === 'iniciar') {
+      setNovaPor(o.conexaoId)
+    } else if (o.acao === 'abrir' && o.conversaId) {
+      setNovaPor(null)
+      if (o.conversaId !== conversa.id) void navegar(`/mensagens/${o.conversaId}`)
+    }
+  }
 
   useMarcarComoLida(conversa)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex min-h-14 items-center gap-3 border-b border-borda bg-superficie px-3 py-2">
+      <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-borda bg-superficie px-2 py-2 md:px-4">
         <Button asChild variant="fantasma" tamanho="icone" className="md:hidden">
           <Link to="/mensagens" aria-label="Voltar para a lista">
             <ArrowLeft />
           </Link>
         </Button>
-        <Avatar nome={nome} />
+        <button type="button" tabIndex={-1} aria-hidden onClick={aoAlternarPainel} className="shrink-0 rounded-full">
+          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-10" />
+        </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{nome}</p>
-          <p className="truncate text-xs text-texto-3">
-            {formatarTelefone(conversa.lead.telefone)}
-            {conexao ? ` · ${conexao.nome}` : ''}
-          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={aoAlternarPainel}
+              className="min-w-0 truncate rounded-ui text-left text-[15px] font-semibold"
+              aria-label={`Dados de ${nome}`}
+            >
+              {nome}
+            </button>
+            {opcoes.some((o) => o.conexaoId === conexao?.id) ? (
+              <SeletorNumero opcoes={opcoes} atual={conexao!.id} aoEscolher={aoEscolherNumero} />
+            ) : conexao ? (
+              <span className="shrink-0 truncate text-xs text-texto-3">{conexao.nome}</span>
+            ) : null}
+          </div>
+          <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-xs tabular-nums text-texto-3">{formatarTelefone(conversa.lead.telefone)}</span>
+            <TagsCabecalho leadId={conversa.lead_id} />
+          </div>
         </div>
-        <Button variant="fantasma" tamanho="icone" className="xl:hidden" aria-label="Dados do lead" onClick={aoAbrirPainel}>
-          <PanelRight />
-        </Button>
+        <Dica texto={painelAberto ? 'Fechar dados do lead' : 'Dados do lead'} lado="bottom">
+          <Button
+            variant="fantasma"
+            tamanho="icone"
+            aria-label="Dados do lead"
+            aria-pressed={painelAberto}
+            onClick={aoAlternarPainel}
+            className={cn(painelAberto && 'bg-hover text-texto')}
+          >
+            {painelAberto ? <PanelRightClose /> : <PanelRight />}
+          </Button>
+        </Dica>
       </header>
       {desconectada ? (
         <div role="status" className="flex items-center gap-2 border-b border-aviso-borda bg-aviso-suave px-4 py-2 text-[13px] text-aviso-texto">
           <WifiOff className="size-4 shrink-0" aria-hidden />
-          Conexão desconectada — mensagens não serão entregues
+          <span className="flex-1">
+            O número <strong className="font-semibold">{conexao.nome}</strong> está desconectado. As mensagens não serão entregues.
+          </span>
+          {admin ? (
+            <Button asChild variant="secundaria" tamanho="sm">
+              <Link to={CAMINHO_CONEXOES}>Reconectar</Link>
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      <Historico key={conversa.id} conversaId={conversa.id} />
+      {novaPor ? (
+        <NovaConversa key={novaPor} leadId={conversa.lead_id} conexaoId={novaPor} conexao={conexao} />
+      ) : (
+        <>
+          {assumidaPor ? (
+            <div role="status" className="flex items-center gap-2 border-b border-borda bg-primaria-suave px-4 py-2 text-[13px] text-primaria-texto">
+              <UserRoundCheck className="size-4 shrink-0" aria-hidden />
+              Esta conversa foi assumida por {assumidaPor}.
+            </div>
+          ) : null}
+          <Historico key={conversa.id} conversaId={conversa.id} bloqueada={bloqueada} />
+        </>
+      )}
     </div>
+  )
+}
+
+/** Chat vazio de um número sem conversa com o lead: a primeira mensagem cria a conversa. */
+export function NovaConversa({
+  leadId,
+  conexaoId,
+  conexao,
+}: {
+  leadId: string
+  conexaoId: string
+  conexao: Pick<Conexao, 'nome' | 'numero' | 'status'> | undefined
+}) {
+  const iniciar = useIniciarConversa(leadId)
+  const { online } = useRede()
+  const rotulo = conexao ? [conexao.nome, conexao.numero ? formatarTelefone(conexao.numero) : null].filter(Boolean).join(' · ') : ''
+  const motivo = !online
+    ? 'Sem conexão com a internet'
+    : conexao?.status !== 'conectado'
+      ? 'O número está desconectado'
+      : iniciar.isPending
+        ? 'Iniciando conversa…'
+        : undefined
+
+  return (
+    <>
+      <div role="status" className="flex items-center gap-2 border-b border-borda bg-primaria-suave px-4 py-2 text-[13px] text-primaria-texto">
+        <MessageSquarePlus className="size-4 shrink-0" aria-hidden />
+        A primeira mensagem inicia a conversa por este número.
+      </div>
+      <div className="fundo-chat flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-3 py-2">
+        <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-[13px] font-medium text-texto shadow-bolha">
+          Nova conversa por {rotulo}
+        </span>
+        <span className="flex max-w-sm items-center gap-1.5 rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">
+          <AlertTriangle className="size-3 shrink-0" aria-hidden />
+          Mensagens iniciadas pelo CRM aumentam o risco de bloqueio do número.
+        </span>
+      </div>
+      <CaixaEnvio
+        desabilitado={Boolean(motivo)}
+        motivoDesabilitado={motivo}
+        aoEnviarTexto={(texto) => iniciar.mutateAsync({ conexaoId, envio: { tipo: 'texto', texto } })}
+        aoEnviarArquivo={(arquivo, tipo) => iniciar.mutate({ conexaoId, envio: { tipo, arquivo } })}
+      />
+    </>
   )
 }
 
@@ -74,11 +223,12 @@ function useMarcarComoLida(conversa: ConversaDetalhe) {
   }, [conversa.id, conversa.nao_lidas, mutate])
 }
 
-function Historico({ conversaId }: { conversaId: string }) {
+function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: boolean }) {
   const consulta = useMensagens(conversaId)
   useMensagensTempoReal(conversaId)
   const { enviar } = useEnviarMensagem(conversaId)
   const reenviar = useReenviar(conversaId)
+  const { online } = useRede()
 
   const mensagens = useMemo(() => achatarMensagens(consulta.data?.pages), [consulta.data])
   const rolagem = useRef<HTMLDivElement>(null)
@@ -121,37 +271,56 @@ function Historico({ conversaId }: { conversaId: string }) {
     f()
   }
 
+  const motivoBloqueio = bloqueada ? 'Conversa assumida por outra pessoa' : !online ? 'Sem conexão com a internet' : undefined
+
   return (
     <>
-      <div ref={rolagem} onScroll={aoRolar} className="min-h-0 flex-1 overflow-y-auto bg-fundo px-4 py-3">
+      <div
+        ref={rolagem}
+        onScroll={aoRolar}
+        className="fundo-chat min-h-0 flex-1 overflow-y-auto px-3 py-2 md:px-[6%]"
+        aria-busy={consulta.isPending || undefined}
+      >
         {consulta.isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-10 w-1/2" />
-            <Skeleton className="ml-auto h-10 w-1/3" />
-            <Skeleton className="h-16 w-2/5" />
+          <div className="flex flex-col gap-2 pt-4" aria-label="Carregando mensagens">
+            <Skeleton className="h-9 w-2/5 rounded-ui bg-bolha-entrada/70" />
+            <Skeleton className="ml-auto h-9 w-1/3 rounded-ui bg-bolha-saida/80" />
+            <Skeleton className="h-16 w-1/2 rounded-ui bg-bolha-entrada/70" />
+            <Skeleton className="ml-auto h-9 w-1/4 rounded-ui bg-bolha-saida/80" />
           </div>
         ) : consulta.isError ? (
-          <EstadoErro texto="Não foi possível carregar as mensagens." aoTentar={() => void consulta.refetch()} />
+          <div className="flex h-full items-center justify-center">
+            <div className="rounded-cartao bg-superficie px-2 shadow-cartao">
+              <EstadoErro texto="Não foi possível carregar as mensagens." aoTentar={() => void consulta.refetch()} className="py-6" />
+            </div>
+          </div>
         ) : mensagens.length === 0 ? (
-          <EstadoVazio titulo="Sem mensagens" />
+          <div className="flex h-full items-center justify-center">
+            <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-xs text-texto-2 shadow-bolha">Sem mensagens nesta conversa.</span>
+          </div>
         ) : (
-          <div className="mx-auto flex max-w-4xl flex-col gap-1.5">
-            <div className="flex h-6 justify-center">
-              {isFetchingNextPage ? <Spinner /> : !hasNextPage ? <span className="text-[11px] text-texto-3">Início da conversa</span> : null}
+          <div className="mx-auto flex max-w-5xl flex-col pb-2">
+            <div className="flex h-8 items-center justify-center">
+              {isFetchingNextPage ? (
+                <Spinner rotulo="Carregando mensagens anteriores" />
+              ) : !hasNextPage ? (
+                <span className="rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">Início da conversa</span>
+              ) : null}
             </div>
             {mensagens.map((m, i) => {
               const anterior = mensagens[i - 1]
               const novoDia = !anterior || chaveDia(anterior.criado_em) !== chaveDia(m.criado_em)
+              const primeiraDoGrupo = novoDia || anterior?.direcao !== m.direcao
               return (
                 <Fragment key={m.id}>
                   {novoDia ? (
-                    <div className="my-2 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
-                      <span className="rounded-full border border-borda bg-superficie px-2.5 py-0.5 text-[11px] font-medium text-texto-2">
+                    <div className="sticky top-1 z-10 my-2 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
+                      <span className="rounded-ui bg-chat-pilula px-3 py-1 text-xs font-medium text-texto-2 shadow-bolha">
                         {rotuloDia(m.criado_em)}
                       </span>
                     </div>
                   ) : null}
-                  <Bolha mensagem={m} aoReenviar={aoReenviar} />
+                  <Bolha mensagem={m} aoReenviar={aoReenviar} primeiraDoGrupo={primeiraDoGrupo} />
                 </Fragment>
               )
             })}
@@ -159,6 +328,8 @@ function Historico({ conversaId }: { conversaId: string }) {
         )}
       </div>
       <CaixaEnvio
+        desabilitado={Boolean(motivoBloqueio)}
+        motivoDesabilitado={motivoBloqueio}
         aoEnviarTexto={(texto) => enviarEDescer(() => enviar({ tipo: 'texto', texto }))}
         aoEnviarArquivo={(arquivo, tipo) => enviarEDescer(() => enviar({ tipo, arquivo }))}
       />

@@ -55,7 +55,7 @@ export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
 
 /** Select das conversas; o embed `filtro` só existe quando há filtro por tag. */
 export function selectConversas(comFiltroTag: boolean): string {
-  const lead = `id, nome, telefone, lead_tags(tag_id)${comFiltroTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
+  const lead = `id, nome, telefone, foto_path, lead_tags(tag_id)${comFiltroTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
   return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ultima_mensagem_previa, lead:leads!inner(${lead})`
 }
 

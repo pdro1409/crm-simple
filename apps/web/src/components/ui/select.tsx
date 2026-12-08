@@ -11,7 +11,7 @@ export function SelectTrigger({ className, children, ...props }: ComponentProps<
   return (
     <S.Trigger
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-borda bg-superficie px-3 text-left text-sm shadow-ui focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/20 disabled:opacity-60 data-[placeholder]:text-texto-3 [&>span]:truncate',
+        'flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-borda bg-superficie px-3 text-left text-sm shadow-ui transition-[border-color,box-shadow] hover:border-borda-forte focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:opacity-60 data-[placeholder]:text-texto-3 pointer-coarse:h-11 [&>span]:truncate',
         className,
       )}
       {...props}
@@ -31,7 +31,7 @@ export function SelectContent({ className, children, ...props }: ComponentProps<
         position="popper"
         sideOffset={4}
         className={cn(
-          'z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-ui border border-borda bg-superficie shadow-flutuante',
+          'z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-ui border border-borda bg-superficie shadow-flutuante data-[state=open]:animate-in data-[state=open]:fade-in-0',
           className,
         )}
         {...props}
@@ -46,14 +46,14 @@ export function SelectItem({ className, children, ...props }: ComponentProps<typ
   return (
     <S.Item
       className={cn(
-        'relative flex min-h-8 cursor-default select-none items-center rounded-[6px] py-1.5 pl-2 pr-8 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover',
+        'relative flex min-h-8 cursor-default select-none items-center rounded-[6px] py-1.5 pl-2 pr-8 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[state=checked]:font-medium pointer-coarse:min-h-11',
         className,
       )}
       {...props}
     >
       <S.ItemText>{children}</S.ItemText>
       <S.ItemIndicator className="absolute right-2 inline-flex items-center">
-        <Check className="size-4 text-primaria" />
+        <Check className="size-4 text-primaria" aria-hidden />
       </S.ItemIndicator>
     </S.Item>
   )

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { conversaVisivel } from '../acesso.js';
+import { carregarAcesso, conversaVisivel, podeTransferir } from '../acesso.js';
 import { membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
@@ -148,8 +148,8 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/transferir', async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    if (membro.papel !== 'admin' && conversa.responsavel_id !== membro.usuarioId) {
-      throw proibido('Só o responsável ou um administrador pode transferir a conversa.');
+    if (!podeTransferir(await carregarAcesso(deps, membro), conversa)) {
+      throw proibido('Você não tem permissão para transferir conversas deste número.');
     }
     const { usuarioId } = validar(corpoTransferir, req.body);
     const destino = talvez(

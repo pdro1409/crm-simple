@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 @import '@fontsource-variable/inter';
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -17,34 +18,54 @@
   --color-texto-3: var(--color-zinc-500);
   --color-hover: var(--color-zinc-100);
   --color-selecionado: var(--color-zinc-200);
+  --color-esqueleto: rgb(228 228 231 / 0.75);
+  --color-sobreposicao: rgb(9 9 11 / 0.45);
+  --color-dica: var(--color-zinc-900);
+  --color-sobre-dica: #ffffff;
 
-  /* Acento único: verde */
-  --color-primaria: var(--color-emerald-600);
-  --color-primaria-hover: var(--color-emerald-700);
-  --color-primaria-suave: var(--color-emerald-50);
-  --color-primaria-texto: var(--color-emerald-800);
+  /* Primária (marca e ação): azul Atendy */
+  --color-primaria: var(--color-blue-600);
+  --color-primaria-hover: var(--color-blue-700);
+  --color-primaria-suave: var(--color-blue-50);
+  --color-primaria-suave-2: var(--color-blue-100);
+  --color-primaria-texto: var(--color-blue-800);
   --color-sobre-primaria: #ffffff;
+  /* Painel de marca (login): tons do mesmo azul, sem gradiente */
+  --color-marca-fundo: var(--color-blue-700);
+  --color-marca-detalhe: var(--color-blue-600);
+  --color-marca-texto: var(--color-blue-100);
+
+  /* Sucesso: só status "conectado" e confirmações */
+  --color-sucesso: var(--color-green-600);
+  --color-sucesso-suave: var(--color-green-50);
+  --color-sucesso-borda: var(--color-green-200);
+  --color-sucesso-texto: var(--color-green-800);
 
   /* Erro e destruição */
   --color-perigo: var(--color-red-600);
   --color-perigo-hover: var(--color-red-700);
   --color-perigo-suave: var(--color-red-50);
+  --color-perigo-borda: var(--color-red-200);
   --color-perigo-texto: var(--color-red-800);
 
-  /* Aviso (conexão aguardando QR, faixa de desconexão) */
+  /* Aviso (conexão aguardando QR, faixa de desconexão, offline) */
+  --color-aviso: var(--color-amber-500);
   --color-aviso-suave: var(--color-amber-50);
   --color-aviso-texto: var(--color-amber-900);
   --color-aviso-borda: var(--color-amber-200);
 
-  /* Bolhas */
+  /* Chat estilo WhatsApp (bolha enviada em azul claro Atendy) */
+  --color-chat-fundo: #efeae2;
+  --color-chat-pilula: rgb(255 255 255 / 0.92);
   --color-bolha-entrada: #ffffff;
-  --color-bolha-saida: var(--color-emerald-50);
-  --color-bolha-saida-borda: var(--color-emerald-100);
-  --color-lida: var(--color-sky-600);
+  --color-bolha-saida: #d9e8ff;
+  --color-bolha-meta: var(--color-zinc-600);
+  --color-lida: #53bdeb;
+  --color-gravando: var(--color-red-500);
 
-  --color-foco: var(--color-emerald-600);
+  --color-foco: var(--color-blue-600);
 
-  /* Tags: fundo suave + texto escuro (contraste AA) */
+  /* Tags: fundo suave + texto escuro (contraste AA). Também usadas nos avatares. */
   --color-tag-cinza-fundo: var(--color-zinc-100);
   --color-tag-cinza-texto: var(--color-zinc-800);
   --color-tag-vermelho-fundo: var(--color-red-100);
@@ -62,13 +83,56 @@
   --color-tag-rosa-fundo: var(--color-pink-100);
   --color-tag-rosa-texto: var(--color-pink-900);
 
-  /* Marcadores de etapa final */
-  --color-etapa-ganho: var(--color-emerald-500);
+  /* Tipo da etapa (funil) */
+  --color-etapa-normal: var(--color-blue-500);
+  --color-etapa-ganho: var(--color-green-500);
   --color-etapa-perdido: var(--color-red-400);
+  /* Sombras do card do quadro: repouso (duas camadas) e hover. */
+  --shadow-card-funil: 0 1px 2px 0 rgb(0 0 0 / 0.05), 0 1px 3px 0 rgb(0 0 0 / 0.04);
+  --shadow-card-funil-hover: 0 4px 12px -2px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.06);
+
+  /* Aliases do shadcn/ui, mapeados para os tokens acima */
+  --color-background: var(--color-superficie);
+  --color-foreground: var(--color-texto);
+  --color-card: var(--color-superficie);
+  --color-card-foreground: var(--color-texto);
+  --color-popover: var(--color-superficie);
+  --color-popover-foreground: var(--color-texto);
+  --color-primary: var(--color-primaria);
+  --color-primary-foreground: var(--color-sobre-primaria);
+  --color-secondary: var(--color-hover);
+  --color-secondary-foreground: var(--color-texto);
+  --color-muted: var(--color-superficie-2);
+  --color-muted-foreground: var(--color-texto-3);
+  --color-accent: var(--color-hover);
+  --color-accent-foreground: var(--color-texto);
+  --color-destructive: var(--color-perigo);
+  --color-border: var(--color-borda);
+  --color-input: var(--color-borda);
+  --color-ring: var(--color-foco);
 
   --radius-ui: 8px;
+  --radius-cartao: 12px;
   --shadow-ui: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  --shadow-cartao: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  --shadow-bolha: 0 1px 0.5px rgb(11 20 26 / 0.13);
   --shadow-flutuante: 0 8px 24px -4px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+}
+
+/* Cor de cada coluna do quadro, pela posição da etapa (ganho = sucesso, perdido = perigo).
+   Sem verde nem vermelho, que ficam com ganho e perdido. `static`: usadas por `var()` em estilo inline,
+   então o Tailwind precisa emiti-las mesmo sem classe que as use. Valores = Tailwind 600. */
+@theme static {
+  --color-etapa-1: #2563eb; /* blue-600 */
+  --color-etapa-2: #7c3aed; /* violet-600 */
+  --color-etapa-3: #d97706; /* amber-600 */
+  --color-etapa-4: #0891b2; /* cyan-600 */
+  --color-etapa-5: #db2777; /* pink-600 */
+  --color-etapa-6: #4f46e5; /* indigo-600 */
+  --color-etapa-7: #ea580c; /* orange-600 */
+  --color-etapa-8: #0d9488; /* teal-600 */
+  --color-etapa-9: #c026d3; /* fuchsia-600 */
+  --color-etapa-10: #0284c7; /* sky-600 */
 }
 
 @layer base {
@@ -88,5 +152,34 @@
   :focus-visible {
     outline: 2px solid var(--color-foco);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Fundo do chat: bege com textura leve em SVG inline (sem imagem pesada). */
+  .fundo-chat {
+    background-color: var(--color-chat-fundo);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23786446' stroke-opacity='0.08' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='18' cy='20' r='6'/%3E%3Cpath d='M58 14l8 8m0-8l-8 8'/%3E%3Cpath d='M96 18c4-6 12-6 16 0'/%3E%3Crect x='14' y='62' width='12' height='9' rx='2'/%3E%3Cpath d='M52 64q8-8 16 0t16 0'/%3E%3Ccircle cx='102' cy='68' r='3'/%3E%3Cpath d='M20 104l6-8 6 8z'/%3E%3Cpath d='M60 100h14m-7-7v14'/%3E%3Cpath d='M94 98a6 6 0 1 0 12 0'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 120px 120px;
+  }
+
+  /* Rabinho das bolhas (só na primeira de uma sequência). */
+  .rabo-entrada::before,
+  .rabo-saida::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 8px;
+    height: 13px;
+  }
+  .rabo-entrada::before {
+    left: -8px;
+    background: var(--color-bolha-entrada);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+  .rabo-saida::before {
+    right: -8px;
+    background: var(--color-bolha-saida);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
   }
 }

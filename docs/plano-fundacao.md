@@ -6,7 +6,7 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 ## Stack
 
 - Monorepo pnpm: `apps/api` (Node 22+ / Express / TypeScript → Heroku) e `apps/web` (React + Vite + TypeScript + Tailwind + shadcn/ui → Vercel).
-- Supabase: Postgres, Auth (e-mail e senha, convite), Realtime e Storage (bucket privado `midias`).
+- Supabase: Postgres, Auth (e-mail e senha, convite), Realtime e Storage (buckets privados `midias` e `fotos-leads`).
 - WhatsApp: **Evolution API v2 do próprio cliente**. O CRM não hospeda a Evolution.
 
 ## Decisões
@@ -19,9 +19,10 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 
 ### Multiempresa
 - Todas as tabelas têm `conta_id`. Na v1, um usuário pertence a **uma** conta (`membros.usuario_id` único).
-- Cadastro: `supabase.auth.signUp` no front, depois `POST /api/contas`, que cria a conta, o membro `admin` e o funil padrão "Atendimento" com as etapas Novo, Em atendimento, Ganho (`ganho`) e Perdido (`perdido`).
-- Convite: o admin convida por e-mail (`auth.admin.inviteUserByEmail`) com o papel `admin` ou `atendente`. O atendente novo recebe acesso a todas as conexões existentes.
+- **Sem cadastro público** (`auth.enable_signup = false`, local e remoto). Empresa nova é criada pelo comando interno `pnpm --filter api criar-conta --empresa … --nome … --email … [--senha …]` (no Heroku, `node apps/api/dist/scripts/criar-conta.js …`). Ele cria o usuário no Auth (convite por e-mail; ou `createUser` confirmado com `--senha`, só para teste), chama o RPC `criar_conta` (conta, membro `admin` e funil padrão "Atendimento" com as etapas Novo, Em atendimento, Ganho (`ganho`) e Perdido (`perdido`)) e recusa e-mail que já é membro de alguma conta. E-mail já existente no Auth sem conta: usa esse usuário. Passo a passo em `docs/deploy.md`.
+- Convite: o admin convida por e-mail (`auth.admin.inviteUserByEmail`) com o papel `admin` ou `atendente`. O atendente novo recebe acesso a todas as conexões existentes, com o perfil Atendente (e uma conexão nova dá esse perfil a todos os membros).
   - Se o e-mail já tem cadastro ou já é de outra conta, a resposta é a mesma (409, "Não foi possível convidar este e-mail."), para não revelar quem usa o sistema. Já ser membro da própria conta tem mensagem própria.
+  - Status do membro (`GET /api/membros`): `ativo` se o usuário já entrou alguma vez (`last_sign_in_at` no Auth), senão `pendente`. O admin pode reenviar o convite de um membro pendente da própria conta.
 
 ### Conexão (Evolution do cliente)
 - O cliente informa: nome, **URL da Evolution**, **nome da instância**, **token da instância** e o funil de entrada.
@@ -52,12 +53,23 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
   - Timeout do provedor **não** marca `falhou`: a mensagem fica `pendente` (a Evolution pode ter enviado). A reconciliação vem pelo eco e pelo status do webhook; se nada chegar, o atendente pode reenviar depois de 2 minutos.
 - `leads` guarda só `ultima_mensagem_em`. A prévia fica em `conversas`, para o atendente não ler trecho de conversa que não pode ver.
 
-### Visibilidade (RLS)
-- **Admin** vê tudo da conta.
-- **Atendente** vê uma conversa se ela é dele, ou se não tem responsável **e** ele tem acesso à conexão (`usuario_conexoes`).
+### Visibilidade (RLS) e permissões por número
+- **Admin** vê tudo da conta e tem todas as permissões em todos os números.
+- Permissões por usuário e por conexão, em `usuario_conexoes` (migration `20261208160000_permissoes_conexao.sql`). O admin configura em Conexões › "Usuários com acesso":
+
+| Permissão | Coluna | Libera |
+|---|---|---|
+| Ver conversas | existência da linha | ver e responder as conversas do número que são dele ou estão sem responsável |
+| Ver todas as conversas | `ver_todas` | ver também as conversas do número atribuídas a outros |
+| Iniciar conversa | `iniciar_conversa` | mandar a primeira mensagem por esse número para um lead que ainda não tem conversa nele |
+| Transferir | `transferir` | passar conversas desse número para outra pessoa |
+
+  - Na tela, a escolha é por **perfil**: Atendente (só ver), Supervisor (ver todas + transferir + iniciar) ou Personalizado (caixas). O perfil é derivado das flags (tudo desligado = Atendente, tudo ligado = Supervisor).
+- **Atendente** vê uma conversa se é o responsável, **ou** se tem a linha da conexão e (a conversa está sem responsável **ou** a linha tem `ver_todas`).
 - Lead visível = admin, ou ao menos uma conversa do lead visível.
-- Funções: `pode_ver_conversa(conversa_id)` e `pode_ver_lead(lead_id)`. Valem para `conversas`, `mensagens`, `leads`, `lead_movimentos`, `lead_tags` e o storage `midias`.
-- Responder uma conversa sem responsável torna quem respondeu o responsável. Assumir: qualquer um que vê a conversa sem responsável. Transferir: o responsável atual ou um admin.
+- Funções: `pode_ver_conversa(conversa_id)` e `pode_ver_lead(lead_id)`. Valem para `conversas`, `mensagens`, `leads`, `lead_movimentos`, `lead_tags` e os storages `midias` e `fotos-leads`. A API espelha a regra em `src/acesso.ts` (`podeVerConversa`, `podeIniciar`, `podeTransferir`).
+- Responder uma conversa sem responsável torna quem respondeu o responsável. Assumir: qualquer um que vê a conversa sem responsável. Transferir: admin, o responsável atual ou quem tem `transferir` na conexão; o destino precisa ter a linha da conexão ou ser admin.
+- **Iniciar conversa** por outro número: `POST /api/leads/:id/conversas` exige o lead visível, `podeIniciar` (admin ou `iniciar_conversa`) e a conexão `conectado`. Chama `iniciar_conversa` (SQL, só service role; mesma ordem de travas; idempotente; cria com `responsavel_id` = quem iniciou). A primeira mensagem vai depois pela rota normal de envio. No chat, o seletor de número lista: a conversa do lead em cada número (se visível); números sem conversa onde o usuário pode iniciar e que estão conectados; os desconectados aparecem desabilitados com o motivo; números sem permissão não aparecem.
 
 ### Mensagens
 - Recebe: texto, imagem, áudio, vídeo e documento (a mídia vai para o Storage em `midias/{conta_id}/{conversa_id}/{uuid}.{ext}`).
@@ -70,7 +82,15 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 - Status: `pendente` → `enviada` → `entregue` → `lida`, ou `falhou` (com reenvio). Mensagens recebidas ficam como `recebida`.
 - Reenvio: só mensagem do CRM (`origem = 'crm'`, `direcao = 'saida'`) com `status = 'falhou'`, ou `pendente` criada há mais de 2 minutos. Nos outros casos, 409.
 - `conversas.nao_lidas` aumenta a cada mensagem recebida e zera com `POST /api/conversas/:id/lida`.
-- Sem status de conversa (aberta/resolvida) e sem iniciar conversa nova na v1.
+- Sem status de conversa (aberta/resolvida) na v1. Iniciar conversa só para lead que já existe (por outro número), não para telefone novo.
+
+### Foto do lead
+- Colunas `leads.foto_path` (null = sem foto) e `leads.foto_atualizada_em` (última busca, com ou sem foto; null = nunca buscou). Migration `20261208150000_foto_lead.sql`. Entram no Realtime com `leads`.
+- Bucket privado `fotos-leads` (2 MB; jpeg, png, webp), caminho `{conta_id}/{lead_id}.jpg` (extensão fixa; o mime real vai no objeto). Leitura: `authenticated` da conta com `pode_ver_lead(lead_id do nome do arquivo)`. O front usa `createSignedUrl('fotos-leads', foto_path)`.
+- Busca: `POST /chat/fetchProfilePictureUrl/{instancia}` com `{ number }`; `profilePictureUrl` nulo ou ausente = sem foto (ou privacidade). Sem foto: `foto_path = null`, o arquivo antigo sai do bucket e `foto_atualizada_em = now()`, para não tentar a cada mensagem.
+- Download: só `https`, porta padrão, host terminando em `.whatsapp.net` ou `.fbcdn.net`; mesma defesa de SSRF da URL da Evolution (DNS validado, IP fixo, sem redirect), teto de 2 MB e content-type jpeg/png/webp. Upload com `upsert`.
+- Quando: no webhook, em segundo plano, para mensagem do lead (não `fromMe`, não repetida) se o lead acabou de ser criado ou `foto_atualizada_em` é nula ou tem mais de 7 dias. Uma busca por lead de cada vez no processo (webhook e botão compartilham). Falha vira `warn` (sem URL nem token). Falha **permanente** (host fora da lista ou IP bloqueado, content-type inválido, tamanho excedido) grava `foto_atualizada_em = now()` com `foto_path` inalterado, para não tentar a cada mensagem. Falha passageira (rede, DNS, 5xx, timeout) não grava e tenta de novo na próxima mensagem.
+- Botão "atualizar foto": `POST /api/leads/:id/foto/atualizar`, pela conexão da conversa mais recente do lead.
 
 ### Tags
 - Pertencem ao lead. Catálogo por conta (`tags`: nome único sem diferenciar maiúsculas, `cor` de uma paleta fixa) e `lead_tags`.
@@ -93,27 +113,31 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | Método | Rota | Quem | Corpo / efeito |
 |---|---|---|---|
 | GET | `/health` | público | `{ ok: true }` |
-| POST | `/api/contas` | usuário logado sem conta | `{ nomeConta, nome }` → cria a conta, o admin e o funil padrão |
 | GET | `/api/eu` | membro | `{ usuarioId, contaId, papel, nome }` |
+| GET | `/api/eu/permissoes` | membro | `[{ conexaoId, verTodas, iniciarConversa, transferir }]` do usuário (admin: todas as conexões, tudo `true`) |
+| GET | `/api/membros` | admin | `[{ usuarioId, nome, email, papel, status: 'pendente' \| 'ativo', criadoEm }]` da conta |
 | POST | `/api/convites` | admin | `{ email, nome, papel }` |
+| POST | `/api/convites/:usuarioId/reenviar` | admin | reenvia o convite de um membro pendente da conta (404 se não é da conta, 409 `convite_ja_aceito` se já entrou, 502 `convite_falhou` genérico) |
 | POST | `/api/conexoes` | admin | `{ nome, evolutionUrl, instancia, token, funilEntradaId }` → testa e configura o webhook |
 | PATCH | `/api/conexoes/:id` | admin | `{ nome?, funilEntradaId?, evolutionUrl?, instancia?, token? }` (reconfigura o webhook se mudar URL, instância ou token) |
 | DELETE | `/api/conexoes/:id` | admin | remove a conexão (bloqueado se tiver conversas: 409) |
 | GET | `/api/conexoes/:id/qr` | admin | `{ qrBase64, codigo, pairingCode }` ou `{ conectado: true }` |
 | POST | `/api/conexoes/:id/desconectar` | admin | logout da instância |
 | POST | `/api/conexoes/:id/sincronizar` | admin | consulta o estado e atualiza `status` |
-| PUT | `/api/conexoes/:id/usuarios` | admin | `{ usuarioIds: [] }` |
+| PUT | `/api/conexoes/:id/usuarios` | admin | `{ usuarios: [{ usuarioId, verTodas, iniciarConversa, transferir }] }` substitui as linhas da conexão. O formato antigo `{ usuarioIds: [] }` continua aceito (perfil Atendente). |
 | POST | `/webhooks/evolution/:conexaoId` (token no header `x-webhook-token` ou em `?token=`) | Evolution | eventos `messages.upsert`, `messages.update`, `connection.update`; 200 depois de gravar, 500 se falhar |
 | POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto }` |
 | POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `documento` \| `audio`), `legenda?` |
 | POST | `/api/mensagens/:id/reenviar` | quem vê | `origem = 'crm'` e `falhou`, ou `pendente` há mais de 2 min; senão 409 |
 | POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` |
 | POST | `/api/conversas/:id/assumir` | quem vê | só se não tem responsável |
-| POST | `/api/conversas/:id/transferir` | responsável ou admin | `{ usuarioId }` (o destino precisa ter acesso à conexão, ou ser admin) |
+| POST | `/api/conversas/:id/transferir` | admin, responsável ou `transferir` na conexão (403 sem) | `{ usuarioId }` (o destino precisa ter acesso à conexão, ou ser admin) |
 | PATCH | `/api/leads/:id` | quem vê | `{ nome }` |
 | POST | `/api/leads/:id/mover` | quem vê | `{ etapaId }` |
 | POST | `/api/leads/:id/tags` | quem vê | `{ tagId }` ou `{ nome, cor }` (cria a tag e aplica) |
 | DELETE | `/api/leads/:id/tags/:tagId` | quem vê | |
+| POST | `/api/leads/:id/conversas` | quem vê o lead e pode iniciar na conexão | `{ conexaoId }` → `{ conversaId, criada }` (201 criada, 200 já existia). 403 sem permissão, 404 conexão de outra conta, 409 `conexao_desconectada` ("O número está desconectado.") ou `conversa_de_outro` (já existe e é de outra pessoa) |
+| POST | `/api/leads/:id/foto/atualizar` | quem vê | busca a foto de novo → `{ fotoPath }` (`string` ou `null`) |
 | POST | `/api/tags` | membro | `{ nome, cor }` |
 | PATCH | `/api/tags/:id` | admin | `{ nome?, cor? }` |
 | DELETE | `/api/tags/:id` | admin | |
@@ -132,9 +156,11 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `/webhooks/*` | 600/min | IP |
 | `/api/*` | 300/min | usuário (`usuarioId`; sem login, IP) |
 | `/api/*` com resposta 401 | 300/min | IP (antes da autenticação) |
-| `POST /api/convites` | 20/hora | conta |
+| `POST /api/convites` e `POST /api/convites/:usuarioId/reenviar` | 20/hora (somados) | conta |
 | `POST`/`PATCH /api/conexoes` | 20/hora | conta |
 | `POST /api/conversas/:id/midia` | 60/min | usuário |
+| `POST /api/leads/:id/foto/atualizar` | 10/min | usuário |
+| `POST /api/leads/:id/conversas` | 30/min | usuário |
 
 Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais de um dyno, o limite efetivo multiplica.
 
@@ -155,7 +181,9 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 - O rate limit fica em memória, por processo. Com mais de um dyno, cada um conta separado. Se precisar escalar, mover para Redis.
 - Envio com timeout do provedor fica `pendente`. Quando chega o eco `fromMe`, ele se junta à pendente do mesmo tipo e texto dos últimos 10 minutos. O reenvio de uma pendente só é aceito 2 minutos depois da última tentativa (`mensagens.tentado_em`), o que também impede dois reenvios simultâneos.
 - Atendente lê `evolution_url` e `instancia` das conexões (o token nunca). Isso foi aceito na v1.
+- Iniciar conversa pelo CRM (número que o lead não usou) aumenta o risco de bloqueio do número no WhatsApp. O chat mostra o aviso; não há limite além do rate limit de 30/min por usuário.
+- `PUT /api/conexoes/:id/usuarios` apaga e regrava as linhas em duas chamadas (sem transação), como antes.
 
 ## Fora da v1
 
-API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa nova, respostas rápidas, notas internas, citar e reagir, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.
+API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa com telefone que ainda não é lead, respostas rápidas, notas internas, citar e reagir, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.

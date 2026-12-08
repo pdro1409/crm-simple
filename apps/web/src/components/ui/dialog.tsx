@@ -22,18 +22,18 @@ export function DialogContent({
   const larguras = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl' }
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 bg-zinc-950/40" />
+      <D.Overlay className="fixed inset-0 z-50 bg-sobreposicao data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
       <D.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-ui border border-borda bg-superficie shadow-flutuante focus:outline-none',
+          'fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-cartao border border-borda bg-superficie shadow-flutuante focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
           larguras[largura],
           className,
         )}
         {...props}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-borda px-5 py-3.5">
+        <div className="flex items-start justify-between gap-4 px-5 pb-2 pt-4">
           <div className="min-w-0">
-            <D.Title className="text-[15px] font-semibold">{titulo}</D.Title>
+            <D.Title className="text-base font-semibold leading-6">{titulo}</D.Title>
             {descricao ? (
               <D.Description className="mt-0.5 text-[13px] text-texto-2">{descricao}</D.Description>
             ) : (
@@ -41,18 +41,23 @@ export function DialogContent({
             )}
           </div>
           <D.Close
-            className="-mr-1.5 inline-flex size-8 items-center justify-center rounded-ui text-texto-3 hover:bg-hover hover:text-texto"
+            className="-mr-2 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-ui text-texto-3 hover:bg-hover hover:text-texto pointer-coarse:size-11"
             aria-label="Fechar"
           >
             <X className="size-4" />
           </D.Close>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-2">{children}</div>
       </D.Content>
     </D.Portal>
   )
 }
 
 export function DialogRodape({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('-mx-5 -mb-4 mt-5 flex justify-end gap-2 border-t border-borda px-5 py-3', className)} {...props} />
+  return (
+    <div
+      className={cn('-mx-5 -mb-4 mt-5 flex justify-end gap-2 rounded-b-cartao border-t border-borda bg-superficie-2 px-5 py-3', className)}
+      {...props}
+    />
+  )
 }

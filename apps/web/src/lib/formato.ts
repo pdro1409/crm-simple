@@ -132,3 +132,32 @@ export function tamanhoArquivo(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+/** Rótulo curto do tipo do arquivo, pela extensão do nome ou pelo mime. */
+export function rotuloArquivo(nome: string | null, mime: string | null): string {
+  const ext = nome?.includes('.') ? nome.split('.').pop() : null
+  if (ext && ext.length <= 5) return ext.toUpperCase()
+  if (mime?.includes('pdf')) return 'PDF'
+  return 'ARQUIVO'
+}
+
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+
+/**
+ * Último contato em formato curto, para cards: "agora", "12m", "3h" (menos de 24 h),
+ * "ontem", "5d" (até 6 dias), "8 dez" (mesmo ano) ou "8 dez 25".
+ */
+export function tempoCurto(data: string | Date | null | undefined, agora: Date = new Date()): string {
+  if (!data) return ''
+  const d = typeof data === 'string' ? new Date(data) : data
+  if (Number.isNaN(d.getTime())) return ''
+  const segundos = Math.floor((agora.getTime() - d.getTime()) / 1000)
+  if (segundos < 60) return 'agora'
+  if (segundos < 3600) return `${Math.floor(segundos / 60)}m`
+  if (segundos < 86_400) return `${Math.floor(segundos / 3600)}h`
+  const dias = diasEntre(d, agora)
+  if (dias <= 1) return 'ontem'
+  if (dias < 7) return `${dias}d`
+  const base = `${d.getDate()} ${MESES_CURTOS[d.getMonth()]}`
+  return d.getFullYear() === agora.getFullYear() ? base : `${base} ${String(d.getFullYear()).slice(2)}`
+}

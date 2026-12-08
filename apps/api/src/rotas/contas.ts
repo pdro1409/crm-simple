@@ -1,16 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { exigirAdmin, exigirMembro, membroDe, usuarioDe } from '../auth.js';
+import { permissoesDoMembro } from '../acesso.js';
+import { exigirAdmin, exigirMembro, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
-import { ok } from '../db/cliente.js';
-import { conflito, ErroApi } from '../erros.js';
+import { ok, talvez } from '../db/cliente.js';
+import { conflito, ErroApi, naoEncontrado } from '../erros.js';
 import { descreverErro } from '../log.js';
-import { texto, validar } from '../validacao.js';
+import { idDe, texto, validar } from '../validacao.js';
 
 /** Mesma resposta para "já tem cadastro" e "já é de outra conta", para não revelar quem usa o sistema. */
 const naoConvidavel = () => conflito('convite_recusado', 'Não foi possível convidar este e-mail.');
 
-const corpoConta = z.object({ nomeConta: texto(120), nome: texto(120) });
 const corpoConvite = z.object({
   email: z.email().transform((e) => e.trim().toLowerCase()),
   nome: texto(120),
@@ -20,25 +20,14 @@ const corpoConvite = z.object({
 export function rotasContas(deps: Deps): Router {
   const r = Router();
 
-  r.post('/contas', async (req, res) => {
-    const usuario = usuarioDe(res);
-    if (res.locals.membro) throw conflito('ja_tem_conta', 'Este usuário já pertence a uma conta.');
-    const corpo = validar(corpoConta, req.body);
-    const contaId = ok(
-      await deps.supabase.rpc('criar_conta', {
-        p_usuario_id: usuario.id,
-        p_email: usuario.email,
-        p_nome_conta: corpo.nomeConta,
-        p_nome: corpo.nome,
-      }),
-      { '23505': 'Este usuário já pertence a uma conta.' },
-    );
-    res.status(201).json({ contaId, usuarioId: usuario.id, papel: 'admin', nome: corpo.nome });
-  });
-
   r.get('/eu', exigirMembro, (_req, res) => {
     const m = membroDe(res);
     res.json({ usuarioId: m.usuarioId, contaId: m.contaId, papel: m.papel, nome: m.nome });
+  });
+
+  /** Permissões do usuário por conexão. Admin: todas as conexões da conta, com tudo liberado. */
+  r.get('/eu/permissoes', exigirMembro, async (_req, res) => {
+    res.json(await permissoesDoMembro(deps, membroDe(res)));
   });
 
   r.post('/convites', exigirAdmin, async (req, res) => {
@@ -95,6 +84,69 @@ export function rotasContas(deps: Deps): Router {
     }
 
     res.status(201).json({ usuarioId, email: corpo.email, nome: corpo.nome, papel: corpo.papel });
+  });
+
+  r.get('/membros', exigirAdmin, async (_req, res) => {
+    const membro = membroDe(res);
+    const linhas = ok(
+      await deps.supabase
+        .from('membros')
+        .select('usuario_id, nome, email, papel, criado_em')
+        .eq('conta_id', membro.contaId)
+        .order('criado_em'),
+    );
+    const usuarios = await Promise.all(
+      linhas.map(async (l) => {
+        const u = await deps.supabase.auth.admin.getUserById(l.usuario_id);
+        if (u.error) {
+          deps.log.error('falha ao ler usuário do Auth', descreverErro(u.error));
+          throw new ErroApi(502, 'auth_indisponivel', 'Não foi possível carregar os usuários.');
+        }
+        return u.data.user;
+      }),
+    );
+    res.json(
+      linhas.map((l, i) => ({
+        usuarioId: l.usuario_id,
+        nome: l.nome,
+        email: l.email,
+        papel: l.papel,
+        status: usuarios[i]?.last_sign_in_at ? 'ativo' : 'pendente',
+        criadoEm: l.criado_em,
+      })),
+    );
+  });
+
+  r.post('/convites/:usuarioId/reenviar', exigirAdmin, async (req, res) => {
+    const membro = membroDe(res);
+    const usuarioId = idDe(req, 'usuarioId');
+    const alvo = talvez(
+      await deps.supabase
+        .from('membros')
+        .select('email')
+        .eq('conta_id', membro.contaId)
+        .eq('usuario_id', usuarioId)
+        .maybeSingle(),
+    );
+    if (!alvo) throw naoEncontrado('Usuário não encontrado.');
+
+    const falhou = () => new ErroApi(502, 'convite_falhou', 'Não foi possível reenviar o convite.');
+    const u = await deps.supabase.auth.admin.getUserById(usuarioId);
+    if (u.error || !u.data.user) {
+      deps.log.error('reenvio de convite: falha ao ler usuário', descreverErro(u.error));
+      throw falhou();
+    }
+    if (u.data.user.last_sign_in_at) throw conflito('convite_ja_aceito', 'Este usuário já entrou no sistema.');
+
+    const email = u.data.user.email ?? alvo.email;
+    const convite = await deps.supabase.auth.admin.inviteUserByEmail(email, {
+      redirectTo: `${deps.config.webOrigin}/definir-senha`,
+    });
+    if (convite.error) {
+      deps.log.error('reenvio de convite falhou', descreverErro(convite.error));
+      throw falhou();
+    }
+    res.json({ usuarioId, email, status: 'pendente' });
   });
 
   return r;

@@ -13,6 +13,7 @@ import {
   type MidiaEnvio,
   type ProvedorWhatsApp,
 } from '../src/whatsapp/provedor.js';
+import type { FetchEvolution } from '../src/whatsapp/evolution.js';
 import type { ResolverDns } from '../src/whatsapp/url-segura.js';
 
 /** DNS falso dos testes: hosts de exemplo públicos e um que resolve para rede interna. */
@@ -20,6 +21,7 @@ export const resolverTeste: ResolverDns = async (host) => {
   if (host === 'interna.example.test') return [{ address: '10.0.0.5', family: 4 }];
   if (host === 'localhost') return [{ address: '127.0.0.1', family: 4 }];
   if (host.endsWith('.example.test')) return [{ address: '93.184.216.34', family: 4 }];
+  if (host.endsWith('.whatsapp.net') || host.endsWith('.fbcdn.net')) return [{ address: '157.240.1.1', family: 4 }];
   throw new Error('ENOTFOUND');
 };
 
@@ -37,6 +39,9 @@ export class ProvedorFake implements ProvedorWhatsApp {
   /** Resposta de baixarMidia. */
   midiaBaixada = { base64: Buffer.from('audio-falso').toString('base64'), mime: 'audio/ogg; codecs=opus' as string | null };
   falharBaixarMidia = false;
+  /** Resposta de buscarFotoPerfil (URL do CDN ou null = sem foto). */
+  fotoPerfil: string | null = null;
+  fotosBuscadas: string[] = [];
   dados: DadosConexaoProvedor[] = [];
   enviosTexto: { numero: string; texto: string }[] = [];
   enviosMidia: { numero: string; midia: MidiaEnvio }[] = [];
@@ -92,6 +97,25 @@ export class ProvedorFake implements ProvedorWhatsApp {
     if (this.falharBaixarMidia) throw new ErroProvedor('rede', 'Não foi possível falar com a Evolution.');
     return { ...this.midiaBaixada };
   }
+  async buscarFotoPerfil(numero: string) {
+    this.fotosBuscadas.push(numero);
+    return this.fotoPerfil;
+  }
+}
+
+/** Bytes de um JPEG mínimo (só o cabeçalho importa para os testes). */
+export const JPEG_FALSO = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+
+/** fetch falso do CDN da foto: registra as URLs e devolve a imagem configurada. */
+export class CdnFotoFake {
+  urls: string[] = [];
+  contentType = 'image/jpeg';
+  corpo: Buffer = JPEG_FALSO;
+  status = 200;
+  fetch: FetchEvolution = async (url) => {
+    this.urls.push(url);
+    return new Response(new Uint8Array(this.corpo), { status: this.status, headers: { 'content-type': this.contentType } });
+  };
 }
 
 export interface Usuario {
@@ -104,6 +128,7 @@ export interface Usuario {
 export class Ambiente {
   readonly admin: Supabase;
   readonly fake = new ProvedorFake();
+  readonly cdn = new CdnFotoFake();
   readonly app;
   private pendentes: Promise<void>[] = [];
   private usuarios: string[] = [];
@@ -124,6 +149,7 @@ export class Ambiente {
       },
       urlSegura: { resolver: resolverTeste },
       limites: false,
+      fetchFoto: this.cdn.fetch,
       ...extra,
     });
   }
@@ -152,17 +178,33 @@ export class Ambiente {
     return data.session.access_token;
   }
 
+  /** Cliente do Supabase com o JWT do usuário (leitura com RLS, como o front). */
+  clienteDe(u: Usuario) {
+    return createClient(this.url, this.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${u.jwt}` } },
+    });
+  }
+
   registrarUsuario(id: string) {
     this.usuarios.push(id);
   }
 
-  /** Cria usuário + conta (admin) e devolve o funil padrão. */
+  registrarConta(id: string) {
+    this.contas.push(id);
+  }
+
+  /** Cria usuário + conta (admin) pelo RPC `criar_conta` (service role) e devolve o funil padrão. */
   async criarConta() {
     const admin = await this.criarUsuario('admin');
-    const r = await this.api(admin).post('/api/contas').send({ nomeConta: 'Loja Teste', nome: 'Admin Teste' });
-    if (r.status !== 201) throw new Error(`criar conta: ${r.status} ${JSON.stringify(r.body)}`);
-    const contaId: string = r.body.contaId;
-    this.contas.push(contaId);
+    const { data: contaId, error } = await this.admin.rpc('criar_conta', {
+      p_usuario_id: admin.id,
+      p_email: admin.email,
+      p_nome_conta: 'Loja Teste',
+      p_nome: 'Admin Teste',
+    });
+    if (error || !contaId) throw error ?? new Error('criar_conta não devolveu a conta');
+    this.registrarConta(contaId);
     const { data: funil } = await this.admin
       .from('funis')
       .select('id, etapas(id, nome, posicao, tipo)')
@@ -227,6 +269,9 @@ export class Ambiente {
       const { data: arquivos } = await this.admin.from('mensagens').select('midia_path').eq('conta_id', contaId);
       const caminhos = (arquivos ?? []).map((a) => a.midia_path).filter((p): p is string => !!p);
       if (caminhos.length > 0) await this.admin.storage.from('midias').remove(caminhos);
+      const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
+      const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);
+      if (caminhosFotos.length > 0) await this.admin.storage.from('fotos-leads').remove(caminhosFotos);
       await this.admin.from('contas').delete().eq('id', contaId);
     }
     for (const id of this.usuarios) await this.admin.auth.admin.deleteUser(id);

@@ -28,6 +28,20 @@ const dados = { evolutionUrl: 'https://evo.example.test/', instancia: 'minha loj
 const opcoes = (fetchImpl: FetchEvolution) => ({ fetchImpl, resolver: resolverPublico });
 
 describe('provedor Evolution v2', () => {
+  it('busca a URL da foto de perfil; sem foto ou com privacidade, null', async () => {
+    const url = 'https://pps.whatsapp.net/v/foto.jpg?oh=1';
+    const { f, chamadas } = fetchFalso({
+      'POST /chat/fetchProfilePictureUrl/minha%20loja': { corpo: { wuid: '5511987654321@s.whatsapp.net', profilePictureUrl: url } },
+    });
+    expect(await criarProvedorEvolution(dados, opcoes(f)).buscarFotoPerfil('5511987654321')).toBe(url);
+    expect(chamadas[0]).toMatchObject({ metodo: 'POST', corpo: { number: '5511987654321' } });
+
+    for (const corpo of [{ wuid: 'x', profilePictureUrl: null }, { wuid: 'x' }, { profilePictureUrl: '' }]) {
+      const { f: f2 } = fetchFalso({ 'POST /chat/fetchProfilePictureUrl/minha%20loja': { corpo } });
+      expect(await criarProvedorEvolution(dados, opcoes(f2)).buscarFotoPerfil('5511987654321')).toBeNull();
+    }
+  });
+
   it('mapeia o estado, manda apikey, não segue redirect e usa o Agent com IP fixo', async () => {
     for (const [state, esperado] of [['open', 'conectado'], ['connecting', 'aguardando_qr'], ['close', 'desconectado']]) {
       const { f, chamadas } = fetchFalso({

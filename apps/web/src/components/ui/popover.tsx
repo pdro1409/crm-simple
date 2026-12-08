@@ -12,7 +12,7 @@ export function PopoverContent({ className, align = 'start', sideOffset = 4, ...
       <P.Content
         align={align}
         sideOffset={sideOffset}
-        className={cn('z-50 w-64 rounded-ui border border-borda bg-superficie p-1 shadow-flutuante focus:outline-none', className)}
+        className={cn('z-50 w-64 rounded-ui border border-borda bg-superficie p-1 shadow-flutuante focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95', className)}
         {...props}
       />
     </P.Portal>

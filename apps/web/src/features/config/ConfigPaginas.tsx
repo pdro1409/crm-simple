@@ -1,314 +1,105 @@
-import { useState, type FormEvent } from 'react'
-import { NavLink, Outlet } from 'react-router'
-import { Mail, Pencil, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
-import { Cabecalho, EstadoErro, EstadoVazio } from '@/components/estado'
-import { ConfirmarDialog } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
+import { Link, Navigate, NavLink, Outlet, useMatch } from 'react-router'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
-import { Campo, Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { mensagemDeErro } from '@/lib/api'
-import type { CorTag, Papel, Tag } from '@/lib/tipos'
+import { useMidiaQuery } from '@/lib/midia-query'
 import { cn } from '@/lib/utils'
+import { rotuloItem } from '@/app/navegacao'
 import { useEuObrigatorio } from '../auth/sessao'
-import { EditarFunilDialog, NovoFunilDialog } from '../funil/EditarFunil'
-import { useFunis } from '../funil/hooks-funis'
-import { corValida } from '../tags/cores'
-import { SeletorCor, TagChip } from '../tags/componentes'
-import { useEditarTag, useExcluirTag, useTags } from '../tags/hooks'
-import { useConvidar, useMembros } from './hooks'
+import { useConexoes } from '../conexoes/hooks'
+import { secoesDoPapel, type SecaoConfig } from './secoes'
 
-const ABAS = [
-  { to: '/configuracoes/usuarios', rotulo: 'Usuários' },
-  { to: '/configuracoes/tags', rotulo: 'Tags' },
-  { to: '/configuracoes/funis', rotulo: 'Funis' },
-]
+export { UsuariosPagina } from './UsuariosPagina'
+export { TagsPagina } from './TagsPagina'
+export { FunisPagina } from './FunisPagina'
 
+/**
+ * Configurações: coluna de seções à esquerda e a seção à direita.
+ * No celular, `/configuracoes` mostra só a lista; a seção abre na tela inteira com "voltar".
+ */
 export function ConfigLayout() {
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <Cabecalho titulo="Configurações" />
-      <nav className="flex gap-1 border-b border-borda bg-superficie px-5" aria-label="Configurações">
-        {ABAS.map((a) => (
-          <NavLink
-            key={a.to}
-            to={a.to}
-            className={({ isActive }) =>
-              cn(
-                '-mb-px inline-flex h-10 items-center border-b-2 px-2.5 text-[13px] font-medium',
-                isActive ? 'border-primaria text-texto' : 'border-transparent text-texto-2 hover:text-texto',
-              )
-            }
-          >
-            {a.rotulo}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
-        <div className="mx-auto max-w-3xl">
-          <Outlet />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Cartao({ children }: { children: React.ReactNode }) {
-  return <div className="overflow-hidden rounded-ui border border-borda bg-superficie shadow-ui">{children}</div>
-}
-
-const ROTULO_PAPEL: Record<Papel, string> = { admin: 'Admin', atendente: 'Atendente' }
-
-export function UsuariosPagina() {
-  const membros = useMembros()
   const eu = useEuObrigatorio()
-  const [convidando, setConvidando] = useState(false)
+  const secoes = secoesDoPapel(eu.papel)
+  const casou = useMatch('/configuracoes/:secao/*')
+  const atual = casou?.params.secao ?? null
+
+  if (secoes.length === 0) return <Navigate to="/mensagens" replace />
+  if (atual && !secoes.some((s) => s.caminho === atual)) return <Navigate to="/configuracoes" replace />
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Membros</h2>
-        <Button onClick={() => setConvidando(true)}>
-          <Mail /> Convidar
-        </Button>
-      </div>
-      <Cartao>
-        {membros.isPending ? (
-          <div className="flex flex-col gap-2 p-4">
-            <Skeleton className="h-9" />
-            <Skeleton className="h-9" />
-          </div>
-        ) : membros.isError ? (
-          <EstadoErro aoTentar={() => void membros.refetch()} />
-        ) : (
-          <ul className="divide-y divide-borda">
-            {membros.data.map((m) => (
-              <li key={m.usuario_id} className="flex min-h-12 items-center gap-3 px-4 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">
-                    {m.nome}
-                    {m.usuario_id === eu.usuarioId ? <span className="font-normal text-texto-3"> (você)</span> : null}
-                  </p>
-                  <p className="truncate text-xs text-texto-3">{m.email}</p>
-                </div>
-                <Badge tom={m.papel === 'admin' ? 'sucesso' : 'neutro'}>{ROTULO_PAPEL[m.papel]}</Badge>
-              </li>
-            ))}
-          </ul>
+    <div className="flex h-full min-h-0">
+      <nav
+        aria-label="Configurações"
+        className={cn(
+          'w-full shrink-0 flex-col overflow-y-auto border-borda bg-superficie md:flex md:w-[232px] md:border-r',
+          atual ? 'hidden' : 'flex',
         )}
-      </Cartao>
-      <ConviteDialog aberto={convidando} aoMudar={setConvidando} />
-    </div>
-  )
-}
-
-function ConviteDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: boolean) => void }) {
-  const convidar = useConvidar()
-  const [email, setEmail] = useState('')
-  const [nome, setNome] = useState('')
-  const [papel, setPapel] = useState<Papel>('atendente')
-  const [erro, setErro] = useState<string | null>(null)
-
-  function enviar(e: FormEvent) {
-    e.preventDefault()
-    setErro(null)
-    convidar.mutate(
-      { email: email.trim(), nome: nome.trim(), papel },
-      {
-        onSuccess: () => {
-          toast.success(`Convite enviado para ${email.trim()}`)
-          setEmail('')
-          setNome('')
-          setPapel('atendente')
-          aoMudar(false)
-        },
-        onError: (err) => setErro(mensagemDeErro(err)),
-      },
-    )
-  }
-
-  return (
-    <Dialog open={aberto} onOpenChange={aoMudar}>
-      <DialogContent titulo="Convidar usuário">
-        <form className="flex flex-col gap-4" onSubmit={enviar}>
-          <Campo rotulo="Nome" htmlFor="cv-nome">
-            <Input id="cv-nome" required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} />
-          </Campo>
-          <Campo rotulo="E-mail" htmlFor="cv-email">
-            <Input id="cv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Campo>
-          <Campo rotulo="Papel" htmlFor="cv-papel" dica={papel === 'atendente' ? 'Recebe acesso a todas as conexões.' : 'Vê e configura tudo.'}>
-            <Select value={papel} onValueChange={(v) => setPapel(v as Papel)}>
-              <SelectTrigger id="cv-papel">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="atendente">Atendente</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-              </SelectContent>
-            </Select>
-          </Campo>
-          {erro ? (
-            <p role="alert" className="rounded-ui bg-perigo-suave px-3 py-2 text-[13px] text-perigo-texto">
-              {erro}
-            </p>
-          ) : null}
-          <DialogRodape>
-            <Button variant="secundaria" onClick={() => aoMudar(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={convidar.isPending}>
-              Enviar convite
-            </Button>
-          </DialogRodape>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function TagsPagina() {
-  const tags = useTags()
-  const [editando, setEditando] = useState<Tag | null>(null)
-  const [excluindo, setExcluindo] = useState<Tag | null>(null)
-  const excluir = useExcluirTag()
-
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="font-semibold">Tags</h2>
-      <Cartao>
-        {tags.isPending ? (
-          <div className="flex flex-col gap-2 p-4">
-            <Skeleton className="h-9" />
-            <Skeleton className="h-9" />
-          </div>
-        ) : tags.isError ? (
-          <EstadoErro aoTentar={() => void tags.refetch()} />
-        ) : tags.data.length === 0 ? (
-          <EstadoVazio titulo="Nenhuma tag" texto="Crie tags no painel do lead, em Mensagens." />
-        ) : (
-          <ul className="divide-y divide-borda">
-            {tags.data.map((t) => (
-              <li key={t.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
-                <div className="min-w-0 flex-1">
-                  <TagChip tag={t} />
-                </div>
-                <Button variant="fantasma" tamanho="icone-sm" aria-label={`Editar ${t.nome}`} onClick={() => setEditando(t)}>
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="fantasma"
-                  tamanho="icone-sm"
-                  aria-label={`Excluir ${t.nome}`}
-                  className="hover:text-perigo"
-                  onClick={() => setExcluindo(t)}
-                >
-                  <Trash2 />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Cartao>
-      <Dialog open={Boolean(editando)} onOpenChange={(v) => !v && setEditando(null)}>
-        {editando ? <EditarTagForm key={editando.id} tag={editando} aoFechar={() => setEditando(null)} /> : null}
-      </Dialog>
-      <ConfirmarDialog
-        aberto={Boolean(excluindo)}
-        aoMudar={(v) => !v && setExcluindo(null)}
-        titulo={`Excluir a tag ${excluindo?.nome ?? ''}?`}
-        descricao="Ela sai de todos os leads."
-        rotuloConfirmar="Excluir"
-        destrutivo
-        carregando={excluir.isPending}
-        aoConfirmar={() =>
-          excluindo &&
-          excluir.mutate(excluindo.id, {
-            onSuccess: () => toast.success('Tag excluída'),
-            onSettled: () => setExcluindo(null),
-          })
-        }
-      />
-    </div>
-  )
-}
-
-function EditarTagForm({ tag, aoFechar }: { tag: Tag; aoFechar: () => void }) {
-  const [nome, setNome] = useState(tag.nome)
-  const [cor, setCor] = useState<CorTag>(corValida(tag.cor))
-  const editar = useEditarTag()
-  return (
-    <DialogContent titulo="Editar tag" largura="sm">
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          editar.mutate({ id: tag.id, nome: nome.trim(), cor }, { onSuccess: () => aoFechar() })
-        }}
       >
-        <Campo rotulo="Nome" htmlFor="tag-nome">
-          <Input id="tag-nome" required maxLength={40} value={nome} onChange={(e) => setNome(e.target.value)} />
-        </Campo>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium">Cor</span>
-          <SeletorCor valor={cor} aoMudar={setCor} />
+        <h1 className="px-5 pb-2 pt-4 text-lg font-semibold leading-7 tracking-tight md:px-4">Configurações</h1>
+        <ul className="flex flex-col gap-0.5 px-2 pb-4 max-md:divide-y max-md:divide-borda max-md:px-0">
+          {secoes.map((s) => (
+            <li key={s.caminho}>
+              <ItemSecao secao={s} alerta={s.caminho === 'conexoes' && eu.papel === 'admin'} />
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className={cn('min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-fundo md:flex', atual ? 'flex' : 'hidden')}>
+        <div className="border-b border-borda bg-superficie px-2 py-1.5 md:hidden">
+          <Button asChild variant="fantasma" tamanho="sm">
+            <Link to="/configuracoes">
+              <ChevronLeft /> Configurações
+            </Link>
+          </Button>
         </div>
-        <p className="text-[13px] text-texto-2">
-          Prévia: <TagChip tag={{ nome: nome || 'Tag', cor }} />
-        </p>
-        <DialogRodape>
-          <Button variant="secundaria" onClick={aoFechar}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={editar.isPending || !nome.trim()}>
-            Salvar
-          </Button>
-        </DialogRodape>
-      </form>
-    </DialogContent>
+        <div className="px-4 py-5 sm:px-6 sm:py-6">
+          <div className="mx-auto w-full max-w-[880px] @container">
+            <Outlet />
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
-export function FunisPagina() {
-  const funis = useFunis()
-  const [editandoId, setEditandoId] = useState<string | null>(null)
-  const [criando, setCriando] = useState(false)
-  const editando = funis.data?.find((f) => f.id === editandoId) ?? null
+/** `/configuracoes` sem seção: no desktop vai para a primeira permitida; no celular, a lista basta. */
+export function ConfigIndice() {
+  const eu = useEuObrigatorio()
+  const desktop = useMidiaQuery('(min-width: 768px)')
+  const primeira = secoesDoPapel(eu.papel)[0]
+  if (!desktop || !primeira) return null
+  return <Navigate to={primeira.caminho} replace />
+}
 
+function ItemSecao({ secao, alerta }: { secao: SecaoConfig; alerta: boolean }) {
+  const Icone = secao.icone
+  const caida = useConexaoCaida(alerta)
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Funis</h2>
-        <Button onClick={() => setCriando(true)}>Novo funil</Button>
-      </div>
-      <Cartao>
-        {funis.isPending ? (
-          <div className="p-4">
-            <Skeleton className="h-9" />
-          </div>
-        ) : funis.isError ? (
-          <EstadoErro aoTentar={() => void funis.refetch()} />
-        ) : (
-          <ul className="divide-y divide-borda">
-            {funis.data.map((f) => (
-              <li key={f.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{f.nome}</p>
-                  <p className="truncate text-xs text-texto-3">{f.etapas.map((e) => e.nome).join(' › ')}</p>
-                </div>
-                <Button variant="secundaria" tamanho="sm" onClick={() => setEditandoId(f.id)}>
-                  Editar
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Cartao>
-      <EditarFunilDialog funil={editando} aberto={Boolean(editando)} aoMudar={(v) => !v && setEditandoId(null)} />
-      <NovoFunilDialog aberto={criando} aoMudar={setCriando} />
-    </div>
+    <NavLink
+      to={`/configuracoes/${secao.caminho}`}
+      aria-label={rotuloItem(secao.rotulo, 0, caida)}
+      className={({ isActive }) =>
+        cn(
+          'flex h-12 items-center gap-3 px-5 text-sm font-medium text-texto transition-colors hover:bg-hover',
+          'md:h-9 md:gap-2.5 md:rounded-ui md:px-2.5 md:text-[13px] md:text-texto-2 md:hover:text-texto pointer-coarse:md:h-11',
+          isActive && 'md:bg-primaria-suave md:text-primaria-texto md:hover:bg-primaria-suave md:hover:text-primaria-texto',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icone className={cn('size-4 shrink-0 text-texto-2', isActive && 'md:text-primaria')} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{secao.rotulo}</span>
+          {caida ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-perigo" /> : null}
+          <ChevronRight className="size-4 shrink-0 text-texto-3 md:hidden" aria-hidden />
+        </>
+      )}
+    </NavLink>
   )
+}
+
+/** Alguma conexão fora de `conectado` (a lista já é assinada pelo AppLayout). */
+function useConexaoCaida(ativo: boolean): boolean {
+  const { data } = useConexoes()
+  return ativo && (data ?? []).some((c) => c.status !== 'conectado')
 }

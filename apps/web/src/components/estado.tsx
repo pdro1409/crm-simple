@@ -12,16 +12,20 @@ export function EstadoVazio({
 }: {
   icone?: ReactNode
   titulo: string
-  texto?: string
+  texto?: ReactNode
   acao?: ReactNode
   className?: string
 }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 px-6 py-10 text-center', className)}>
-      {icone ? <div className="mb-1 text-texto-3 [&_svg]:size-7">{icone}</div> : null}
+    <div className={cn('flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center', className)}>
+      {icone ? (
+        <div className="mb-2 inline-flex size-11 items-center justify-center rounded-full bg-hover text-texto-3 [&_svg]:size-5">
+          {icone}
+        </div>
+      ) : null}
       <p className="text-sm font-semibold">{titulo}</p>
-      {texto ? <p className="max-w-xs text-[13px] text-texto-2">{texto}</p> : null}
-      {acao ? <div className="mt-2">{acao}</div> : null}
+      {texto ? <p className="max-w-sm text-[13px] text-texto-2">{texto}</p> : null}
+      {acao ? <div className="mt-3 flex flex-wrap justify-center gap-2">{acao}</div> : null}
     </div>
   )
 }
@@ -36,11 +40,13 @@ export function EstadoErro({
   className?: string
 }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 px-6 py-10 text-center', className)} role="alert">
-      <AlertCircle className="size-6 text-perigo" aria-hidden />
+    <div className={cn('flex flex-col items-center justify-center gap-2 px-6 py-12 text-center', className)} role="alert">
+      <div className="mb-1 inline-flex size-11 items-center justify-center rounded-full bg-perigo-suave">
+        <AlertCircle className="size-5 text-perigo" aria-hidden />
+      </div>
       <p className="text-[13px] text-texto-2">{texto}</p>
       {aoTentar ? (
-        <Button variant="secundaria" tamanho="sm" onClick={aoTentar}>
+        <Button variant="secundaria" tamanho="sm" onClick={aoTentar} className="mt-1">
           Tentar de novo
         </Button>
       ) : null}
@@ -48,10 +54,29 @@ export function EstadoErro({
   )
 }
 
-export function Cabecalho({ titulo, children }: { titulo: string; children?: ReactNode }) {
+/** Cabeçalho de página: título, descrição curta opcional e ações à direita. */
+export function Cabecalho({
+  titulo,
+  descricao,
+  children,
+  className,
+}: {
+  titulo: string
+  descricao?: ReactNode
+  children?: ReactNode
+  className?: string
+}) {
   return (
-    <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-borda bg-superficie px-5 py-2.5">
-      <h1 className="text-base font-semibold">{titulo}</h1>
+    <header
+      className={cn(
+        'flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-borda bg-superficie px-5 py-3',
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        <h1 className="text-lg font-semibold leading-7 tracking-tight">{titulo}</h1>
+        {descricao ? <p className="text-[13px] text-texto-2">{descricao}</p> : null}
+      </div>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </header>
   )

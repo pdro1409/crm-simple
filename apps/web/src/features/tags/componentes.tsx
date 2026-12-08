@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import { Command } from 'cmdk'
+import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { CORES_TAG, type CorTag, type Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
@@ -31,7 +32,7 @@ export function TagChip({
           type="button"
           onClick={aoRemover}
           aria-label={`Remover tag ${tag.nome}`}
-          className="inline-flex size-4 items-center justify-center rounded-[4px] opacity-70 hover:bg-black/10 hover:opacity-100"
+          className="relative inline-flex size-4 items-center justify-center rounded-[4px] opacity-70 after:absolute after:-inset-1.5 hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:after:-inset-3"
         >
           <X className="size-3" />
         </button>
@@ -50,14 +51,21 @@ export function ListaTags({ tags, max = 3 }: { tags: Tag[]; max?: number }) {
       {visiveis.map((t) => (
         <TagChip key={t.id} tag={t} />
       ))}
-      {resto > 0 ? <span className="inline-flex h-5 items-center px-1 text-[11px] text-texto-3">+{resto}</span> : null}
+      {resto > 0 ? (
+        <span
+          className="inline-flex h-5 items-center rounded-[5px] bg-hover px-1.5 text-[11px] font-medium tabular-nums text-texto-2"
+          title={tags.slice(max).map((t) => t.nome).join(', ')}
+        >
+          +{resto}
+        </span>
+      ) : null}
     </div>
   )
 }
 
 export function SeletorCor({ valor, aoMudar }: { valor: CorTag; aoMudar: (cor: CorTag) => void }) {
   return (
-    <div role="radiogroup" aria-label="Cor" className="flex flex-wrap gap-1">
+    <div role="radiogroup" aria-label="Cor" className="flex flex-wrap gap-1.5">
       {CORES_TAG.map((cor) => (
         <button
           key={cor}
@@ -68,12 +76,12 @@ export function SeletorCor({ valor, aoMudar }: { valor: CorTag; aoMudar: (cor: C
           title={ROTULO_COR[cor]}
           onClick={() => aoMudar(cor)}
           className={cn(
-            'inline-flex size-7 items-center justify-center rounded-full border border-black/10',
+            'inline-flex size-8 items-center justify-center rounded-full border border-borda transition-shadow hover:border-borda-forte pointer-coarse:size-11',
             CLASSE_COR[cor],
-            valor === cor && 'ring-2 ring-texto ring-offset-1',
+            valor === cor && 'border-transparent ring-2 ring-primaria ring-offset-2 ring-offset-superficie',
           )}
         >
-          {valor === cor ? <Check className="size-3.5" /> : null}
+          {valor === cor ? <Check className="size-4" strokeWidth={2.5} aria-hidden /> : null}
         </button>
       ))}
     </div>
@@ -112,7 +120,7 @@ export function TagCombobox({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-dashed border-borda-forte px-1.5 text-[11px] font-medium text-texto-2 hover:bg-hover hover:text-texto"
+          className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-dashed border-borda-forte px-1.5 text-[11px] font-medium text-texto-2 hover:border-solid hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:h-9 pointer-coarse:px-2.5"
         >
           <Plus className="size-3" /> Tag
         </button>
@@ -120,28 +128,23 @@ export function TagCombobox({
       <PopoverContent className="w-64 p-0">
         {criando !== null ? (
           <div className="flex flex-col gap-3 p-3">
-            <p className="text-[13px]">
+            <p className="flex min-w-0 items-center gap-2 text-[13px] text-texto-2">
               Nova tag <TagChip tag={{ nome: criando, cor }} />
             </p>
             <SeletorCor valor={cor} aoMudar={setCor} />
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="h-8 rounded-ui px-2.5 text-[13px] text-texto-2 hover:bg-hover"
-                onClick={() => setCriando(null)}
-              >
+              <Button variant="fantasma" tamanho="sm" onClick={() => setCriando(null)}>
                 Voltar
-              </button>
-              <button
-                type="button"
-                className="h-8 rounded-ui bg-primaria px-2.5 text-[13px] font-medium text-sobre-primaria hover:bg-primaria-hover"
+              </Button>
+              <Button
+                tamanho="sm"
                 onClick={() => {
                   aoCriar(criando, cor)
                   fechar(false)
                 }}
               >
                 Criar e aplicar
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -151,7 +154,7 @@ export function TagCombobox({
               onValueChange={setBusca}
               placeholder="Buscar ou criar tag"
               maxLength={40}
-              className="h-9 border-b border-borda px-3 text-sm outline-none placeholder:text-texto-3"
+              className="h-10 border-b border-borda bg-transparent px-3 text-sm outline-none placeholder:text-texto-3"
             />
             <Command.List className="max-h-60 overflow-y-auto p-1">
               <Command.Empty className="px-2 py-2 text-[13px] text-texto-3">
@@ -168,7 +171,7 @@ export function TagCombobox({
                       aoAplicar(t.id)
                       fechar(false)
                     }}
-                    className="flex h-8 cursor-default items-center justify-between gap-2 rounded-[6px] px-2 text-sm data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover"
+                    className="flex h-8 cursor-default items-center justify-between gap-2 rounded-[6px] px-2 text-sm data-[disabled=true]:opacity-50 data-[selected=true]:bg-hover pointer-coarse:h-11"
                   >
                     <TagChip tag={t} />
                     {ja ? <Check className="size-3.5 text-texto-3" /> : null}
@@ -180,7 +183,7 @@ export function TagCombobox({
                   value={`__criar__ ${termo}`}
                   forceMount
                   onSelect={() => setCriando(termo)}
-                  className="flex h-8 cursor-default items-center gap-2 rounded-[6px] px-2 text-sm data-[selected=true]:bg-hover"
+                  className="flex h-8 cursor-default items-center gap-2 rounded-[6px] px-2 text-sm data-[selected=true]:bg-hover pointer-coarse:h-11"
                 >
                   <Plus className="size-3.5 text-texto-3" />
                   Criar “{termo}”

@@ -35,6 +35,8 @@ export interface ProvedorWhatsApp {
   enviarMidia(numero: string, midia: MidiaEnvio): Promise<ResultadoEnvio>;
   enviarAudio(numero: string, base64: string): Promise<ResultadoEnvio>;
   baixarMidia(mensagemKeyId: string): Promise<MidiaBaixada>;
+  /** URL da foto de perfil do contato; null sem foto ou com privacidade ligada. */
+  buscarFotoPerfil(numero: string): Promise<string | null>;
 }
 
 export interface DadosConexaoProvedor {

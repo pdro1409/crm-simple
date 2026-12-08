@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Link } from 'react-router'
 import { Avatar } from '@/components/ui/avatar'
+import { Contador } from '@/components/ui/badge'
 import { nomeOuTelefone, tempoRelativo } from '@/lib/formato'
 import type { Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
@@ -12,11 +13,17 @@ export const ItemConversa = memo(function ItemConversa({
   selecionada,
   tags,
   agora,
+  foto,
+  numero,
 }: {
   conversa: ConversaItem
   selecionada: boolean
   tags: Tag[]
   agora: Date
+  /** URL assinada da foto do lead (ou nada: iniciais). */
+  foto?: string | null
+  /** Nome do número (conexão), só quando a conta tem mais de um. */
+  numero?: string | null
 }) {
   const nome = nomeOuTelefone(c.lead.nome, c.lead.telefone)
   const naoLidas = c.nao_lidas > 0
@@ -26,30 +33,26 @@ export const ItemConversa = memo(function ItemConversa({
         to={`/mensagens/${c.id}`}
         aria-current={selecionada ? 'page' : undefined}
         className={cn(
-          'flex gap-3 border-b border-borda px-3 py-2.5 hover:bg-hover focus-visible:-outline-offset-2',
-          selecionada && 'bg-selecionado/60 hover:bg-selecionado/60',
+          'group flex items-center gap-3 pl-3 pr-0 hover:bg-hover focus-visible:-outline-offset-2',
+          selecionada && 'bg-selecionado/70 hover:bg-selecionado/70',
         )}
       >
-        <Avatar nome={nome} />
-        <div className="min-w-0 flex-1">
+        <Avatar nome={nome} semente={c.lead_id} src={foto} className="size-12 text-sm" />
+        <div className="min-w-0 flex-1 border-b border-borda py-3 pr-3 group-last:border-transparent">
           <div className="flex items-baseline justify-between gap-2">
-            <span className={cn('truncate', naoLidas ? 'font-semibold' : 'font-medium')}>{nome}</span>
-            <span className={cn('shrink-0 text-[11px] tabular-nums', naoLidas ? 'font-semibold text-primaria-texto' : 'text-texto-3')}>
+            <span className={cn('truncate text-[15px]', naoLidas ? 'font-semibold' : 'font-medium')}>{nome}</span>
+            <span
+              className={cn('shrink-0 text-xs tabular-nums', naoLidas ? 'font-semibold text-primaria-texto' : 'text-texto-3')}
+            >
               {tempoRelativo(c.ultima_mensagem_em, agora)}
             </span>
           </div>
-          <div className="mt-0.5 flex items-center justify-between gap-2">
-            <span className={cn('truncate text-[13px]', naoLidas ? 'text-texto' : 'text-texto-2')}>
-              {c.ultima_mensagem_previa || ' '}
+          <div className="mt-0.5 flex min-h-5 items-center justify-between gap-2">
+            <span className={cn('truncate text-[13px]', naoLidas ? 'text-texto-2' : 'text-texto-3')}>
+              {numero ? <span className="font-medium text-texto-3">{numero} · </span> : null}
+              {c.ultima_mensagem_previa || ' '}
             </span>
-            {naoLidas ? (
-              <span
-                aria-label={`${c.nao_lidas} não lidas`}
-                className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primaria px-1.5 text-[11px] font-semibold text-sobre-primaria"
-              >
-                {c.nao_lidas > 99 ? '99+' : c.nao_lidas}
-              </span>
-            ) : null}
+            <Contador valor={c.nao_lidas} />
           </div>
           {tags.length > 0 ? (
             <div className="mt-1.5">

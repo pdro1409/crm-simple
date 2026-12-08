@@ -227,14 +227,14 @@ isOneToOne: false
                   ]
                 },"leads": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"etapa_id": string,"funil_id": string,"id": string,"nome": string | null,"telefone": string,"ultima_mensagem_em": string | null
+                    "conta_id": string,"criado_em": string,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"nome": string | null,"telefone": string,"ultima_mensagem_em": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"etapa_id": string,"funil_id": string,"id"?: string,"nome"?: string | null,"telefone": string,"ultima_mensagem_em"?: string | null
+                    "conta_id": string,"criado_em"?: string,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"nome"?: string | null,"telefone": string,"ultima_mensagem_em"?: string | null
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"etapa_id"?: string,"funil_id"?: string,"id"?: string,"nome"?: string | null,"telefone"?: string,"ultima_mensagem_em"?: string | null
+                    "conta_id"?: string,"criado_em"?: string,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"nome"?: string | null,"telefone"?: string,"ultima_mensagem_em"?: string | null
                   }
                   Relationships: [
                     {
@@ -319,14 +319,14 @@ isOneToOne: false
                   ]
                 },"usuario_conexoes": {
                   Row: {
-                    "conexao_id": string,"conta_id": string,"usuario_id": string
+                    "conexao_id": string,"conta_id": string,"iniciar_conversa": boolean,"transferir": boolean,"usuario_id": string,"ver_todas": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "conexao_id": string,"conta_id": string,"usuario_id": string
+                    "conexao_id": string,"conta_id": string,"iniciar_conversa"?: boolean,"transferir"?: boolean,"usuario_id": string,"ver_todas"?: boolean
                   }
                   Update: {
-                    "conexao_id"?: string,"conta_id"?: string,"usuario_id"?: string
+                    "conexao_id"?: string,"conta_id"?: string,"iniciar_conversa"?: boolean,"transferir"?: boolean,"usuario_id"?: string,"ver_todas"?: boolean
                   }
                   Relationships: [
                     {
@@ -372,6 +372,9 @@ isOneToOne: false
                            },
 "falhar_envio":
 { Args: { "p_conta_id": string,"p_erro": string,"p_mensagem_id": string }; Returns: undefined
+                           },
+"iniciar_conversa":
+{ Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },
 "minha_conta":
 { Args: Record<PropertyKey, never>; Returns: string

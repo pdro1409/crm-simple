@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { api, ApiError, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
@@ -8,7 +15,13 @@ import { aplicarFiltrosConversas, selectConversas, type FiltrosInbox } from './f
 
 export const TAMANHO_PAGINA_CONVERSAS = 30
 
-export type LeadResumo = { id: string; nome: string | null; telefone: string; lead_tags: { tag_id: string }[] }
+export type LeadResumo = {
+  id: string
+  nome: string | null
+  telefone: string
+  foto_path: string | null
+  lead_tags: { tag_id: string }[]
+}
 
 export type ConversaItem = Pick<
   Conversa,
@@ -76,7 +89,9 @@ export function useConversasTempoReal() {
   })
 }
 
-export type ConversaDetalhe = Conversa & { lead: { id: string; nome: string | null; telefone: string } }
+export type ConversaDetalhe = Conversa & {
+  lead: { id: string; nome: string | null; telefone: string; foto_path: string | null }
+}
 
 export function useConversa(conversaId: string | undefined) {
   const qc = useQueryClient()
@@ -86,7 +101,7 @@ export function useConversa(conversaId: string | undefined) {
     queryFn: async (): Promise<ConversaDetalhe | null> => {
       const { data, error } = await supabase
         .from('conversas')
-        .select('*, lead:leads!inner(id, nome, telefone)')
+        .select('*, lead:leads!inner(id, nome, telefone, foto_path)')
         .eq('id', conversaId!)
         .maybeSingle()
       if (error) throw error
@@ -111,9 +126,9 @@ export function useConversa(conversaId: string | undefined) {
     'leads',
     (p) => {
       if (p.eventType !== 'UPDATE') return
-      const novo = p.new as { nome: string | null }
+      const novo = p.new as { nome: string | null; foto_path?: string | null }
       qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) =>
-        c ? { ...c, lead: { ...c.lead, nome: novo.nome } } : c,
+        c ? { ...c, lead: { ...c.lead, nome: novo.nome, foto_path: 'foto_path' in novo ? (novo.foto_path ?? null) : c.lead.foto_path } } : c,
       )
     },
     { filtro: `id=eq.${consulta.data?.lead_id}`, ativo: Boolean(consulta.data?.lead_id), eventos: ['UPDATE'] },
@@ -150,6 +165,7 @@ export function useMarcarLida() {
   return useMutation({
     mutationFn: (conversaId: string) => api.post(`/api/conversas/${conversaId}/lida`),
     onSuccess: (_d, conversaId) => {
+      void qc.invalidateQueries({ queryKey: ['nao-lidas'] })
       qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) => (c ? { ...c, nao_lidas: 0 } : c))
       qc.setQueriesData<InfiniteData<ConversaItem[]>>({ queryKey: ['conversas'] }, (d) =>
         d
@@ -170,13 +186,24 @@ export function useAssumir() {
   })
 }
 
+/** Para quem o próprio usuário transferiu a conversa por último (lido por `useAssumidaPorOutro`). */
+export const chaveTransferidaPorMim = (conversaId: string): QueryKey => ['transferida-por-mim', conversaId]
+
 export function useTransferir() {
+  const qc = useQueryClient()
   const invalidar = useInvalidarConversa()
   const aoFalhar = useAoFalharNaConversa()
   return useMutation({
     mutationFn: ({ conversaId, usuarioId }: { conversaId: string; usuarioId: string }) =>
       api.post(`/api/conversas/${conversaId}/transferir`, { usuarioId }),
+    // Antes da resposta: o UPDATE do Realtime pode chegar primeiro e não deve virar "assumida por outra pessoa".
+    onMutate: (v) => {
+      qc.setQueryData(chaveTransferidaPorMim(v.conversaId), v.usuarioId)
+    },
     onSuccess: (_d, v) => invalidar(v.conversaId),
-    onError: (e, v) => aoFalhar(e, v.conversaId),
+    onError: (e, v) => {
+      qc.setQueryData(chaveTransferidaPorMim(v.conversaId), null)
+      aoFalhar(e, v.conversaId)
+    },
   })
 }

@@ -3,6 +3,7 @@ import { conferirToken } from '../cripto.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Linha } from '../db/cliente.js';
 import { ErroApi } from '../erros.js';
+import { atualizarFotoLeadUnica, fotoEmAndamento, fotoVencida } from '../foto-lead.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { esquemaUuid } from '../validacao.js';
@@ -149,6 +150,11 @@ async function processarMensagem(
   }
   const linhas = ok(resposta);
   const reg = linhas[0];
+  if (reg?.lead_id && !m.fromMe && !reg.duplicada) {
+    await talvezBuscarFoto(deps, conexao, reg.lead_id, m.telefone, reg.lead_criado).catch((e) =>
+      deps.log.warn('falha ao agendar a foto do lead', { conexaoId: conexao.id, ...descreverErro(e) }),
+    );
+  }
   if (!reg?.mensagem_id || !m.midia) return;
 
   if (reg.duplicada) {
@@ -177,6 +183,40 @@ async function processarMensagem(
       deps.log.error('falha ao baixar ou anexar a mídia', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) });
     } finally {
       midiasEmAndamento.delete(mensagemId);
+    }
+  });
+}
+
+/**
+ * Agenda a busca da foto de perfil quando o lead acabou de ser criado ou a foto venceu (7 dias).
+ * Nunca atrasa a resposta além de uma leitura; falha da busca só vira warn.
+ */
+async function talvezBuscarFoto(
+  deps: Deps,
+  conexao: Conexao,
+  leadId: string,
+  telefone: string,
+  leadCriado: boolean,
+): Promise<void> {
+  if (fotoEmAndamento(leadId)) return;
+  if (!leadCriado) {
+    const lead = talvez(
+      await deps.supabase
+        .from('leads')
+        .select('foto_atualizada_em')
+        .eq('id', leadId)
+        .eq('conta_id', conexao.conta_id)
+        .maybeSingle(),
+    );
+    if (!lead || !fotoVencida(lead.foto_atualizada_em)) return;
+  }
+  const lead = { id: leadId, conta_id: conexao.conta_id, telefone };
+  deps.agendar(async () => {
+    try {
+      await atualizarFotoLeadUnica(deps, conexao, lead);
+    } catch (e) {
+      // descreverErro não carrega URL nem token: as mensagens de ErroProvedor são genéricas.
+      deps.log.warn('falha ao buscar a foto do lead', { conexaoId: conexao.id, leadId, ...descreverErro(e) });
     }
   });
 }

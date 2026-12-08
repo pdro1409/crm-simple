@@ -55,12 +55,12 @@ export function useRenomearFunil() {
   })
 }
 
+/** Sem toast de erro: o 409 (funil com leads ou entrada de conexão) aparece dentro da confirmação. */
 export function useExcluirFunil() {
   const aoMudar = useAoMudarFunis()
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/funis/${id}`),
     onSuccess: aoMudar,
-    onError: avisarErro,
   })
 }
 

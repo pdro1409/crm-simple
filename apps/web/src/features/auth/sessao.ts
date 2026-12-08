@@ -11,7 +11,7 @@ export function useSessao() {
   return useContext(SessaoCtx)
 }
 
-/** `null` = usuário logado que ainda não tem conta. */
+/** `null` = usuário logado sem conta vinculada (a API responde 403 ou 404): acesso ainda não liberado. */
 export function useEu() {
   const { sessao } = useSessao()
   const usuarioId = sessao?.user.id
@@ -42,6 +42,31 @@ export function useEhAdmin() {
   return data?.papel === 'admin'
 }
 
+/** Nome da empresa do usuário logado (RLS: só a própria conta). */
+export function useNomeConta(ativo = true) {
+  const { sessao } = useSessao()
+  return useQuery({
+    queryKey: ['conta-nome', sessao?.user.id],
+    enabled: ativo && Boolean(sessao),
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('contas').select('nome').maybeSingle()
+      if (error) throw error
+      return data?.nome ?? null
+    },
+  })
+}
+
+let saidaPedida = false
+
+/** O último SIGNED_OUT veio de `sair()` (e não de sessão vencida). */
+export function saidaFoiPedida(): boolean {
+  const v = saidaPedida
+  saidaPedida = false
+  return v
+}
+
 export async function sair() {
+  saidaPedida = true
   await supabase.auth.signOut()
 }
