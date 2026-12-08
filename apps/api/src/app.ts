@@ -8,6 +8,7 @@ import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
 import { ErroApi } from './erros.js';
 import { descreverErro, logConsole } from './log.js';
 import { rotasAgendadas } from './rotas/agendadas.js';
+import { rotasAutomacoes } from './rotas/automacoes.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
@@ -52,8 +53,8 @@ function limitador(
   });
 }
 
-/** Completa as dependências com os padrões (log, agendar, urlSegura, limites). */
-export function criarDeps(entrada: DepsApp): Deps {
+/** Completa as dependências opcionais (log, agendador, checagem de URL, limites). */
+export function montarDeps(entrada: DepsApp): Deps {
   const log = entrada.log ?? logConsole;
   const limites: Limites =
     entrada.limites === false
@@ -73,8 +74,8 @@ export function criarDeps(entrada: DepsApp): Deps {
 }
 
 export function criarApp(entrada: DepsApp) {
-  const deps = criarDeps(entrada);
-  const { limites } = deps;
+  const deps = montarDeps(entrada);
+  const limites = deps.limites;
 
   const app = express();
   app.disable('x-powered-by');
@@ -103,13 +104,21 @@ export function criarApp(entrada: DepsApp) {
   const limiteConexoes = limitador(limites.conexoesPorHora, HORA, chaveConta);
   api.post('/conexoes', limiteConexoes);
   api.patch('/conexoes/:id', limiteConexoes);
-  api.post('/conversas/:id/midia', limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario));
+  const limiteMidia = limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario);
+  api.post('/conversas/:id/midia', limiteMidia);
+  api.post('/automacoes/midia', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
   const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
   api.post('/conversas/:id/agendadas', limiteAgendadas);
   api.post('/agendadas/:id/enviar-agora', limiteAgendadas);
+  // Disparo manual: cada um vira um evento e, depois, mensagens; limite próprio por usuário e por conta.
+  api.post(
+    '/leads/:id/automacoes/:automacaoId/disparar',
+    limitador(limites.disparosPorMinutoUsuario, MINUTO, chaveUsuario),
+    limitador(limites.disparosPorMinutoConta, MINUTO, chaveConta),
+  );
   api.use(rotasContas(deps));
   api.use(exigirMembro);
   api.use(rotasConexoes(deps));
@@ -118,6 +127,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasLeads(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));
+  api.use(rotasAutomacoes(deps));
   app.use('/api', api);
 
   app.use((_req, _res, next) => next(new ErroApi(404, 'rota_inexistente', 'Rota não encontrada.')));
@@ -155,6 +165,6 @@ function tratarErro(deps: Deps): ErrorRequestHandler {
       deps.log.error('erro na requisição', { metodo: req.method, rota: req.path, ...descreverErro(err) });
     }
     if (res.headersSent) return;
-    res.status(e.status).json({ erro: { codigo: e.codigo, mensagem: e.message } });
+    res.status(e.status).json({ erro: { codigo: e.codigo, mensagem: e.message }, ...e.extra });
   };
 }

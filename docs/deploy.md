@@ -22,12 +22,14 @@ heroku config:set \
   CRYPTO_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))") \
   API_URL=https://<nome-da-api>.herokuapp.com \
   WEB_ORIGIN=https://<url-da-vercel> \
+  AUTOMACOES_WORKER=1 \
   -a <nome-da-api>
 git push heroku main
 ```
 
 - O build usa o `packageManager` (pnpm) e o script `heroku-postbuild`, que compila só a API. O `Procfile` sobe `node apps/api/dist/server.js`.
 - **Não** defina `PERMITIR_URL_PRIVADA` em produção, porque isso abre SSRF.
+- `AUTOMACOES_WORKER=1` liga o worker de automações dentro do processo web (uma volta a cada 5 s). Sem ela, nenhuma automação roda. Ligue em **um** processo só: hoje, o dyno `web`. Quando o worker virar um dyno próprio (`worker: node apps/api/dist/worker.js` no `Procfile`), tire a variável do `web`. Ela depende das migrations `20261208161253_automacoes_enums.sql` e `20261208161254_automacoes.sql`, que a integração do Supabase aplica no push para a `main` (seção abaixo): confira no painel que as duas foram aplicadas antes de ligar a variável.
 - Guarde a `CRYPTO_KEY`: se ela mudar, os tokens de conexão já salvos não decifram mais e as conexões precisam ser recadastradas.
 - `WEB_ORIGIN` aceita uma origem só. Previews da Vercel (`*-git-*.vercel.app`) não passam no CORS. Para testar, use o domínio de produção da Vercel.
 - Confira com `curl https://<nome-da-api>.herokuapp.com/health`, que deve responder `{"ok":true}`.

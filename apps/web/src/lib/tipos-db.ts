@@ -23,7 +23,235 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "conexao_segredos": {
+            "automacao_eventos": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"dados": NonNullable<Json>,"erro": string | null,"id": number,"lead_id": string,"processado_em": string | null,"tentativas": number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id": string,"processado_em"?: string | null,"tentativas"?: number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id"?: string,"processado_em"?: string | null,"tentativas"?: number,"tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_eventos_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "leads"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"automacao_execucoes": {
+                  Row: {
+                    "atualizado_em": string,"automacao_id": string,"conexao_id": string | null,"conta_id": string,"conversa_id": string | null,"disparado_por": string | null,"esperando": Json | null,"etapa_referencia": string | null,"evento_id": number | null,"finalizado_em": string | null,"id": string,"iniciado_em": string,"lead_id": string,"motivo_fim": string | null,"no_atual": string | null,"pausada": boolean,"proximo_em": string | null,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string | null,"trava_token": string | null,"ultimo_erro": string | null,"versao_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"automacao_id": string,"conexao_id"?: string | null,"conta_id": string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id": string,"motivo_fim"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id": string
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"automacao_id"?: string,"conexao_id"?: string | null,"conta_id"?: string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id"?: string,"motivo_fim"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_execucoes_automacao_id_conta_id_fkey"
+      columns: ["automacao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacoes"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_conexao_id_conta_id_fkey"
+      columns: ["conexao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conexoes"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_etapa_referencia_fkey"
+      columns: ["etapa_referencia"]
+isOneToOne: false
+      referencedRelation: "etapas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "automacao_execucoes_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "leads"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_versao_id_automacao_id_fkey"
+      columns: ["versao_id","automacao_id"]
+isOneToOne: false
+      referencedRelation: "automacao_versoes"
+      referencedColumns: ["id","automacao_id"]
+    }
+                  ]
+                },"automacao_gatilhos_ignorados": {
+                  Row: {
+                    "automacao_id": string,"conta_id": string,"criado_em": string,"evento_id": number | null,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"id": number,"lead_id": string,"motivo": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "automacao_id": string,"conta_id": string,"criado_em"?: string,"evento_id"?: number | null,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"id"?: number,"lead_id": string,"motivo": string
+                  }
+                  Update: {
+                    "automacao_id"?: string,"conta_id"?: string,"criado_em"?: string,"evento_id"?: number | null,"gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"id"?: number,"lead_id"?: string,"motivo"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_gatilhos_ignorados_automacao_id_conta_id_fkey"
+      columns: ["automacao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacoes"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_gatilhos_ignorados_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "leads"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"automacao_passos": {
+                  Row: {
+                    "automacao_id": string,"conta_id": string,"detalhe": string | null,"execucao_id": string,"finalizado_em": string | null,"id": string,"iniciado_em": string,"lead_id": string,"mensagem_id": string | null,"no_id": string,"no_tipo": string,"provedor_em": string | null,"saida": string | null,"status": Database["public"]['Enums']["automacao_passo_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "automacao_id": string,"conta_id": string,"detalhe"?: string | null,"execucao_id": string,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id": string,"mensagem_id"?: string | null,"no_id": string,"no_tipo": string,"provedor_em"?: string | null,"saida"?: string | null,"status": Database["public"]['Enums']["automacao_passo_status"]
+                  }
+                  Update: {
+                    "automacao_id"?: string,"conta_id"?: string,"detalhe"?: string | null,"execucao_id"?: string,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id"?: string,"mensagem_id"?: string | null,"no_id"?: string,"no_tipo"?: string,"provedor_em"?: string | null,"saida"?: string | null,"status"?: Database["public"]['Enums']["automacao_passo_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_passos_execucao_id_conta_id_fkey"
+      columns: ["execucao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacao_execucoes"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_passos_mensagem_id_fkey"
+      columns: ["mensagem_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"automacao_rascunhos": {
+                  Row: {
+                    "atualizado_em": string,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": NonNullable<Json>,"reentrada": Database["public"]['Enums']["automacao_reentrada"],"saida": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"automacao_id"?: string,"conta_id"?: string,"gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_rascunhos_automacao_id_conta_id_fkey"
+      columns: ["automacao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacoes"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"automacao_rodizio_ponteiros": {
+                  Row: {
+                    "atualizado_em": string,"automacao_id": string,"conta_id": string,"no_id": string,"ultimo_usuario_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"automacao_id": string,"conta_id": string,"no_id": string,"ultimo_usuario_id"?: string | null
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"automacao_id"?: string,"conta_id"?: string,"no_id"?: string,"ultimo_usuario_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_rodizio_ponteiros_automacao_id_conta_id_fkey"
+      columns: ["automacao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacoes"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"automacao_versoes": {
+                  Row: {
+                    "automacao_id": string,"conta_id": string,"gatilho_config": NonNullable<Json>,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": NonNullable<Json>,"id": string,"numero": number,"publicado_em": string,"publicado_por": string | null,"reentrada": Database["public"]['Enums']["automacao_reentrada"],"saida": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "automacao_id": string,"conta_id": string,"gatilho_config"?: NonNullable<Json>,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": NonNullable<Json>,"id"?: string,"numero": number,"publicado_em"?: string,"publicado_por"?: string | null,"reentrada": Database["public"]['Enums']["automacao_reentrada"],"saida": NonNullable<Json>
+                  }
+                  Update: {
+                    "automacao_id"?: string,"conta_id"?: string,"gatilho_config"?: NonNullable<Json>,"gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"id"?: string,"numero"?: number,"publicado_em"?: string,"publicado_por"?: string | null,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_versoes_automacao_id_conta_id_fkey"
+      columns: ["automacao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacoes"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"automacoes": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"excluido_em": string | null,"id": string,"nome": string,"precisa_revisao": boolean,"status": Database["public"]['Enums']["automacao_status"],"versao_publicada_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"excluido_em"?: string | null,"id"?: string,"nome": string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"excluido_em"?: string | null,"id"?: string,"nome"?: string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacoes_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "automacoes_versao_publicada_fk"
+      columns: ["versao_publicada_id","id"]
+isOneToOne: false
+      referencedRelation: "automacao_versoes"
+      referencedColumns: ["id","automacao_id"]
+    }
+                  ]
+                },"conexao_ritmo_envio": {
+                  Row: {
+                    "conexao_id": string,"conta_id": string,"proximo_envio_em": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conexao_id": string,"conta_id": string,"proximo_envio_em"?: string
+                  }
+                  Update: {
+                    "conexao_id"?: string,"conta_id"?: string,"proximo_envio_em"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conexao_ritmo_envio_conexao_id_conta_id_fkey"
+      columns: ["conexao_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conexoes"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"conexao_segredos": {
                   Row: {
                     "conexao_id": string,"conta_id": string,"token_cifrado": string,"webhook_token_hash": string
                   }
@@ -161,6 +389,26 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "funis_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"horarios_comerciais": {
+                  Row: {
+                    "conta_id": string,"dia_semana": number,"fim": string,"id": string,"inicio": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"dia_semana": number,"fim": string,"id"?: string,"inicio": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"dia_semana"?: number,"fim"?: string,"id"?: string,"inicio"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "horarios_comerciais_conta_id_fkey"
       columns: ["conta_id"]
 isOneToOne: false
       referencedRelation: "contas"
@@ -407,8 +655,155 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "atualizar_status_mensagem":
+            "ativar_automacao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: {
+              "atualizado_em": string,
+"conta_id": string,
+"criado_em": string,
+"excluido_em": string | null,
+"id": string,
+"nome": string,
+"precisa_revisao": boolean,
+"status": Database["public"]['Enums']["automacao_status"],
+"versao_publicada_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "automacoes"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"atualizar_status_mensagem":
 { Args: { "p_conexao_id": string,"p_externo_id": string,"p_status": Database["public"]['Enums']["mensagem_status"] }; Returns: number
+                           },
+"automacao_aplicar_tag":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_no_id": string,"p_proximo_no"?: string,"p_tag_id": string,"p_trava_token": string }; Returns: boolean
+                           },
+"automacao_avancar":
+{ Args: { "p_esperando"?: Json,"p_etapa_referencia"?: string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_motivo_fim"?: string,"p_passo_detalhe"?: string,"p_passo_id"?: string,"p_passo_mensagem_id"?: string,"p_passo_no_id"?: string,"p_passo_no_tipo"?: string,"p_passo_saida"?: string,"p_passo_status"?: Database["public"]['Enums']["automacao_passo_status"],"p_proximo_em"?: string,"p_proximo_no": string,"p_soltar_lease"?: boolean,"p_status"?: Database["public"]['Enums']["automacao_execucao_status"],"p_trava_token": string }; Returns: undefined
+                           },
+"automacao_checar_saida":
+{ Args: { "p_execucao_id": string }; Returns: string
+                           },
+"automacao_conferir_lease":
+{ Args: { "p_execucao_id": string,"p_trava_token": string }; Returns: {
+              "atualizado_em": string,
+"automacao_id": string,
+"conexao_id": string | null,
+"conta_id": string,
+"conversa_id": string | null,
+"disparado_por": string | null,
+"esperando": Json | null,
+"etapa_referencia": string | null,
+"evento_id": number | null,
+"finalizado_em": string | null,
+"id": string,
+"iniciado_em": string,
+"lead_id": string,
+"motivo_fim": string | null,
+"no_atual": string | null,
+"pausada": boolean,
+"proximo_em": string | null,
+"status": Database["public"]['Enums']["automacao_execucao_status"],
+"tentativas": number,
+"trava_ate": string | null,
+"trava_token": string | null,
+"ultimo_erro": string | null,
+"versao_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "automacao_execucoes"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"automacao_definir_responsavel":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_no_id": string,"p_proximo_no"?: string,"p_so_sem_responsavel"?: boolean,"p_trava_token": string,"p_usuario_id": string }; Returns: {
+              "detalhe": string,"status": Database["public"]['Enums']["automacao_passo_status"],"usuario_id": string
+            }[]
+                           },
+"automacao_devolver_lease":
+{ Args: { "p_execucao_id": string,"p_trava_token": string }; Returns: undefined
+                           },
+"automacao_envios_24h":
+{ Args: { "p_lead_id": string }; Returns: number
+                           },
+"automacao_gatilho_casa":
+{ Args: { "p_automacao_id": string,"p_config": Json,"p_dados": Json,"p_texto": string,"p_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"] }; Returns: boolean
+                           },
+"automacao_iniciar_envio":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_no_id": string,"p_teto_24h"?: number,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_trava_token": string }; Returns: {
+              "mensagem_id": string,"passo_id": string,"status": string
+            }[]
+                           },
+"automacao_marcar_envio":
+{ Args: { "p_execucao_id": string,"p_passo_id": string,"p_trava_token": string }; Returns: undefined
+                           },
+"automacao_mover_etapa":
+{ Args: { "p_conta_id": string,"p_etapa_id": string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_no_id": string,"p_proximo_no"?: string,"p_trava_token": string }; Returns: boolean
+                           },
+"automacao_no_inicial":
+{ Args: { "p_grafo": Json }; Returns: string
+                           },
+"automacao_registrar_passo":
+{ Args: { "p_detalhe"?: string,"p_execucao_id": string,"p_mensagem_id"?: string,"p_no_id": string,"p_no_tipo": string,"p_passo_id"?: string,"p_saida"?: string,"p_status": Database["public"]['Enums']["automacao_passo_status"],"p_trava_token": string }; Returns: string
+                           },
+"automacao_remover_tag":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_no_id": string,"p_proximo_no"?: string,"p_tag_id": string,"p_trava_token": string }; Returns: boolean
+                           },
+"automacao_reservar_envio":
+{ Args: { "p_conexao_id": string,"p_intervalo_ms"?: number }; Returns: string
+                           },
+"automacao_rodizio":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_lease_segundos"?: number,"p_no_id": string,"p_proximo_no"?: string,"p_so_sem_responsavel"?: boolean,"p_trava_token": string,"p_usuario_ids": (string)[] }; Returns: {
+              "detalhe": string,"status": Database["public"]['Enums']["automacao_passo_status"],"usuario_id": string
+            }[]
+                           },
+"automacao_soltar_lease":
+{ Args: { "p_erro"?: string,"p_execucao_id": string,"p_trava_token": string }; Returns: Database["public"]['Enums']["automacao_execucao_status"]
+                           },
+"automacao_travar_lead_da_execucao":
+{ Args: { "p_conta_id": string,"p_execucao_id": string }; Returns: {
+              "atualizado_em": string,
+"automacao_id": string,
+"conexao_id": string | null,
+"conta_id": string,
+"conversa_id": string | null,
+"disparado_por": string | null,
+"esperando": Json | null,
+"etapa_referencia": string | null,
+"evento_id": number | null,
+"finalizado_em": string | null,
+"id": string,
+"iniciado_em": string,
+"lead_id": string,
+"motivo_fim": string | null,
+"no_atual": string | null,
+"pausada": boolean,
+"proximo_em": string | null,
+"status": Database["public"]['Enums']["automacao_execucao_status"],
+"tentativas": number,
+"trava_ate": string | null,
+"trava_token": string | null,
+"ultimo_erro": string | null,
+"versao_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "automacao_execucoes"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"automacoes_consumir_eventos":
+{ Args: { "p_limite"?: number }; Returns: number
+                           },
+"automacoes_limpar_eventos":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"automacoes_reivindicar":
+{ Args: { "p_lease_segundos"?: number,"p_limite"?: number,"p_por_conta"?: number }; Returns: {
+              "agora_banco": string,"automacao_id": string,"conexao_id": string,"conta_id": string,"conversa_id": string,"esperando": Json,"etapa_referencia": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": Json,"id": string,"iniciado_em": string,"lead_id": string,"no_atual": string,"passo_final_saida": string,"passo_final_status": Database["public"]['Enums']["automacao_passo_status"],"passo_iniciado_id": string,"passo_iniciado_mensagem_id": string,"passo_iniciado_provedor_em": string,"saida": Json,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string,"trava_token": string,"versao_id": string
+            }[]
                            },
 "confirmar_envio":
 { Args: { "p_conta_id": string,"p_externo_id": string,"p_mensagem_id": string }; Returns: undefined
@@ -422,8 +817,14 @@ isOneToOne: false
 "definir_midia":
 { Args: { "p_conta_id": string,"p_mensagem_id": string,"p_mime": string,"p_nome"?: string,"p_path": string }; Returns: undefined
                            },
+"disparar_automacao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string,"p_conversa_id"?: string,"p_lead_id": string,"p_usuario_id"?: string }; Returns: number
+                           },
 "etapa_entrada":
 { Args: { "p_funil_id": string }; Returns: string
+                           },
+"excluir_automacao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
 "excluir_etapa":
 { Args: { "p_conta_id": string,"p_etapa_id": string,"p_mover_para": string,"p_usuario_id": string }; Returns: undefined
@@ -431,8 +832,14 @@ isOneToOne: false
 "falhar_envio":
 { Args: { "p_conta_id": string,"p_erro": string,"p_mensagem_id": string }; Returns: undefined
                            },
+"horario_comercial_aberto":
+{ Args: { "p_conta_id": string,"p_instante"?: string }; Returns: boolean
+                           },
 "iniciar_conversa":
 { Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
+                           },
+"marcar_precisa_revisao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
 "minha_conta":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -440,6 +847,27 @@ isOneToOne: false
 "mover_lead":
 { Args: { "p_conta_id": string,"p_etapa_id": string,"p_lead_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_usuario_id"?: string }; Returns: boolean
                            },
+"parar_execucao":
+{ Args: { "p_conta_id": string,"p_execucao_id": string,"p_motivo": string }; Returns: boolean
+                           },
+"pausar_automacao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: {
+              "atualizado_em": string,
+"conta_id": string,
+"criado_em": string,
+"excluido_em": string | null,
+"id": string,
+"nome": string,
+"precisa_revisao": boolean,
+"status": Database["public"]['Enums']["automacao_status"],
+"versao_publicada_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "automacoes"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "pode_ver_conversa":
 { Args: { "p_conversa_id": string }; Returns: boolean
                            },
@@ -448,6 +876,12 @@ isOneToOne: false
                            },
 "previa_mensagem":
 { Args: { "p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: string
+                           },
+"proxima_abertura":
+{ Args: { "p_conta_id": string,"p_instante"?: string }; Returns: string
+                           },
+"publicar_automacao":
+{ Args: { "p_automacao_id": string,"p_conta_id": string,"p_gatilho_config": Json,"p_gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"p_grafo": Json,"p_reentrada": Database["public"]['Enums']["automacao_reentrada"],"p_saida": Json,"p_usuario_id": string }; Returns: string
                            },
 "recuperar_agendadas_presas":
 { Args: { "p_agora"?: string,"p_conta_id"?: string,"p_minutos"?: number }; Returns: {
@@ -476,7 +910,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "registrar_mensagem_enviada":
-{ Args: { "p_assinatura"?: string,"p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
+{ Args: { "p_assinatura"?: string,"p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_origem"?: Database["public"]['Enums']["mensagem_origem"],"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
                            },
 "registrar_mensagem_recebida":
 { Args: { "p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_from_me": boolean,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_nome": string,"p_telefone": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: {
@@ -515,6 +949,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"salvar_horario_comercial":
+{ Args: { "p_conta_id": string,"p_faixas": Json }; Returns: undefined
+                           },
 "sou_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -529,7 +966,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual","papel_membro": "admin"|"atendente","reacao_autor": "lead"|"usuario"
+            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","papel_membro": "admin"|"atendente","reacao_autor": "lead"|"usuario"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -649,7 +1086,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual"],"papel_membro": ["admin", "atendente"],"reacao_autor": ["lead", "usuario"]
+            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"papel_membro": ["admin", "atendente"],"reacao_autor": ["lead", "usuario"]
           }
         }
 } as const
