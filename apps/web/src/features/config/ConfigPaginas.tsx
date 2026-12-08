@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { rotuloItem } from '@/app/navegacao'
 import { useEuObrigatorio } from '../auth/sessao'
 import { useConexoes } from '../conexoes/hooks'
-import { secoesDoPapel, type SecaoConfig } from './secoes'
+import { secaoInicial, secoesDoPapel, type SecaoConfig } from './secoes'
 
 export { UsuariosPagina } from './UsuariosPagina'
 export { TagsPagina } from './TagsPagina'
@@ -66,9 +66,9 @@ export function ConfigLayout() {
 export function ConfigIndice() {
   const eu = useEuObrigatorio()
   const desktop = useMidiaQuery('(min-width: 768px)')
-  const primeira = secoesDoPapel(eu.papel)[0]
-  if (!desktop || !primeira) return null
-  return <Navigate to={primeira.caminho} replace />
+  const inicial = secaoInicial(eu.papel)
+  if (!desktop || !inicial) return null
+  return <Navigate to={inicial.caminho} replace />
 }
 
 function ItemSecao({ secao, alerta }: { secao: SecaoConfig; alerta: boolean }) {

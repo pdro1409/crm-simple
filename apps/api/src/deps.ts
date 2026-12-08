@@ -23,6 +23,10 @@ export interface Limites {
   fotoPorMinuto: number | null;
   /** POST /api/leads/:id/conversas, por usuário. */
   iniciarConversaPorMinuto: number | null;
+  /** POST /api/mensagens/:id/reacao, por usuário. */
+  reacaoPorMinuto: number | null;
+  /** POST /api/conversas/:id/agendadas e POST /api/agendadas/:id/enviar-agora, por usuário. */
+  agendadasPorMinuto: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -34,6 +38,8 @@ export const LIMITES_PADRAO: Limites = {
   midiaPorMinuto: 60,
   fotoPorMinuto: 10,
   iniciarConversaPorMinuto: 30,
+  reacaoPorMinuto: 60,
+  agendadasPorMinuto: 30,
 };
 
 export interface Deps {

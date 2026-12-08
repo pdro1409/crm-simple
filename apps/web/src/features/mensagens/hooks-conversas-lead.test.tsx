@@ -23,6 +23,7 @@ const lead: LeadDetalhe = {
   funil_id: 'f',
   etapa_id: 'e',
   foto_path: null,
+  criado_em: '2026-01-10T12:00:00Z',
   lead_tags: [{ tag_id: 't1' }, { tag_id: 't2' }],
 }
 

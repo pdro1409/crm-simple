@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dataCompleta,
   descreverMovimento,
   duracao,
   formatarTelefone,
@@ -153,5 +154,12 @@ describe('tempoCurto (último contato no card)', () => {
     expect(tempoCurto(null, agora)).toBe('')
     expect(tempoCurto('não é data', agora)).toBe('')
     expect(tempoCurto(new Date(agora.getTime() + 60_000), agora)).toBe('agora')
+  })
+})
+
+describe('dataCompleta', () => {
+  it('dd/MM/yyyy', () => {
+    expect(dataCompleta(new Date(2026, 11, 8, 23, 59))).toBe('08/12/2026')
+    expect(dataCompleta('não é data')).toBe('')
   })
 })

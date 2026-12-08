@@ -14,6 +14,3 @@ export function useMidiaQuery(query: string): boolean {
   )
 }
 
-export function casaMidia(query: string): boolean {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia) && window.matchMedia(query).matches
-}

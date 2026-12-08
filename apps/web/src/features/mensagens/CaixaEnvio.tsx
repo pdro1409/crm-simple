@@ -1,32 +1,57 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Mic, Paperclip, SendHorizontal, Trash2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, PenLine, SendHorizontal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { duracao } from '@/lib/formato'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dica } from '@/components/ui/tooltip'
+import { duracao, tamanhoArquivo } from '@/lib/formato'
 import { cn } from '@/lib/utils'
+import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAgendar'
+import { inserirNoCursor } from '../emoji/inserir-no-cursor'
+import { SeletorEmoji } from '../emoji/SeletorEmoji'
 import { useGravadorAudio } from './gravador'
 
 export type TipoArquivo = 'imagem' | 'documento' | 'audio'
 
 const LIMITE_BYTES = 50 * 1024 * 1024
+/** Legenda de mídia no WhatsApp (a API recusa acima disso). */
+export const LIMITE_LEGENDA = 1024
+/** A partir daqui, com anexo, o contador aparece. */
+const AVISO_LEGENDA = 900
+
+/** Estado do botão de assinar (vem de `useAssinar`). Sem ele, a caixa não mostra o botão. */
+export type AssinaturaCaixa = { ligado: boolean; nome: string | null; alternar: () => void }
+
+export type AgendamentoCaixa = ValoresAgendamento & { anexo?: { arquivo: File; tipo: TipoArquivo } }
 
 export function CaixaEnvio({
   aoEnviarTexto,
   aoEnviarArquivo,
+  aoAgendar,
+  assinatura,
   desabilitado,
   motivoDesabilitado,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
-  aoEnviarArquivo: (arquivo: File, tipo: TipoArquivo) => void
+  /** `legenda`: o texto da caixa quando há anexo. Áudio vai sem legenda. */
+  aoEnviarArquivo: (arquivo: File, tipo: TipoArquivo, legenda?: string) => void
+  /** Liga "Agendar mensagem…" no menu do botão de enviar. Rejeitar mantém o dialog aberto com o erro. */
+  aoAgendar?: (v: AgendamentoCaixa) => Promise<unknown>
+  assinatura?: AssinaturaCaixa
   desabilitado?: boolean
   motivoDesabilitado?: string
 }) {
   const [texto, setTexto] = useState('')
+  const [anexo, setAnexo] = useState<{ arquivo: File; tipo: TipoArquivo } | null>(null)
+  const [menuAberto, setMenuAberto] = useState(false)
+  const [agendando, setAgendando] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const inputArquivo = useRef<HTMLInputElement>(null)
   const gravador = useGravadorAudio()
   const finalizacaoAtual = useRef<Promise<File | null> | null>(null)
+  /** Cursor a aplicar depois de inserir um emoji (o textarea só tem o valor novo após o render). */
+  const cursorPendente = useRef<number | null>(null)
 
   useEffect(() => {
     if (gravador.erro) {
@@ -42,9 +67,33 @@ export function CaixaEnvio({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
   }, [texto])
 
+  useLayoutEffect(() => {
+    const el = area.current
+    const pos = cursorPendente.current
+    if (!el || pos === null) return
+    cursorPendente.current = null
+    el.focus()
+    el.setSelectionRange(pos, pos)
+  }, [texto])
+
+  function inserirEmoji(emoji: string) {
+    const el = area.current
+    const r = inserirNoCursor(texto, el?.selectionStart, el?.selectionEnd, emoji)
+    cursorPendente.current = r.cursor
+    setTexto(r.texto)
+  }
+
   function enviar() {
+    if (desabilitado) return
     const limpo = texto.trim()
-    if (!limpo || desabilitado) return
+    if (anexo) {
+      if (limpo.length > LIMITE_LEGENDA) return
+      aoEnviarArquivo(anexo.arquivo, anexo.tipo, limpo || undefined)
+      setAnexo(null)
+      setTexto('')
+      return
+    }
+    if (!limpo) return
     const resultado = aoEnviarTexto(limpo)
     setTexto('')
     if (resultado) resultado.catch(() => setTexto((atual) => (atual.trim() ? atual : limpo)))
@@ -65,7 +114,8 @@ export function CaixaEnvio({
       toast.error('Arquivo maior que 50 MB.')
       return
     }
-    aoEnviarArquivo(arquivo, arquivo.type.startsWith('image/') ? 'imagem' : 'documento')
+    setAnexo({ arquivo, tipo: arquivo.type.startsWith('image/') ? 'imagem' : 'documento' })
+    area.current?.focus()
   }
 
   async function enviarAudio() {
@@ -77,6 +127,17 @@ export function CaixaEnvio({
     if (arquivo) aoEnviarArquivo(arquivo, 'audio')
     else toast.error('Gravação vazia.')
   }
+
+  async function agendar(v: ValoresAgendamento) {
+    await aoAgendar!({ ...v, anexo: anexo ?? undefined })
+    setTexto('')
+    setAnexo(null)
+    toast.success('Mensagem agendada')
+  }
+
+  const botaoAssinar = assinatura ? (
+    <BotaoAssinar assinatura={assinatura} desabilitado={desabilitado || gravador.estado === 'gravando'} audio={gravador.estado === 'gravando'} />
+  ) : null
 
   if (gravador.estado === 'gravando') {
     return (
@@ -90,6 +151,7 @@ export function CaixaEnvio({
         >
           <Trash2 />
         </Button>
+        {botaoAssinar}
         <div
           className="flex h-11 flex-1 items-center gap-3 rounded-full bg-superficie px-4 shadow-ui"
           role="status"
@@ -115,57 +177,166 @@ export function CaixaEnvio({
     )
   }
 
-  const temTexto = texto.trim().length > 0
+  const podeEnviar = texto.trim().length > 0 || anexo !== null
+  const tamanhoLegenda = anexo ? texto.trim().length : 0
+  const legendaGrande = tamanhoLegenda > LIMITE_LEGENDA
+  const mostrarContador = anexo !== null && texto.length >= AVISO_LEGENDA
 
   return (
-    <div className="flex min-h-16 items-end gap-1.5 border-t border-borda bg-superficie-2 px-3 py-2.5">
-      <input
-        ref={inputArquivo}
-        type="file"
-        className="hidden"
-        accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
-        onChange={(e) => aoEscolherArquivo(e.target.files)}
-        data-testid="input-arquivo"
-      />
-      <Button
-        variant="fantasma"
-        tamanho="icone"
-        aria-label="Anexar arquivo"
-        disabled={desabilitado}
-        onClick={() => inputArquivo.current?.click()}
-        className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
-      >
-        <Paperclip />
-      </Button>
-      <textarea
-        ref={area}
-        rows={1}
-        value={texto}
-        disabled={desabilitado}
-        onChange={(e) => setTexto(e.target.value)}
-        onKeyDown={aoTeclar}
-        placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : 'Digite uma mensagem'}
-        aria-label="Mensagem"
-        className={cn(
-          'max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-transparent bg-superficie px-4 py-[11px] text-[15px] leading-5 shadow-ui placeholder:text-texto-3 focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:opacity-70',
-        )}
-      />
-      {temTexto ? (
-        <Button tamanho="icone" aria-label="Enviar" onClick={enviar} disabled={desabilitado} className="size-11 rounded-full [&_svg]:size-5">
-          <SendHorizontal />
-        </Button>
-      ) : (
+    <div className="border-t border-borda bg-superficie-2">
+      {anexo ? (
+        <div className="flex items-center gap-2.5 px-3 pt-2.5" role="group" aria-label="Anexo">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-superficie text-texto-2 shadow-ui">
+            <FileText className="size-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium">{anexo.arquivo.name}</span>
+            <span className="block text-[11px] text-texto-3">
+              {anexo.tipo === 'imagem' ? 'Imagem' : 'Documento'} · {tamanhoArquivo(anexo.arquivo.size)} · a legenda é o texto abaixo
+            </span>
+          </span>
+          <Button variant="fantasma" tamanho="icone-sm" aria-label="Remover anexo" onClick={() => setAnexo(null)}>
+            <X />
+          </Button>
+        </div>
+      ) : null}
+      <div className="flex min-h-16 items-end gap-1.5 px-3 py-2.5">
+        <input
+          ref={inputArquivo}
+          type="file"
+          className="hidden"
+          accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+          onChange={(e) => aoEscolherArquivo(e.target.files)}
+          data-testid="input-arquivo"
+        />
         <Button
           variant="fantasma"
           tamanho="icone"
-          aria-label="Gravar áudio"
-          disabled={desabilitado || gravador.estado === 'pedindo'}
-          onClick={() => void gravador.iniciar()}
+          aria-label="Anexar arquivo"
+          disabled={desabilitado}
+          onClick={() => inputArquivo.current?.click()}
           className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
         >
-          <Mic />
+          <Paperclip />
         </Button>
-      )}
+        <SeletorEmoji aoEscolher={inserirEmoji} desabilitado={desabilitado} aoFecharFocar={() => area.current?.focus()} />
+        {botaoAssinar}
+        <textarea
+          ref={area}
+          rows={1}
+          value={texto}
+          disabled={desabilitado}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={aoTeclar}
+          placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : anexo ? 'Adicionar legenda' : 'Digite uma mensagem'}
+          aria-label={anexo ? 'Legenda' : 'Mensagem'}
+          maxLength={anexo ? LIMITE_LEGENDA : undefined}
+          aria-invalid={legendaGrande || undefined}
+          aria-describedby={mostrarContador ? 'contador-legenda' : undefined}
+          className={cn(
+            'max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-transparent bg-superficie px-4 py-[11px] text-[15px] leading-5 shadow-ui placeholder:text-texto-3 focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:opacity-70',
+          )}
+        />
+        {podeEnviar ? (
+          <div className="flex shrink-0 items-center">
+            <Button
+              tamanho="icone"
+              aria-label="Enviar"
+              onClick={enviar}
+              disabled={desabilitado || legendaGrande}
+              onContextMenu={(e) => {
+                if (!aoAgendar) return
+                e.preventDefault()
+                setMenuAberto(true)
+              }}
+              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && 'rounded-r-none')}
+            >
+              <SendHorizontal />
+            </Button>
+            {aoAgendar ? (
+              <Menu open={menuAberto} onOpenChange={setMenuAberto}>
+                <MenuTrigger asChild>
+                  <Button
+                    tamanho="icone"
+                    aria-label="Mais opções de envio"
+                    disabled={desabilitado || legendaGrande}
+                    className="h-11 w-8 rounded-l-none rounded-r-full border-l border-sobre-primaria/25 pointer-coarse:w-9 [&_svg]:size-4"
+                  >
+                    <ChevronUp />
+                  </Button>
+                </MenuTrigger>
+                <MenuContent side="top" align="end">
+                  <MenuItem onSelect={() => setAgendando(true)}>
+                    <CalendarClock /> Agendar mensagem…
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            ) : null}
+          </div>
+        ) : (
+          <Button
+            variant="fantasma"
+            tamanho="icone"
+            aria-label="Gravar áudio"
+            disabled={desabilitado || gravador.estado === 'pedindo'}
+            onClick={() => void gravador.iniciar()}
+            className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
+          >
+            <Mic />
+          </Button>
+        )}
+      </div>
+      {mostrarContador ? (
+        <p
+          id="contador-legenda"
+          role="status"
+          className={cn('-mt-1.5 px-4 pb-2 text-right text-[11px] tabular-nums', legendaGrande ? 'text-perigo-texto' : 'text-texto-3')}
+        >
+          {legendaGrande ? 'Legenda acima do limite · ' : ''}
+          {tamanhoLegenda}/{LIMITE_LEGENDA}
+        </p>
+      ) : null}
+      {aoAgendar ? (
+        <DialogoAgendar
+          aberto={agendando}
+          aoMudar={setAgendando}
+          modo="criar"
+          inicial={{ texto, assinar: assinatura?.ligado ?? false }}
+          anexo={anexo ? { nome: anexo.arquivo.name, tipo: anexo.tipo } : null}
+          nomeAssinatura={assinatura?.nome ?? null}
+          aoConfirmar={agendar}
+        />
+      ) : null}
     </div>
+  )
+}
+
+function BotaoAssinar({
+  assinatura,
+  desabilitado,
+  audio,
+}: {
+  assinatura: AssinaturaCaixa
+  desabilitado?: boolean
+  audio: boolean
+}) {
+  const rotulo = audio ? 'Áudio vai sem assinatura' : assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'
+  return (
+    <Dica texto={rotulo} lado="top">
+      <Button
+        variant="fantasma"
+        tamanho="icone"
+        aria-label={rotulo}
+        aria-pressed={!audio && assinatura.ligado}
+        disabled={desabilitado}
+        onClick={assinatura.alternar}
+        className={cn(
+          'size-11 rounded-full text-texto-2 [&_svg]:size-5',
+          !audio && assinatura.ligado && 'bg-primaria-suave text-primaria-texto hover:bg-primaria-suave hover:text-primaria-texto',
+        )}
+      >
+        <PenLine />
+      </Button>
+    </Dica>
   )
 }

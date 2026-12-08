@@ -74,6 +74,34 @@ describe('provedor Evolution v2', () => {
     ]);
   });
 
+  it('envia vídeo como mediatype video', async () => {
+    const { f, chamadas } = fetchFalso({ 'POST /message/sendMedia/minha%20loja': { corpo: { key: { id: 'V1' } } } });
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    expect(
+      await p.enviarMidia('5511987654321', { tipo: 'video', base64: 'QQ==', mime: 'video/mp4', nomeArquivo: 'v.mp4', legenda: null }),
+    ).toEqual({ externoId: 'V1' });
+    expect(chamadas[0]!.corpo).toMatchObject({ mediatype: 'video', mimetype: 'video/mp4', caption: '' });
+  });
+
+  it('reage com sendReaction: key da mensagem alvo e reaction (vazio remove)', async () => {
+    const { f, chamadas } = fetchFalso({ 'POST /message/sendReaction/minha%20loja': { corpo: { key: { id: 'R1' } } } });
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    await p.enviarReacao({ numero: '5511987654321', fromMe: false, externoId: 'ABC' }, '👍');
+    await p.enviarReacao({ numero: '5511987654321', fromMe: true, externoId: 'DEF' }, '');
+    expect(chamadas.map((c) => [c.metodo, new URL(c.url).pathname, c.corpo])).toEqual([
+      [
+        'POST',
+        '/message/sendReaction/minha%20loja',
+        { key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe: false, id: 'ABC' }, reaction: '👍' },
+      ],
+      [
+        'POST',
+        '/message/sendReaction/minha%20loja',
+        { key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe: true, id: 'DEF' }, reaction: '' },
+      ],
+    ]);
+  });
+
   it('configura o webhook com os eventos, base64 desligado e o token no header', async () => {
     const { f, chamadas } = fetchFalso({});
     await criarProvedorEvolution(dados, opcoes(f)).configurarWebhook('https://api.example.test/webhooks/evolution/x?token=t', 't');

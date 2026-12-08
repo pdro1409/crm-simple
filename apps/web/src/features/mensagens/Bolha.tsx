@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -6,6 +6,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { horaCurta, rotuloArquivo } from '@/lib/formato'
 import type { MensagemStatus } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { formatarWhatsApp } from './formatar-whatsapp'
+import type { ReacoesMensagem } from './hooks-reacoes'
+import { BotaoReagir, ChipsReacoes } from './Reacoes'
 import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
@@ -206,9 +209,15 @@ export function Bolha({
   mensagem: m,
   aoReenviar,
   primeiraDoGrupo = true,
+  reacoes,
+  aoReagir,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
+  /** Reações do lead e do CRM nesta mensagem. */
+  reacoes?: ReacoesMensagem
+  /** Liga o botão de reagir; `''` remove a reação do CRM. */
+  aoReagir?: (emoji: string) => void
   /** Primeira de uma sequência do mesmo lado: leva o rabinho e mais espaço acima. */
   primeiraDoGrupo?: boolean
 }) {
@@ -218,10 +227,19 @@ export function Bolha({
   const ehMidia = m.tipo !== 'texto' && m.tipo !== 'nao_suportada'
   const midiaSemTexto = ehMidia && (!m.texto || m.tipo === 'audio')
   const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida) }} />
+  // Formatação por texto: o chat re-renderiza a lista a cada evento do Realtime.
+  const textoFormatado = useMemo(() => formatarWhatsApp(m.texto), [m.texto])
+  // Assinatura como o WhatsApp mostra o "*Nome:*": negrito, em tom discreto, na linha de cima.
+  const assinatura = m.assinatura ? (
+    <span className="block text-[13px] font-semibold text-texto-2" data-testid="assinatura">
+      {m.assinatura}:
+    </span>
+  ) : null
+  const semIdWhatsApp = !m.externo_id || m.id.startsWith('tmp-')
 
   return (
     <div className={cn('flex w-full', saida ? 'justify-end' : 'justify-start', primeiraDoGrupo ? 'mt-2' : 'mt-0.5')}>
-      <div className={cn('flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}>
+      <div className={cn('group relative flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}>
         <div
           className={cn(
             'relative rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
@@ -237,18 +255,20 @@ export function Bolha({
               {espaco}
             </p>
           ) : m.tipo === 'texto' ? (
-            <p className="whitespace-pre-wrap break-words">
-              {m.texto}
+            <div className="whitespace-pre-wrap break-words">
+              {assinatura}
+              {textoFormatado}
               {espaco}
-            </p>
+            </div>
           ) : (
             <div className="flex flex-col gap-1">
               <ConteudoMidia m={m} />
-              {m.texto && m.tipo !== 'audio' ? (
-                <p className="whitespace-pre-wrap break-words px-1 pb-0.5">
-                  {m.texto}
+              {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
+                <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
+                  {assinatura}
+                  {textoFormatado}
                   {espaco}
-                </p>
+                </div>
               ) : null}
             </div>
           )}
@@ -261,7 +281,11 @@ export function Bolha({
           >
             <Meta m={m} saida={saida} />
           </span>
+          {aoReagir && m.tipo !== 'nao_suportada' ? (
+            <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />
+          ) : null}
         </div>
+        <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />
         {falhou ? (
           <div className="mt-1 flex items-center gap-1 text-xs text-perigo-texto">
             <AlertCircle className="size-3.5 text-perigo" aria-hidden />

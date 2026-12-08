@@ -7,7 +7,7 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Offline**: aplica. Faixa no topo "Sem conexão com a internet desde 13:54. As mensagens serão atualizadas quando voltar." O conteúdo já carregado continua na tela e o botão de enviar fica desabilitado.
 - **Sessão expirada**: aplica. Volta para o login com o aviso "Sua sessão expirou. Entre de novo." O usuário retorna à mesma tela depois de entrar.
 - **Atualizando / Realtime reconectando**: aplica. O conteúdo continua na tela, sem skeleton. Só a faixa de offline aparece, depois de 5 s sem conexão.
-- **Papel**: aplica. O atendente não vê Conexões nem Configurações; o admin vê tudo.
+- **Papel**: aplica. O atendente vê Configurações só com "Meu perfil"; o admin vê tudo.
 
 ## 1. Login (`/entrar`)
 - **Padrão**: aplica. Tela dividida, com o formulário (logo, "Entrar", e-mail, senha com botão de mostrar, "Esqueci minha senha", botão Entrar) e um painel azul com uma frase e uma prévia do produto. No celular, só o formulário.
@@ -34,8 +34,10 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Salvando**: aplica. **Salvo**: entra direto no sistema.
 
 ## 4. Layout / barra lateral
-- **Padrão**: aplica. Logo "A" azul, itens Mensagens · Funil · Leads · Configurações (Conexões fica dentro de Configurações), item ativo com fundo e barra azul, e o avatar com menu (nome, e-mail, empresa, Sair) embaixo.
+- **Padrão**: aplica. Logo "A" azul, itens Mensagens · Funil · Leads · Configurações (Conexões fica dentro de Configurações), item ativo com fundo e barra azul, e o avatar com menu (nome, e-mail, empresa, Meu perfil, Sair) embaixo.
 - **Contador de não lidas no item Mensagens**: aplica. Badge com o total de conversas com mensagens não lidas.
+- **Título da aba**: aplica. `(N) Atendy CRM` com o mesmo total do badge; sem não lidas, `Atendy CRM`.
+- **Som de nova mensagem**: aplica. "Plim" curto quando chega mensagem do lead com a aba oculta ou em outra conversa; no máximo um a cada 3 s; mudo até o primeiro clique ou tecla na página. Toggle "Som de novas mensagens" (ligado por padrão) em Configurações › Meu perfil.
 - **Alerta de conexão caída**: aplica. Ponto vermelho no item Configurações (e no item Conexões da coluna de Configurações) quando alguma conexão não está `conectado`.
 - **Celular**: aplica. Barra inferior com os mesmos itens.
 - **Nome longo**: aplica. O nome do usuário é truncado no menu.
@@ -50,7 +52,14 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Carregando**: aplica (skeleton de 8 itens). **Erro ao carregar**: aplica ("Não foi possível carregar as conversas." + "Tentar de novo").
 
 **Chat (centro)**
-- **Padrão**: aplica. Cabeçalho (avatar, nome, telefone · conexão, botão do painel). Fundo bege claro com textura, bolhas com rabinho, separador de dia, hora e tiques dentro da bolha.
+- **Padrão**: aplica. Cabeçalho (avatar, nome, telefone · conexão, botão "Recolher painel" / "Expandir painel"). Fundo bege claro com textura, bolhas com rabinho, separador de dia, hora e tiques dentro da bolha.
+- **Formatação do WhatsApp**: aplica. Negrito, itálico, riscado, monoespaçado, código, citação, listas e links clicáveis (abrem em nova aba) no texto e na legenda, nas duas direções. Marcador colado em palavra (`a*b*c`) não formata; HTML aparece como texto.
+- **Assinatura**: aplica. Bolha enviada assinada mostra o nome em negrito acima do texto. Botão de caneta na caixa: ligado/desligado, dica "Assinar como {nome}", começa no padrão da empresa; desabilitado gravando áudio ("Áudio vai sem assinatura").
+- **Anexo pendente**: aplica. Nome, tipo, tamanho e "Remover anexo"; o campo vira "Adicionar legenda". Arquivo acima de 50 MB: toast.
+- **Agendar**: aplica. Seta no botão de enviar (ou botão direito) → "Agendar mensagem…". Dialog com atalhos, data e hora, texto, assinatura e prévia. Erros: "Escreva a mensagem.", "Escolha a data e a hora.", "Escolha um horário no futuro.", "Dá para agendar até 1 ano à frente.", "Este agendamento já foi enviado ou cancelado.". Agendado: toast "Mensagem agendada" e a caixa limpa.
+- **Faixa de agendadas**: aplica. Sem agendadas, não aparece. "N mensagens agendadas · próxima amanhã 09:00" (+ "· 1 falhou" em vermelho). Abre a lista: horário, autor, "assinada", anexo, texto em 2 linhas; editar, cancelar (confirmação), "Enviar agora"; "Enviando…" enquanto envia; falha com motivo, "Tentar de novo" e "Dispensar" (some depois de 24 h). Sem ser autor nem admin: só leitura. Muda em tempo real.
+- **Reações**: aplica. Botão ao lado da bolha (hover, foco, sempre no toque) com 6 rápidas e "+". Chips abaixo da bolha: do lead e do CRM; clicar na do CRM remove. Pendente (sem confirmação do WhatsApp): desabilitado. Falha da Evolution: a reação volta e toast "Não foi possível reagir pelo WhatsApp.". Reação recebida aparece em tempo real, sem som e sem contar como não lida.
+- **Emoji**: aplica. Botão de carinha na caixa de envio abre o seletor (busca em português, categorias, "Recentes" do usuário); o emoji entra onde está o cursor e o foco volta ao campo. Carregando (spinner) e "Nenhum emoji encontrado" na busca. Desabilitado junto com a caixa (offline, conversa assumida).
 - **Nenhuma conversa selecionada**: aplica. Tela de descanso com logo e "Selecione uma conversa".
 - **Muitas mensagens**: aplica ("carregar anteriores" ao rolar para cima). **Mensagem muito longa**: aplica (quebra, largura máxima de 65%). **Mídias**: aplica (imagem, áudio com player, vídeo, documento com ícone, nome e tamanho, e "não suportada" em itálico).
 - **Enviando / falhou**: aplica. Relógio na bolha; se falhar, ícone vermelho e "Não enviada · Reenviar".
@@ -60,10 +69,17 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Microfone negado**: aplica (toast com instrução).
 - **Erro ao carregar o histórico**: aplica (inline + "Tentar de novo").
 
-**Painel do lead (direita)**
-- **Padrão**: aplica. Avatar grande, nome editável, telefone, etapa, responsável (assumir/transferir), tags e histórico do funil.
-- **Sem tags / sem histórico longo**: aplica. **Histórico longo**: aplica (mostra 5, com "ver todos").
-- **Fechado**: aplica (o chat ocupa o espaço). Abre por padrão em telas a partir de 1440 px.
+**Painel do lead (3ª coluna fixa, direita)**
+- **Layout**: aplica. Coluna de 360 px (320 px no aperto) com `border-l` e fundo `superficie`, rolando sozinha; o chat não é empurrado. Decide pela largura da área chat + lead: a coluna só fica ao lado se o chat mantiver 520 px.
+- **Não cabe ao lado**: aplica. Vira gaveta de 380 px à direita, com véu; fecha com Esc, clique no véu ou "×".
+- **Celular**: aplica. Tela cheia com "←" para voltar à conversa.
+- **Recolhido**: aplica. "Recolher painel" / "Expandir painel" no cabeçalho do chat; o chat ocupa o espaço. A preferência fica salva no navegador. Começa expandido.
+- **Padrão**: aplica. Cabeçalho com foto de 54 px (ou iniciais), nome editável, telefone com copiar ("Telefone copiado") e "Lead desde 08/12/2026". Blocos recolhíveis: Funil (etapa com a cor da etapa; nome do funil no título), Responsável (Assumir/Transferir conforme a permissão), Número (conexão desta conversa com status e as outras conversas do lead por outros números, como links), Tags (chips com "×" e "+ Tag") e Histórico (entrada, manual com quem moveu, reentrada automática; data e hora).
+- **Lead sem nome**: aplica (o telefone aparece no lugar do nome).
+- **Sem responsável**: aplica ("Sem responsável" em tom de aviso, com "Assumir" se puder).
+- **Só um número**: aplica (sem a lista "Outras conversas").
+- **Sem tags / sem histórico**: aplica ("Sem movimentos ainda."). **Histórico longo**: aplica (mostra 5, com "Ver todos (N)").
+- **Carregando**: aplica (skeleton do cabeçalho e das seções). **Erro**: aplica ("Não foi possível carregar o lead." + "Tentar de novo").
 
 ## 6. Funil
 - **Padrão**: aplica. Cabeçalho "Funil" com "N leads · Nome do funil", abas sublinhadas por funil com contagem, barra de filtros (busca, Responsável, Etapa, Tag, Conexão, botão "Filtros" com painel lateral) e chips dos filtros ativos com "N de M leads · Limpar". Colunas com bolinha na cor da etapa, nome, total e menu de ordem; cards com foto, nome, telefone, prévia, tags, conexão, responsável, último contato, menu e botão de abrir conversa.
@@ -93,8 +109,10 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Status mudou enquanto vê**: aplica (tempo real).
 - **Excluir com conversas**: aplica (explica por que está bloqueado).
 
-## 9. Configurações (admin)
-- **Layout**: coluna de seções à esquerda (Conexões · Usuários · Funis · Tags), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` abre a primeira seção permitida. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: sem seção visível, Configurações some da barra.
+## 9. Configurações
+- **Layout**: coluna de seções à esquerda (Meu perfil · Conexões · Usuários · Funis · Tags · Empresa), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` (desktop) abre em Conexões para o admin e em Meu perfil para o atendente. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: o atendente vê só "Meu perfil"; qualquer outra seção leva a ela.
+- **Meu perfil** (todos): nome, papel e e-mail só leitura; "Nome da assinatura" (vazio = o nome; até 60, sem asterisco, erro inline e "Salvar" desabilitado), prévia em bolha e o texto `*Nome:*`; salvo com toast "Assinatura salva". Toggle "Som de novas mensagens". Carregando (skeleton) e erro ("Não foi possível carregar o perfil." + "Tentar de novo").
+- **Empresa** (admin): toggle "Assinar mensagens por padrão", com toast ao salvar; erro volta o toggle e mostra toast.
 - **Usuários**: lista com nome, e-mail, papel e status (convite pendente / ativo). Convidar abre um dialog. Estados: convidando, convite recusado (409), lista com um usuário só ("Você é o único usuário. Convide sua equipe.").
 - **Tags**: lista com cor e nome, renomear inline e excluir com confirmação. Vazio: "Nenhuma tag ainda. Tags são criadas no painel do lead."
 - **Funis**: lista de funis com etapas e uso (quantos leads e conexões). Excluir é bloqueado quando há leads ou conexão, com explicação.

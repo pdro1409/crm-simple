@@ -23,8 +23,19 @@ export interface MensagemRecebida {
   midia: MidiaRecebida | null;
 }
 
+/** Reação a uma mensagem da conversa. `emoji` vazio = reação removida. */
+export interface ReacaoRecebida {
+  telefone: string;
+  /** Reação feita pelo número da conexão (celular ou eco do envio pelo CRM). */
+  fromMe: boolean;
+  /** externo_id da mensagem que recebeu a reação. */
+  alvoExternoId: string;
+  emoji: string;
+}
+
 export type EventoWebhook =
   | { tipo: 'mensagem'; mensagem: MensagemRecebida }
+  | { tipo: 'reacao'; reacao: ReacaoRecebida }
   | { tipo: 'status'; externoId: string; status: StatusEntrega }
   | { tipo: 'conexao'; estado: EstadoConexao; numero: string | null }
   /** `alertar`: vale um warn no log (ex.: telefone não identificado). */
@@ -39,11 +50,10 @@ function nomeEvento(v: unknown): string {
 }
 
 /**
- * Tipos ignorados: não gravam e não reabrem o lead. Reação não conta como mensagem (decisão de produto);
- * edição, voto de enquete e mensagens de protocolo também não.
+ * Tipos ignorados: não gravam e não reabrem o lead. Edição, voto de enquete e mensagens de protocolo
+ * não contam como mensagem. Reação vira o evento 'reacao' (também não é mensagem nem reabre o lead).
  */
 const TIPOS_IGNORADOS = new Set([
-  'reactionMessage',
   'protocolMessage',
   'senderKeyDistributionMessage',
   'editedMessage',
@@ -122,6 +132,14 @@ function interpretarMensagem(d: Obj): EventoWebhook {
   if (TIPOS_IGNORADOS.has(messageType)) return { tipo: 'ignorado', motivo: `tipo ${messageType}` };
 
   const fromMe = key.fromMe === true;
+  if (messageType === 'reactionMessage') {
+    const reacao = obj(message.reactionMessage);
+    const alvoExternoId = str(obj(reacao.key).id);
+    if (!alvoExternoId) return { tipo: 'ignorado', motivo: 'reação sem key.id da mensagem' };
+    // text vazio ou ausente: a reação foi removida.
+    const emoji = typeof reacao.text === 'string' ? reacao.text.trim() : '';
+    return { tipo: 'reacao', reacao: { telefone, fromMe, alvoExternoId, emoji } };
+  }
   const base = {
     externoId,
     fromMe,

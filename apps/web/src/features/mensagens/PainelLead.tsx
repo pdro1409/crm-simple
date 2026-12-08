@@ -1,5 +1,7 @@
-import { useState, type KeyboardEvent } from 'react'
-import { Pencil, X } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { AlertTriangle, ArrowLeft, ChevronRight, Smartphone, X } from 'lucide-react'
+import { EstadoErro } from '@/components/estado'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,68 +15,73 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EstadoErro } from '@/components/estado'
 import { dataHora, descreverMovimento, formatarTelefone } from '@/lib/formato'
-import { useFotoLead } from '@/lib/fotos-leads'
-import type { Tag } from '@/lib/tipos'
+import type { Etapa, Tag } from '@/lib/tipos'
 import { useEuObrigatorio } from '../auth/sessao'
 import { useMapaMembros, useMembros } from '../config/hooks'
-import { useFunis, useMapaEtapas } from '../funil/hooks-funis'
+import { useMapaConexoes } from '../conexoes/hooks'
+import { PontoStatus, SeloStatus } from '../conexoes/status'
+import { corDaEtapa, estilosDaEtapa } from '../funil/cores-etapa'
+import { useFunis } from '../funil/hooks-funis'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { acoesResponsavel } from '../permissoes/perfis'
 import { TagChip, TagCombobox } from '../tags/componentes'
 import { useMapaTags } from '../tags/hooks'
+import { BlocoRecolhivel } from './BlocoRecolhivel'
+import { CabecalhoLead } from './CabecalhoLead'
 import { useAssumir, useTransferir, type ConversaDetalhe } from './hooks-conversas'
-import {
-  useAcessoConexao,
-  useAplicarTag,
-  useLead,
-  useMoverLead,
-  useMovimentos,
-  useRemoverTag,
-  useRenomearLead,
-} from './hooks-lead'
+import { useConversasDoLead } from './hooks-iniciar'
+import { useAcessoConexao, useAplicarTag, useLead, useMoverLead, useMovimentos, useRemoverTag } from './hooks-lead'
 
-function Secao({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) {
-  return (
-    <section className="border-b border-borda px-5 py-4 last:border-b-0">
-      <div className="mb-2.5 flex min-h-6 items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-texto-3">{titulo}</h3>
-        {acao}
-      </div>
-      {children}
-    </section>
-  )
-}
+/** Onde o painel aparece: coluna fixa ao lado do chat, gaveta por cima ou tela cheia (celular). */
+export type VariantePainel = 'coluna' | 'gaveta' | 'tela-cheia'
 
-export function PainelLead({ conversa, aoFechar }: { conversa: ConversaDetalhe; aoFechar: () => void }) {
+export function PainelLead({
+  conversa,
+  variante,
+  aoFechar,
+}: {
+  conversa: ConversaDetalhe
+  variante: VariantePainel
+  /** Fecha a gaveta ou volta para a conversa (celular). Na coluna, quem recolhe é o botão do chat. */
+  aoFechar?: () => void
+}) {
   const lead = useLead(conversa.lead_id)
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-superficie">
-      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-borda px-3">
-        <Button variant="fantasma" tamanho="icone-sm" aria-label="Fechar painel" onClick={aoFechar}>
-          <X />
-        </Button>
-        <h2 className="text-[15px] font-semibold">Dados do lead</h2>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {variante !== 'coluna' ? (
+        <div className="flex h-14 shrink-0 items-center gap-1 border-b border-borda px-2">
+          {variante === 'tela-cheia' ? (
+            <Button variant="fantasma" tamanho="icone" aria-label="Voltar para a conversa" onClick={aoFechar}>
+              <ArrowLeft />
+            </Button>
+          ) : null}
+          <p className="flex-1 px-2 text-[15px] font-semibold" aria-hidden>
+            Dados do lead
+          </p>
+          {variante === 'gaveta' ? (
+            <Button variant="fantasma" tamanho="icone-sm" aria-label="Fechar painel" onClick={aoFechar}>
+              <X />
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {lead.isPending ? (
-          <div className="flex flex-col items-center gap-3 px-5 py-6" aria-busy="true">
-            <Skeleton className="size-20 rounded-full" />
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="mt-4 h-9 w-full" />
-            <Skeleton className="h-9 w-full" />
-          </div>
+          <PainelCarregando />
         ) : lead.isError || !lead.data ? (
-          <EstadoErro aoTentar={() => void lead.refetch()} />
+          <EstadoErro texto="Não foi possível carregar o lead." aoTentar={() => void lead.refetch()} />
         ) : (
           <>
-            <NomeTelefone leadId={lead.data.id} nome={lead.data.nome} telefone={lead.data.telefone} fotoPath={lead.data.foto_path} />
-            <SecaoEtapaVisual etapaId={lead.data.etapa_id} />
-            <SecaoEtapa leadId={lead.data.id} etapaId={lead.data.etapa_id} />
-            <SecaoResponsavel conversa={conversa} />
+            <CabecalhoLead lead={lead.data} />
+            <SecaoFunil leadId={lead.data.id} etapaId={lead.data.etapa_id} />
+            <BlocoRecolhivel titulo="Responsável">
+              <SecaoResponsavel conversa={conversa} />
+            </BlocoRecolhivel>
+            <BlocoRecolhivel titulo="Número">
+              <SecaoNumero conversa={conversa} />
+            </BlocoRecolhivel>
             <SecaoTags leadId={lead.data.id} tagIds={lead.data.lead_tags.map((t) => t.tag_id)} />
             <SecaoHistorico leadId={lead.data.id} />
           </>
@@ -84,102 +91,48 @@ export function PainelLead({ conversa, aoFechar }: { conversa: ConversaDetalhe; 
   )
 }
 
-function NomeTelefone({
-  leadId,
-  nome,
-  telefone,
-  fotoPath,
-}: {
-  leadId: string
-  nome: string | null
-  telefone: string
-  fotoPath: string | null
-}) {
-  const foto = useFotoLead(fotoPath)
-  const [editando, setEditando] = useState(false)
-  const [valor, setValor] = useState(nome ?? '')
-  const renomear = useRenomearLead()
-
-  function salvar() {
-    const limpo = valor.trim()
-    setEditando(false)
-    if (limpo && limpo !== (nome ?? '')) renomear.mutate({ leadId, nome: limpo })
-  }
-
-  function aoTeclar(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') salvar()
-    if (e.key === 'Escape') {
-      setValor(nome ?? '')
-      setEditando(false)
-    }
-  }
-
-  const exibido = renomear.isPending ? valor : nome
+function PainelCarregando() {
   return (
-    <div className="flex flex-col items-center border-b border-borda px-5 pb-5 pt-6 text-center">
-      <Avatar nome={exibido || formatarTelefone(telefone)} semente={leadId} src={foto} className="size-20 text-xl" />
-      <div className="mt-3 w-full">
-        {editando ? (
-          <input
-            autoFocus
-            value={valor}
-            maxLength={120}
-            aria-label="Nome do lead"
-            onChange={(e) => setValor(e.target.value)}
-            onBlur={salvar}
-            onKeyDown={aoTeclar}
-            className="h-9 w-full rounded-ui border border-primaria px-2 text-center text-[17px] font-semibold outline-none ring-3 ring-primaria/15"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setValor(nome ?? '')
-              setEditando(true)
-            }}
-            className="group mx-auto flex h-9 max-w-full items-center justify-center gap-2 rounded-ui px-2 hover:bg-hover"
-            aria-label="Editar nome"
-          >
-            <span className={exibido ? 'truncate text-[17px] font-semibold' : 'truncate text-[17px] font-semibold text-texto-3'}>
-              {exibido || 'Sem nome'}
-            </span>
-            <Pencil className="size-3.5 shrink-0 text-texto-3 opacity-60 group-hover:opacity-100 group-focus-visible:opacity-100" />
-          </button>
-        )}
+    <div aria-busy="true" aria-label="Carregando lead">
+      <div className="flex items-center gap-3.5 border-b border-borda px-5 py-4">
+        <Skeleton className="size-[54px] rounded-full" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-3 w-1/3" />
+        </div>
       </div>
-      <p className="mt-0.5 text-sm tabular-nums text-texto-2">{formatarTelefone(telefone)}</p>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="flex flex-col gap-2.5 border-b border-borda px-5 py-4">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ))}
     </div>
   )
 }
 
-/** Funil e etapa atuais, com a cor do tipo, logo abaixo do nome. */
-function SecaoEtapaVisual({ etapaId }: { etapaId: string }) {
-  const etapa = useMapaEtapas().get(etapaId)
-  if (!etapa) return null
-  const cor = etapa.tipo === 'ganho' ? 'bg-etapa-ganho' : etapa.tipo === 'perdido' ? 'bg-etapa-perdido' : 'bg-etapa-normal'
+/** Bolinha na cor da etapa (mesma regra do quadro do funil). */
+function BolinhaEtapa({ etapa, indice }: { etapa: Pick<Etapa, 'tipo'>; indice: number }) {
   return (
-    <div className="flex items-center justify-center gap-2 border-b border-borda bg-superficie-2 px-5 py-2 text-[13px] text-texto-2">
-      <span aria-hidden className={`size-2 shrink-0 rounded-full ${cor}`} />
-      <span className="truncate">
-        {etapa.funil.nome} · <span className="font-medium text-texto">{etapa.nome}</span>
-      </span>
-    </div>
+    <span aria-hidden className="size-2 shrink-0 rounded-full" style={estilosDaEtapa(corDaEtapa(etapa.tipo, indice)).bolinha} />
   )
 }
 
-function SecaoEtapa({ leadId, etapaId }: { leadId: string; etapaId: string }) {
+function SecaoFunil({ leadId, etapaId }: { leadId: string; etapaId: string }) {
   const { data: funis = [] } = useFunis()
   const mover = useMoverLead()
+  const funil = funis.find((f) => f.etapas.some((e) => e.id === etapaId))
   return (
-    <Secao titulo="Etapa">
+    <BlocoRecolhivel titulo="Funil" extra={funil?.nome}>
       <Select
         value={etapaId}
         onValueChange={(v) => {
-          const funil = funis.find((f) => f.etapas.some((e) => e.id === v))
-          mover.mutate({ leadId, etapaId: v, funilId: funil?.id })
+          const destino = funis.find((f) => f.etapas.some((e) => e.id === v))
+          mover.mutate({ leadId, etapaId: v, funilId: destino?.id })
         }}
       >
-        <SelectTrigger aria-label="Etapa">
+        <SelectTrigger aria-label="Etapa do funil">
           <SelectValue placeholder="—" />
         </SelectTrigger>
         <SelectContent>
@@ -187,16 +140,19 @@ function SecaoEtapa({ leadId, etapaId }: { leadId: string; etapaId: string }) {
             <SelectGroup key={f.id}>
               {i > 0 ? <SelectSeparator /> : null}
               <SelectLabel>{f.nome}</SelectLabel>
-              {f.etapas.map((e) => (
+              {f.etapas.map((e, j) => (
                 <SelectItem key={e.id} value={e.id}>
-                  {e.nome}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <BolinhaEtapa etapa={e} indice={j} />
+                    <span className="truncate">{e.nome}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectGroup>
           ))}
         </SelectContent>
       </Select>
-    </Secao>
+    </BlocoRecolhivel>
   )
 }
 
@@ -219,16 +175,21 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
   )
 
   return (
-    <Secao titulo="Responsável">
+    <>
       <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2">
-          {conversa.responsavel_id ? (
+        {conversa.responsavel_id ? (
+          <span className="flex min-w-0 items-center gap-2">
             <Avatar nome={responsavel?.nome ?? '—'} semente={conversa.responsavel_id} className="size-7 text-[11px]" />
-          ) : null}
-          <span className={responsavel ? 'truncate font-medium' : 'truncate text-texto-3'}>
-            {responsavel ? (responsavel.usuario_id === eu.usuarioId ? `${responsavel.nome} (você)` : responsavel.nome) : conversa.responsavel_id ? '—' : 'Sem responsável'}
+            <span className="truncate text-sm font-medium">
+              {responsavel ? (responsavel.usuario_id === eu.usuarioId ? `${responsavel.nome} (você)` : responsavel.nome) : '—'}
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-ui border border-aviso-borda bg-aviso-suave px-2 py-1 text-[13px] font-medium text-aviso-texto">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">Sem responsável</span>
+          </span>
+        )}
         <div className="flex shrink-0 gap-1.5">
           {podeAssumir ? (
             <Button tamanho="sm" carregando={assumir.isPending} onClick={() => assumir.mutate(conversa.id)}>
@@ -246,10 +207,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
         <div className="mt-2 flex gap-1.5">
           <Select
             onValueChange={(usuarioId) =>
-              transferir.mutate(
-                { conversaId: conversa.id, usuarioId },
-                { onSettled: () => setTransferindo(false) },
-              )
+              transferir.mutate({ conversaId: conversa.id, usuarioId }, { onSettled: () => setTransferindo(false) })
             }
           >
             <SelectTrigger aria-label="Transferir para" className="h-8 text-[13px]">
@@ -273,7 +231,56 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
           </Button>
         </div>
       ) : null}
-    </Secao>
+    </>
+  )
+}
+
+/** Conexão desta conversa (com status) e as outras conversas do lead por outros números. */
+function SecaoNumero({ conversa }: { conversa: ConversaDetalhe }) {
+  const conexoes = useMapaConexoes()
+  const doLead = useConversasDoLead(conversa.lead_id)
+  const atual = conexoes.get(conversa.conexao_id)
+  const outras = (doLead.data ?? []).filter((c) => c.id !== conversa.id)
+
+  return (
+    <>
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-ui bg-sucesso-suave text-sucesso-texto"
+        >
+          <Smartphone className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{atual?.nome ?? '—'}</p>
+          {atual?.numero ? <p className="truncate text-xs tabular-nums text-texto-3">{formatarTelefone(atual.numero)}</p> : null}
+        </div>
+        {atual ? <SeloStatus status={atual.status} /> : null}
+      </div>
+      {outras.length > 0 ? (
+        <div className="mt-3">
+          <p className="mb-1 text-xs text-texto-3">Outras conversas</p>
+          <ul className="-mx-2 flex flex-col">
+            {outras.map((c) => {
+              const cx = conexoes.get(c.conexao_id)
+              return (
+                <li key={c.id}>
+                  <Link
+                    to={`/mensagens/${c.id}`}
+                    className="flex min-h-9 items-center gap-2 rounded-ui px-2 text-[13px] hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
+                  >
+                    {cx ? <PontoStatus status={cx.status} /> : null}
+                    <span className="truncate font-medium text-primaria-texto">{cx?.nome ?? 'Outro número'}</span>
+                    {cx?.numero ? <span className="truncate tabular-nums text-texto-3">{formatarTelefone(cx.numero)}</span> : null}
+                    <ChevronRight className="ml-auto size-4 shrink-0 text-texto-3" aria-hidden />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -283,7 +290,7 @@ function SecaoTags({ leadId, tagIds }: { leadId: string; tagIds: string[] }) {
   const remover = useRemoverTag()
   const tags = tagIds.map((id) => mapa.get(id)).filter((t): t is Tag => Boolean(t))
   return (
-    <Secao titulo="Tags">
+    <BlocoRecolhivel titulo="Tags" extra={tags.length > 0 ? tags.length : undefined}>
       <div className="flex flex-wrap items-center gap-1.5">
         {tags.map((t) => (
           <TagChip key={t.id} tag={t} aoRemover={() => remover.mutate({ leadId, tagId: t.id })} />
@@ -294,7 +301,7 @@ function SecaoTags({ leadId, tagIds }: { leadId: string; tagIds: string[] }) {
           aoCriar={(nome, cor) => aplicar.mutate({ leadId, nome, cor })}
         />
       </div>
-    </Secao>
+    </BlocoRecolhivel>
   )
 }
 
@@ -307,7 +314,7 @@ function SecaoHistorico({ leadId }: { leadId: string }) {
   const lista = movimentos.data ?? []
   const visiveis = todos ? lista : lista.slice(0, HISTORICO_INICIAL)
   return (
-    <Secao titulo="Histórico do funil">
+    <BlocoRecolhivel titulo="Histórico" extra={lista.length > 0 ? lista.length : undefined}>
       {movimentos.isPending ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-8" />
@@ -338,6 +345,6 @@ function SecaoHistorico({ leadId }: { leadId: string }) {
           ) : null}
         </>
       )}
-    </Secao>
+    </BlocoRecolhivel>
   )
 }

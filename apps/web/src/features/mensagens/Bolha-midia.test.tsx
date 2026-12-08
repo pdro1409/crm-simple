@@ -43,6 +43,7 @@ const msg = (extra: Partial<MensagemVista>): MensagemVista => ({
   externo_id: null,
   enviado_por: null,
   erro: null,
+  assinatura: null,
   criado_em: '2026-12-08T10:00:00+00:00',
   tentado_em: '2026-12-08T10:00:00+00:00',
   ...extra,

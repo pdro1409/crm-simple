@@ -71,14 +71,14 @@ isOneToOne: false
                   ]
                 },"contas": {
                   Row: {
-                    "criado_em": string,"id": string,"nome": string
+                    "assinatura_padrao": boolean,"criado_em": string,"id": string,"nome": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "criado_em"?: string,"id"?: string,"nome": string
+                    "assinatura_padrao"?: boolean,"criado_em"?: string,"id"?: string,"nome": string
                   }
                   Update: {
-                    "criado_em"?: string,"id"?: string,"nome"?: string
+                    "assinatura_padrao"?: boolean,"criado_em"?: string,"id"?: string,"nome"?: string
                   }
                   Relationships: [
                     
@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"membros": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"email": string,"nome": string,"papel": Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "conta_id": string,"criado_em": string,"email": string,"nome": string,"nome_assinatura": string | null,"papel": Database["public"]['Enums']["papel_membro"],"usuario_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"email": string,"nome": string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "conta_id": string,"criado_em"?: string,"email": string,"nome": string,"nome_assinatura"?: string | null,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id": string
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id"?: string
+                    "conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"nome_assinatura"?: string | null,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id"?: string
                   }
                   Relationships: [
                     {
@@ -277,16 +277,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"mensagens": {
+                },"mensagem_reacoes": {
                   Row: {
-                    "conta_id": string,"conversa_id": string,"criado_em": string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "atualizado_em": string,"autor": Database["public"]['Enums']["reacao_autor"],"conta_id": string,"conversa_id": string,"criado_em": string,"emoji": string,"id": string,"mensagem_id": string,"usuario_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"conversa_id": string,"criado_em"?: string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "atualizado_em"?: string,"autor": Database["public"]['Enums']["reacao_autor"],"conta_id": string,"conversa_id": string,"criado_em"?: string,"emoji": string,"id"?: string,"mensagem_id": string,"usuario_id"?: string | null
                   }
                   Update: {
-                    "conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"]
+                    "atualizado_em"?: string,"autor"?: Database["public"]['Enums']["reacao_autor"],"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"emoji"?: string,"id"?: string,"mensagem_id"?: string,"usuario_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mensagem_reacoes_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "mensagem_reacoes_mensagem_id_fkey"
+      columns: ["mensagem_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mensagens": {
+                  Row: {
+                    "assinatura": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assinatura"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                  }
+                  Update: {
+                    "assinatura"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"]
                   }
                   Relationships: [
                     {
@@ -295,6 +321,38 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "conversas"
       referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"mensagens_agendadas": {
+                  Row: {
+                    "agendada_para": string,"assinar": boolean,"atualizado_em": string,"conta_id": string,"conversa_id": string,"criado_em": string,"erro": string | null,"id": string,"mensagem_id": string | null,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"status": Database["public"]['Enums']["agendada_status"],"tentado_em": string | null,"texto": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"],"usuario_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agendada_para": string,"assinar"?: boolean,"atualizado_em"?: string,"conta_id": string,"conversa_id": string,"criado_em"?: string,"erro"?: string | null,"id"?: string,"mensagem_id"?: string | null,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"status"?: Database["public"]['Enums']["agendada_status"],"tentado_em"?: string | null,"texto"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"],"usuario_id": string
+                  }
+                  Update: {
+                    "agendada_para"?: string,"assinar"?: boolean,"atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"erro"?: string | null,"id"?: string,"mensagem_id"?: string | null,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"status"?: Database["public"]['Enums']["agendada_status"],"tentado_em"?: string | null,"texto"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"],"usuario_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mensagens_agendadas_conta_id_usuario_id_fkey"
+      columns: ["conta_id","usuario_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
+    },{
+      foreignKeyName: "mensagens_agendadas_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "mensagens_agendadas_mensagem_id_fkey"
+      columns: ["mensagem_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
+      referencedColumns: ["id"]
     }
                   ]
                 },"tags": {
@@ -391,19 +449,77 @@ isOneToOne: false
 "previa_mensagem":
 { Args: { "p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: string
                            },
+"recuperar_agendadas_presas":
+{ Args: { "p_agora"?: string,"p_conta_id"?: string,"p_minutos"?: number }; Returns: {
+              "agendada_para": string,
+"assinar": boolean,
+"atualizado_em": string,
+"conta_id": string,
+"conversa_id": string,
+"criado_em": string,
+"erro": string | null,
+"id": string,
+"mensagem_id": string | null,
+"midia_mime": string | null,
+"midia_nome": string | null,
+"midia_path": string | null,
+"status": Database["public"]['Enums']["agendada_status"],
+"tentado_em": string | null,
+"texto": string | null,
+"tipo": Database["public"]['Enums']["mensagem_tipo"],
+"usuario_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "mensagens_agendadas"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "registrar_mensagem_enviada":
-{ Args: { "p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
+{ Args: { "p_assinatura"?: string,"p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
                            },
 "registrar_mensagem_recebida":
 { Args: { "p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_from_me": boolean,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_nome": string,"p_telefone": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: {
               "conversa_id": string,"duplicada": boolean,"lead_criado": boolean,"lead_id": string,"mensagem_id": string,"reentrou": boolean
             }[]
                            },
+"registrar_reacao":
+{ Args: { "p_alvo_externo_id": string,"p_conexao_id": string,"p_emoji": string,"p_from_me": boolean,"p_telefone": string }; Returns: string
+                           },
 "reordenar_etapas":
 { Args: { "p_conta_id": string,"p_funil_id": string,"p_ids": (string)[] }; Returns: undefined
                            },
+"reservar_agendadas":
+{ Args: { "p_agora"?: string,"p_conta_id"?: string,"p_limite": number }; Returns: {
+              "agendada_para": string,
+"assinar": boolean,
+"atualizado_em": string,
+"conta_id": string,
+"conversa_id": string,
+"criado_em": string,
+"erro": string | null,
+"id": string,
+"mensagem_id": string | null,
+"midia_mime": string | null,
+"midia_nome": string | null,
+"midia_path": string | null,
+"status": Database["public"]['Enums']["agendada_status"],
+"tentado_em": string | null,
+"texto": string | null,
+"tipo": Database["public"]['Enums']["mensagem_tipo"],
+"usuario_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "mensagens_agendadas"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "sou_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"texto_assinado":
+{ Args: { "p_assinatura": string,"p_texto": string }; Returns: string
                            },
 "travar_lead":
 { Args: { "p_conta_id": string,"p_telefone": string }; Returns: undefined
@@ -413,7 +529,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual","papel_membro": "admin"|"atendente"
+            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual","papel_membro": "admin"|"atendente","reacao_autor": "lead"|"usuario"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -533,7 +649,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual"],"papel_membro": ["admin", "atendente"]
+            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual"],"papel_membro": ["admin", "atendente"],"reacao_autor": ["lead", "usuario"]
           }
         }
 } as const

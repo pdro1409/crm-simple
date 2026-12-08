@@ -22,3 +22,8 @@ export function idDe(req: Request, nome = 'id'): string {
 
 export const texto = (max: number) => z.string().trim().min(1).max(max);
 export const esquemaUuid = uuid;
+
+/** Booleano que aceita JSON (true/false) e campo de formulário multipart ('true'/'false'/'1'/'0'). */
+export const booleanoForm = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+  .transform((v) => v === true || v === 'true' || v === '1');

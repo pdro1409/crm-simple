@@ -24,8 +24,12 @@ import { useEuObrigatorio } from '../auth/sessao'
 import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
+import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
+import { useCriarAgendada } from '../agendadas/hooks'
+import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
+import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
 import { useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
@@ -43,11 +47,12 @@ import {
 
 export function Chat({
   conversa,
-  painelAberto,
+  painelVisivel,
   aoAlternarPainel,
 }: {
   conversa: ConversaDetalhe
-  painelAberto: boolean
+  /** Painel do lead à mostra (coluna expandida, ou gaveta aberta). */
+  painelVisivel: boolean
   aoAlternarPainel: () => void
 }) {
   const eu = useEuObrigatorio()
@@ -118,16 +123,16 @@ export function Chat({
             <TagsCabecalho leadId={conversa.lead_id} />
           </div>
         </div>
-        <Dica texto={painelAberto ? 'Fechar dados do lead' : 'Dados do lead'} lado="bottom">
+        <Dica texto={painelVisivel ? 'Recolher painel' : 'Expandir painel'} lado="bottom">
           <Button
             variant="fantasma"
             tamanho="icone"
-            aria-label="Dados do lead"
-            aria-pressed={painelAberto}
+            aria-label={painelVisivel ? 'Recolher painel' : 'Expandir painel'}
+            aria-expanded={painelVisivel}
             onClick={aoAlternarPainel}
-            className={cn(painelAberto && 'bg-hover text-texto')}
+            className={cn(painelVisivel && 'bg-hover text-texto')}
           >
-            {painelAberto ? <PanelRightClose /> : <PanelRight />}
+            {painelVisivel ? <PanelRightClose /> : <PanelRight />}
           </Button>
         </Dica>
       </header>
@@ -154,6 +159,7 @@ export function Chat({
               Esta conversa foi assumida por {assumidaPor}.
             </div>
           ) : null}
+          <FaixaAgendadas key={`ag-${conversa.id}`} conversaId={conversa.id} />
           <Historico key={conversa.id} conversaId={conversa.id} bloqueada={bloqueada} />
         </>
       )}
@@ -172,6 +178,7 @@ export function NovaConversa({
   conexao: Pick<Conexao, 'nome' | 'numero' | 'status'> | undefined
 }) {
   const iniciar = useIniciarConversa(leadId)
+  const assinatura = useAssinar()
   const { online } = useRede()
   const rotulo = conexao ? [conexao.nome, conexao.numero ? formatarTelefone(conexao.numero) : null].filter(Boolean).join(' · ') : ''
   const motivo = !online
@@ -200,8 +207,19 @@ export function NovaConversa({
       <CaixaEnvio
         desabilitado={Boolean(motivo)}
         motivoDesabilitado={motivo}
-        aoEnviarTexto={(texto) => iniciar.mutateAsync({ conexaoId, envio: { tipo: 'texto', texto } })}
-        aoEnviarArquivo={(arquivo, tipo) => iniciar.mutate({ conexaoId, envio: { tipo, arquivo } })}
+        assinatura={assinatura}
+        aoEnviarTexto={(texto) =>
+          iniciar.mutateAsync({
+            conexaoId,
+            envio: { tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome },
+          })
+        }
+        aoEnviarArquivo={(arquivo, tipo, legenda) =>
+          iniciar.mutate({
+            conexaoId,
+            envio: { tipo, arquivo, legenda, assinar: tipo !== 'audio' && assinatura.ligado, assinatura: assinatura.nome },
+          })
+        }
       />
     </>
   )
@@ -228,6 +246,10 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
   useMensagensTempoReal(conversaId)
   const { enviar } = useEnviarMensagem(conversaId)
   const reenviar = useReenviar(conversaId)
+  const assinatura = useAssinar()
+  const criarAgendada = useCriarAgendada(conversaId)
+  const reacoes = useReacoes(conversaId)
+  const reagir = useReagir(conversaId)
   const { online } = useRede()
 
   const mensagens = useMemo(() => achatarMensagens(consulta.data?.pages), [consulta.data])
@@ -320,7 +342,13 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
                       </span>
                     </div>
                   ) : null}
-                  <Bolha mensagem={m} aoReenviar={aoReenviar} primeiraDoGrupo={primeiraDoGrupo} />
+                  <Bolha
+                    mensagem={m}
+                    aoReenviar={aoReenviar}
+                    primeiraDoGrupo={primeiraDoGrupo}
+                    reacoes={reacoes.get(m.id)}
+                    aoReagir={bloqueada ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
+                  />
                 </Fragment>
               )
             })}
@@ -330,8 +358,16 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
       <CaixaEnvio
         desabilitado={Boolean(motivoBloqueio)}
         motivoDesabilitado={motivoBloqueio}
-        aoEnviarTexto={(texto) => enviarEDescer(() => enviar({ tipo: 'texto', texto }))}
-        aoEnviarArquivo={(arquivo, tipo) => enviarEDescer(() => enviar({ tipo, arquivo }))}
+        assinatura={assinatura}
+        aoEnviarTexto={(texto) =>
+          enviarEDescer(() => enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome }))
+        }
+        aoEnviarArquivo={(arquivo, tipo, legenda) =>
+          enviarEDescer(() =>
+            enviar({ tipo, arquivo, legenda, assinar: tipo !== 'audio' && assinatura.ligado, assinatura: assinatura.nome }),
+          )
+        }
+        aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
       />
     </>
   )

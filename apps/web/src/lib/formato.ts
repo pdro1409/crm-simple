@@ -101,6 +101,13 @@ export function chaveDia(data: string | Date): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
+/** "08/12/2026". */
+export function dataCompleta(data: string | Date): string {
+  const d = typeof data === 'string' ? new Date(data) : data
+  if (Number.isNaN(d.getTime())) return ''
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`
+}
+
 export function dataHora(data: string | Date): string {
   const d = typeof data === 'string' ? new Date(data) : data
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${horaCurta(d)}`

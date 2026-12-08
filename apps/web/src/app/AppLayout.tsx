@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useMatch } from 'react-router'
-import { Building2, LogOut, WifiOff } from 'lucide-react'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
+import { Building2, LogOut, UserRound, WifiOff } from 'lucide-react'
 import { Logo } from '@/components/logo'
 import { Avatar } from '@/components/ui/avatar'
 import { Contador } from '@/components/ui/badge'
@@ -10,6 +10,9 @@ import { useOfflineHaMais } from '@/lib/online'
 import { cn } from '@/lib/utils'
 import { sair, useEuObrigatorio, useNomeConta, useSessao, type Eu } from '@/features/auth/sessao'
 import { useConexoes, useConexoesTempoReal } from '@/features/conexoes/hooks'
+import { CAMINHO_PERFIL } from '@/features/config/secoes'
+import { useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
+import { useTituloNaoLidas } from '@/features/alertas/titulo'
 import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
 import { itensPrincipais, rotuloItem, type ItemNavegacao } from './navegacao'
 
@@ -23,6 +26,9 @@ export function AppLayout() {
   const conexaoCaida = useAlgumaConexaoCaida(admin)
   // No celular, a conversa aberta ocupa a tela inteira (como no WhatsApp).
   const emConversa = useMatch('/mensagens/:conversaId')
+  useTituloNaoLidas(naoLidas)
+  const [som] = useSomNovasMensagens(eu.usuarioId)
+  useAlertaNovasMensagens({ ligado: som, conversaAberta: emConversa?.params.conversaId })
 
   const marcador = (to: string) =>
     to === '/mensagens' ? { naoLidas } : to === '/configuracoes' ? { alerta: conexaoCaida } : {}
@@ -144,8 +150,15 @@ function ItemInferior({ item, naoLidas, alerta }: { item: Item; naoLidas?: numbe
   )
 }
 
-function MenuConta({ eu, lado }: { eu: Eu; lado: 'right' | 'top' }) {
+function MenuConta({
+  eu,
+  lado,
+}: {
+  eu: Eu
+  lado: 'right' | 'top'
+}) {
   const { sessao } = useSessao()
+  const navegar = useNavigate()
   const conta = useNomeConta()
   return (
     <Menu>
@@ -176,6 +189,10 @@ function MenuConta({ eu, lado }: { eu: Eu; lado: 'right' | 'top' }) {
             {eu.papel === 'admin' ? 'Admin' : 'Atendente'}
           </span>
         </MenuLabel>
+        <MenuSeparator />
+        <MenuItem onSelect={() => void navegar(CAMINHO_PERFIL)}>
+          <UserRound /> Meu perfil
+        </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={() => void sair()}>
           <LogOut /> Sair

@@ -2,12 +2,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import request from 'supertest';
 import { inject } from 'vitest';
-import { criarApp, type DepsApp } from '../src/app.js';
+import { criarApp, criarDeps, type DepsApp } from '../src/app.js';
+import type { Deps } from '../src/deps.js';
 import { criarCripto } from '../src/cripto.js';
 import { criarSupabaseAdmin, type Supabase } from '../src/db/cliente.js';
 import { logSilencioso } from '../src/log.js';
 import {
   ErroProvedor,
+  type AlvoReacao,
   type DadosConexaoProvedor,
   type EstadoConexao,
   type MidiaEnvio,
@@ -46,6 +48,7 @@ export class ProvedorFake implements ProvedorWhatsApp {
   enviosTexto: { numero: string; texto: string }[] = [];
   enviosMidia: { numero: string; midia: MidiaEnvio }[] = [];
   enviosAudio: { numero: string; base64: string }[] = [];
+  reacoes: { alvo: AlvoReacao; emoji: string }[] = [];
   midiasBaixadas: string[] = [];
   private seq = 0;
 
@@ -92,6 +95,10 @@ export class ProvedorFake implements ProvedorWhatsApp {
     this.enviosAudio.push({ numero, base64 });
     return r;
   }
+  async enviarReacao(alvo: AlvoReacao, emoji: string) {
+    if (this.falharEnvio) throw new ErroProvedor('http', 'A Evolution respondeu 500.', 500);
+    this.reacoes.push({ alvo, emoji });
+  }
   async baixarMidia(id: string) {
     this.midiasBaixadas.push(id);
     if (this.falharBaixarMidia) throw new ErroProvedor('rede', 'Não foi possível falar com a Evolution.');
@@ -130,6 +137,8 @@ export class Ambiente {
   readonly fake = new ProvedorFake();
   readonly cdn = new CdnFotoFake();
   readonly app;
+  /** As mesmas dependências do app (para chamar o agendador direto nos testes). */
+  readonly deps: Deps;
   private pendentes: Promise<void>[] = [];
   private usuarios: string[] = [];
   private contas: string[] = [];
@@ -138,7 +147,7 @@ export class Ambiente {
 
   constructor(extra: Partial<DepsApp> = {}) {
     this.admin = criarSupabaseAdmin(this.url, inject('supabaseServiceKey'));
-    this.app = criarApp({
+    this.deps = criarDeps({
       supabase: this.admin,
       provedor: this.fake.fabrica,
       cripto: criarCripto(randomBytes(32)),
@@ -152,6 +161,7 @@ export class Ambiente {
       fetchFoto: this.cdn.fetch,
       ...extra,
     });
+    this.app = criarApp(this.deps);
   }
 
   /** Espera o trabalho que o webhook deixou para depois da resposta. */
@@ -267,7 +277,10 @@ export class Ambiente {
     await this.aguardarTarefas().catch(() => {});
     for (const contaId of this.contas) {
       const { data: arquivos } = await this.admin.from('mensagens').select('midia_path').eq('conta_id', contaId);
-      const caminhos = (arquivos ?? []).map((a) => a.midia_path).filter((p): p is string => !!p);
+      const { data: agendadas } = await this.admin.from('mensagens_agendadas').select('midia_path').eq('conta_id', contaId);
+      const caminhos = [...(arquivos ?? []), ...(agendadas ?? [])]
+        .map((a) => a.midia_path)
+        .filter((p): p is string => !!p);
       if (caminhos.length > 0) await this.admin.storage.from('midias').remove(caminhos);
       const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
       const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);

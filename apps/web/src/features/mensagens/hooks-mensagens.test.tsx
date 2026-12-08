@@ -47,6 +47,7 @@ const linha = (over: Partial<Mensagem>): Mensagem => ({
   externo_id: null,
   enviado_por: 'u1',
   erro: null,
+  assinatura: null,
   criado_em: '2026-12-08T10:00:00+00:00',
   tentado_em: '2026-12-08T10:00:00+00:00',
   ...over,

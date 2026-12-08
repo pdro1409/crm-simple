@@ -267,7 +267,7 @@ describe('webhook da Evolution → banco', () => {
     expect(m).toMatchObject({ midia_mime: 'application/octet-stream', midia_nome: 'desenho.svg' });
   });
 
-  it('reação é ignorada: não grava e não reabre lead em etapa final', async () => {
+  it('reação não vira mensagem e não reabre lead em etapa final', async () => {
     const { admin, contaId, funil } = await amb.criarConta();
     const { webhook } = await amb.criarConexao(admin, funil.id);
     await amb.webhook(webhook, mensagemTexto('5511912345678', 'primeira'));

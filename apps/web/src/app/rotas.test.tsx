@@ -24,6 +24,10 @@ vi.mock('@/features/conexoes/ConexoesPagina', () => ({ ConexoesPagina: () => <p>
 vi.mock('@/features/config/UsuariosPagina', () => ({ UsuariosPagina: () => <p>Página Usuários</p> }))
 vi.mock('@/features/config/FunisPagina', () => ({ FunisPagina: () => <p>Página Funis</p> }))
 vi.mock('@/features/config/TagsPagina', () => ({ TagsPagina: () => <p>Página Tags</p> }))
+vi.mock('@/features/perfil/PerfilPagina', () => ({
+  PerfilPagina: () => <p>Página Meu perfil</p>,
+  EmpresaPagina: () => <p>Página Empresa</p>,
+}))
 
 /** `useMidiaQuery` lê `matchMedia`; `true` simula tela md+ (desktop). */
 function tela(desktop: boolean) {
@@ -57,26 +61,34 @@ describe('rotas de Configurações', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
-  it('coluna na ordem Conexões, Usuários, Funis, Tags, com o item ativo marcado', async () => {
+  it('coluna na ordem Meu perfil, Conexões, Usuários, Funis, Tags, Empresa, com o item ativo marcado', async () => {
     montar('/configuracoes/funis')
     expect(await screen.findByText('Página Funis')).toBeInTheDocument()
     const links = within(colunaConfig()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Conexões', 'Usuários', 'Funis', 'Tags'])
+    expect(links.map((l) => l.textContent)).toEqual(['Meu perfil', 'Conexões', 'Usuários', 'Funis', 'Tags', 'Empresa'])
     expect(within(colunaConfig()).getByRole('link', { name: 'Funis' })).toHaveAttribute('aria-current', 'page')
     expect(within(colunaConfig()).getByRole('link', { name: 'Usuários' })).not.toHaveAttribute('aria-current')
   })
 
-  it('/configuracoes no desktop leva à primeira seção permitida', async () => {
+  it('admin: /configuracoes no desktop abre em Conexões (Meu perfil segue no topo da coluna)', async () => {
     const router = montar('/configuracoes')
     expect(await screen.findByText('Página Conexões')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/configuracoes/conexoes')
+    expect(within(colunaConfig()).getAllByRole('link')[0]).toHaveTextContent('Meu perfil')
+  })
+
+  it('atendente: /configuracoes no desktop abre em Meu perfil', async () => {
+    h.papel = 'atendente'
+    const router = montar('/configuracoes')
+    expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/perfil')
   })
 
   it('/configuracoes no celular mostra só a lista de seções', async () => {
     tela(false)
     const router = montar('/configuracoes')
     expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
-    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(4)
+    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(6)
     expect(router.state.location.pathname).toBe('/configuracoes')
     expect(screen.queryByText('Página Conexões')).not.toBeInTheDocument()
   })
@@ -102,13 +114,20 @@ describe('rotas de Configurações', () => {
     ).toBeInTheDocument()
   })
 
-  it.each(['/configuracoes', '/configuracoes/conexoes', '/configuracoes/usuarios', '/conexoes'])(
-    'atendente não vê nenhuma seção: %s volta para Mensagens',
+  it('atendente vê Configurações só com "Meu perfil"', async () => {
+    h.papel = 'atendente'
+    montar('/configuracoes/perfil')
+    expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
+    expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Meu perfil'])
+  })
+
+  it.each(['/configuracoes', '/configuracoes/conexoes', '/configuracoes/usuarios', '/configuracoes/empresa', '/conexoes'])(
+    'atendente: %s leva a Meu perfil',
     async (caminho) => {
       h.papel = 'atendente'
       const router = montar(caminho)
-      expect(await screen.findByText('Página Mensagens')).toBeInTheDocument()
-      expect(router.state.location.pathname).toBe('/mensagens')
+      expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/configuracoes/perfil')
     },
   )
 })

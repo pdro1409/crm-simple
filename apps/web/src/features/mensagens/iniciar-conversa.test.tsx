@@ -3,17 +3,18 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { ApiError } from '@/lib/api'
 import { NovaConversa } from './Chat'
 import type { CacheMensagens } from './reconciliar-mensagens'
 
-const h = vi.hoisted(() => ({ post: vi.fn() }))
+const h = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/api', async (original) => {
   const real = await original<typeof import('@/lib/api')>()
-  return { ...real, api: { ...real.api, post: h.post } }
+  return { ...real, api: { ...real.api, post: h.post, get: h.get } }
 })
 import { toast } from 'sonner'
 
@@ -25,6 +26,7 @@ function abrir(status: 'conectado' | 'desconectado' = 'conectado') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
+      <TooltipProvider>
       <MemoryRouter initialEntries={['/mensagens/cv-atual']}>
         <Routes>
           <Route
@@ -42,6 +44,7 @@ function abrir(status: 'conectado' | 'desconectado' = 'conectado') {
           />
         </Routes>
       </MemoryRouter>
+      </TooltipProvider>
     </QueryClientProvider>,
   )
   return qc
@@ -52,6 +55,7 @@ const mensagensDe = (qc: QueryClient, conversaId: string) =>
 
 beforeEach(() => {
   h.post.mockReset()
+  h.get.mockReset().mockResolvedValue({ usuarioId: 'u1', contaId: 'ct', papel: 'atendente', nome: 'Ana', nomeAssinatura: null, assinatura: 'Ana', assinaturaPadrao: false })
   vi.mocked(toast.error).mockClear()
 })
 
@@ -73,7 +77,7 @@ describe('Nova conversa por outro número', () => {
     await waitFor(() => expect(screen.getByTestId('url')).toHaveTextContent('/mensagens/cv-nova'))
     expect(h.post.mock.calls).toEqual([
       ['/api/leads/l1/conversas', { conexaoId: 'c2' }],
-      ['/api/conversas/cv-nova/mensagens', { texto: 'Olá!' }],
+      ['/api/conversas/cv-nova/mensagens', { texto: 'Olá!', assinar: false }],
     ])
   })
 
@@ -112,7 +116,7 @@ describe('Nova conversa por outro número', () => {
     // "Tentar de novo" reenvia o mesmo texto na conversa nova.
     h.post.mockResolvedValueOnce({ id: 'm1' })
     bolha!.local!.reenviar!()
-    await waitFor(() => expect(h.post).toHaveBeenLastCalledWith('/api/conversas/cv-nova/mensagens', { texto: 'Oi' }))
+    await waitFor(() => expect(h.post).toHaveBeenLastCalledWith('/api/conversas/cv-nova/mensagens', { texto: 'Oi', assinar: false }))
     expect(mensagensDe(qc, 'cv-nova').filter((m) => m.status === 'falhou')).toHaveLength(0)
   })
 

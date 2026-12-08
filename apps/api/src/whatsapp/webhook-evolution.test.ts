@@ -91,7 +91,27 @@ describe('interpretarWebhook', () => {
     expect(comTipo('eventMessage')).toMatchObject({ mensagem: { tipo: 'nao_suportada', texto: 'Mensagem não suportada' } });
   });
 
-  it.each(['reactionMessage', 'protocolMessage', 'senderKeyDistributionMessage', 'editedMessage', 'pollUpdateMessage'])(
+  it('reactionMessage vira reação (emoji, alvo e fromMe); text vazio remove; sem alvo é ignorada', () => {
+    const corpo = (reactionMessage: unknown, fromMe = false) => ({
+      event: 'messages.upsert',
+      data: {
+        key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe, id: 'R1' },
+        message: { reactionMessage },
+        messageType: 'reactionMessage',
+      },
+    });
+    expect(interpretarWebhook(corpo({ text: '👍', key: { id: 'ALVO', fromMe: true } }))).toEqual([
+      { tipo: 'reacao', reacao: { telefone: '5511987654321', fromMe: false, alvoExternoId: 'ALVO', emoji: '👍' } },
+    ]);
+    expect(interpretarWebhook(corpo({ text: '', key: { id: 'ALVO' } }, true))[0]).toEqual({
+      tipo: 'reacao',
+      reacao: { telefone: '5511987654321', fromMe: true, alvoExternoId: 'ALVO', emoji: '' },
+    });
+    expect(interpretarWebhook(corpo({ key: { id: 'ALVO' } }))[0]).toMatchObject({ reacao: { emoji: '' } });
+    expect(interpretarWebhook(corpo({ text: '👍' }))[0]).toMatchObject({ tipo: 'ignorado' });
+  });
+
+  it.each(['protocolMessage', 'senderKeyDistributionMessage', 'editedMessage', 'pollUpdateMessage'])(
     '%s é ignorado (não grava nem reabre o lead)',
     (messageType) => {
       const corpo = {

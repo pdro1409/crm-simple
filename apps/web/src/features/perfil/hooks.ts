@@ -1,0 +1,108 @@
+import { useSyncExternalStore } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, avisarErro } from '@/lib/api'
+import type { Papel } from '@/lib/tipos'
+
+/** `GET /api/eu/perfil`. `assinatura` é o nome efetivo (nome da assinatura ou, vazio, o nome). */
+export type Perfil = {
+  usuarioId: string
+  contaId: string
+  papel: Papel
+  nome: string
+  nomeAssinatura: string | null
+  assinatura: string
+  assinaturaPadrao: boolean
+}
+
+export const CHAVE_PERFIL = ['eu-perfil'] as const
+
+export function usePerfil() {
+  return useQuery({
+    queryKey: CHAVE_PERFIL,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => api.get<Perfil>('/api/eu/perfil', signal),
+  })
+}
+
+export const MAX_NOME_ASSINATURA = 60
+
+/** Mesma regra da API: até 60 caracteres, sem `*` nem quebra de linha. `null` = válido. */
+export function validarNomeAssinatura(valor: string): string | null {
+  const v = valor.trim()
+  if (v.length > MAX_NOME_ASSINATURA) return `Use até ${MAX_NOME_ASSINATURA} caracteres.`
+  if (/[*\r\n]/.test(v)) return 'Não use asterisco (*) nem quebra de linha.'
+  return null
+}
+
+/** Texto como o WhatsApp recebe: "*Nome:*". */
+export function prefixoAssinatura(nome: string): string {
+  return `*${nome}:*`
+}
+
+export function useSalvarPerfil() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (nomeAssinatura: string | null) =>
+      api.patch<Perfil>('/api/eu/perfil', { nomeAssinatura: nomeAssinatura?.trim() || null }),
+    onSuccess: (perfil) => qc.setQueryData(CHAVE_PERFIL, perfil),
+    onError: avisarErro,
+  })
+}
+
+export function useSalvarConta() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (assinaturaPadrao: boolean) =>
+      api.patch<{ id: string; nome: string; assinaturaPadrao: boolean }>('/api/conta', { assinaturaPadrao }),
+    onSuccess: (conta) =>
+      qc.setQueryData<Perfil>(CHAVE_PERFIL, (p) => (p ? { ...p, assinaturaPadrao: conta.assinaturaPadrao } : p)),
+    onError: avisarErro,
+  })
+}
+
+// ---------------------------------------------------------------------------------------------
+// "Assinar" da caixa de envio: começa no padrão da conta; a escolha do usuário vale até ele trocar
+// de novo, só em memória (some ao recarregar a página). Guardada por usuário e zerada ao sair: quem
+// entra depois no mesmo navegador não herda a escolha de outro.
+
+const escolhasAssinar = new Map<string, boolean>()
+const ouvintes = new Set<() => void>()
+const avisar = () => ouvintes.forEach((f) => f())
+
+export function escolherAssinar(usuarioId: string, v: boolean | null) {
+  if (v === null) escolhasAssinar.delete(usuarioId)
+  else escolhasAssinar.set(usuarioId, v)
+  avisar()
+}
+
+/** Esquece as escolhas (SIGNED_OUT). */
+export function limparEscolhasAssinar() {
+  escolhasAssinar.clear()
+  avisar()
+}
+
+function assinarEscolha(f: () => void) {
+  ouvintes.add(f)
+  return () => {
+    ouvintes.delete(f)
+  }
+}
+
+/** Estado do botão de assinar: `ligado`, o nome (`null` enquanto o perfil carrega) e `alternar`. */
+export function useAssinar(): { ligado: boolean; nome: string | null; alternar: () => void } {
+  const { data } = usePerfil()
+  const usuarioId = data?.usuarioId ?? null
+  const escolha = useSyncExternalStore(
+    assinarEscolha,
+    () => (usuarioId ? (escolhasAssinar.get(usuarioId) ?? null) : null),
+    () => null,
+  )
+  const ligado = escolha ?? data?.assinaturaPadrao ?? false
+  return {
+    ligado,
+    nome: data?.assinatura ?? null,
+    alternar: () => {
+      if (usuarioId) escolherAssinar(usuarioId, !ligado)
+    },
+  }
+}

@@ -16,7 +16,7 @@ describe('itensPrincipais', () => {
   it('admin: Conexões sai da barra e Configurações fica', () => {
     expect(itensPrincipais('admin').map((i) => i.rotulo)).toEqual(['Mensagens', 'Funil', 'Leads', 'Configurações'])
   })
-  it('atendente: sem seção visível, Configurações some', () => {
-    expect(itensPrincipais('atendente').map((i) => i.rotulo)).toEqual(['Mensagens', 'Funil', 'Leads'])
+  it('atendente: Configurações fica (só com "Meu perfil")', () => {
+    expect(itensPrincipais('atendente').map((i) => i.rotulo)).toEqual(['Mensagens', 'Funil', 'Leads', 'Configurações'])
   })
 })

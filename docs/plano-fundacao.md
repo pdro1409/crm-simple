@@ -74,15 +74,41 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 ### Mensagens
 - Recebe: texto, imagem, áudio, vídeo e documento (a mídia vai para o Storage em `midias/{conta_id}/{conversa_id}/{uuid}.{ext}`).
   - Figurinha, localização, contato e enquete viram `nao_suportada` com o texto "Figurinha", "Localização", "Contato" e "Enquete". Qualquer outro tipo vira `nao_suportada` com "Mensagem não suportada".
-  - **Reação não conta como mensagem** (decisão de produto): `reactionMessage`, assim como `protocolMessage`, `senderKeyDistributionMessage`, `editedMessage` e `pollUpdateMessage`, é ignorada — não grava e não reabre o lead.
+  - **Reação não conta como mensagem** (decisão de produto): `reactionMessage` vira reação em `mensagem_reacoes` (abaixo) e não passa por `registrar_mensagem_recebida` — não grava mensagem e não reabre o lead. `protocolMessage`, `senderKeyDistributionMessage`, `editedMessage` e `pollUpdateMessage` são ignoradas.
   - `@lid` sem número alternativo é ignorado com `warn` no log (`conexaoId` e motivo).
 - **Webhook síncrono no que importa**: o token é conferido antes de ler o corpo (limite de 25 MB). `registrar_mensagem_recebida`, `atualizar_status_mensagem` e o status da conexão são gravados **antes** da resposta; em erro, a API responde 500 e a Evolution tenta de novo (tudo é idempotente). Só o download (`getBase64FromMediaMessage`, sempre, porque o webhook vem com `base64: false`) e o upload da mídia ficam em segundo plano. Webhook repetido de mensagem ainda sem `midia_path` tenta a mídia de novo. Se a mensagem sumir antes de anexar a mídia, o arquivo enviado é removido. No SIGTERM, a API para de aceitar conexões e espera as mídias pendentes por até 25 s.
 - **Mimes de mídia**: lista fechada, a mesma do `allowed_mime_types` do bucket: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `audio/ogg`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/webm`, `audio/amr`, `video/mp4`, `video/3gpp`, `video/quicktime`, `application/pdf`, `text/plain`, `text/csv`, `application/zip`, doc/docx, xls/xlsx, ppt/pptx e `application/octet-stream`. A extensão do arquivo vem **do mime**, nunca do nome enviado. Mime fora da lista vira `application/octet-stream` com `.bin` (`image/svg+xml` e `text/html` nunca passam). O nome original fica só em `midia_nome`. No upload do atendente, `imagem` exige jpeg, png, webp ou gif. No chat, documento abre como download (URL assinada com `download`).
-- Envia: texto, imagem, documento e **áudio gravado no navegador** (enviado como mensagem de voz).
+- Envia: texto, imagem, vídeo (mp4, 3gp, mov), documento e **áudio gravado no navegador** (enviado como mensagem de voz).
 - Status: `pendente` → `enviada` → `entregue` → `lida`, ou `falhou` (com reenvio). Mensagens recebidas ficam como `recebida`.
 - Reenvio: só mensagem do CRM (`origem = 'crm'`, `direcao = 'saida'`) com `status = 'falhou'`, ou `pendente` criada há mais de 2 minutos. Nos outros casos, 409.
 - `conversas.nao_lidas` aumenta a cada mensagem recebida e zera com `POST /api/conversas/:id/lida`.
 - Sem status de conversa (aberta/resolvida) na v1. Iniciar conversa só para lead que já existe (por outro número), não para telefone novo.
+
+### Assinatura do atendente
+Migration `20261208164815_envio_avancado.sql`.
+- `contas.assinatura_padrao` (padrão `false`, o admin muda em `PATCH /api/conta`) e `membros.nome_assinatura` (opcional, até 60 caracteres, sem `*` nem quebra de linha; vazio = `membros.nome`). Os dois são legíveis pela RLS (o membro lê a própria conta e os membros dela) e vêm juntos em `GET /api/eu/perfil`.
+- Cada envio (`/mensagens`, `/midia`, agendada) leva `assinar` opcional; ausente vale `assinatura_padrao`.
+- Assinado, o WhatsApp recebe `*{nome}:*\n{texto}`. Em imagem, vídeo e documento o prefixo vai na legenda (legenda vazia fica só `*{nome}:*`). Áudio nunca assina.
+- `mensagens.texto` guarda o texto **sem** o prefixo; o nome vai em `mensagens.assinatura` (o chat mostra na bolha). A assinatura é aplicada no despacho (`envio.ts`), então o reenvio repete o mesmo prefixo.
+- Eco `fromMe` (que chega com o prefixo): quando o envio ficou pendente sem `externo_id`, `registrar_mensagem_recebida` concilia pelo texto: pendente sem assinatura casa com o texto puro; pendente assinada só casa com `texto_assinado(assinatura, texto)` (o CRM sempre envia o prefixo, então eco sem prefixo ou com outro nome é mensagem do celular). Nos outros casos o eco casa pelo `externo_id`, como antes.
+
+### Reações
+- Tabela `mensagem_reacoes` (`conta_id`, `mensagem_id`, `conversa_id`, `autor` `lead`|`usuario`, `usuario_id`, `emoji`, `criado_em`, `atualizado_em`). **Uma reação por lado por mensagem**: `unique (mensagem_id, autor)`. Motivo: o WhatsApp guarda uma reação por número, e todos os usuários do CRM reagem pelo mesmo número; a reação do CRM é a última, com quem reagiu em `usuario_id`. `usuario_id` nulo com `autor = 'usuario'` = reação feita no celular.
+- Recebida (`messages.upsert` com `reactionMessage`): `registrar_reacao(conexao, telefone, alvo_externo_id, from_me, emoji)` (só service role) acha a mensagem pelo `externo_id` na conversa do telefone nesta conexão e faz upsert, ou delete se o emoji vier vazio. Não cria mensagem nem mexe em `nao_lidas`, prévia, `ultima_mensagem_*`, funil ou movimentos. Mensagem não encontrada: ignora (log `info`). O eco da reação enviada pelo CRM mantém o `usuario_id` quando o emoji é o mesmo.
+- Enviada: `POST /api/mensagens/:id/reacao { emoji }` → Evolution `POST /message/sendReaction/{instancia}` com `{ key: { remoteJid: "{telefone}@s.whatsapp.net", fromMe: direcao = 'saida', id: externo_id }, reaction }` e upsert local. O formato fica isolado em `enviarReacao` do provedor, com teste do corpo.
+- RLS de `select` igual a `mensagens` (visibilidade da conversa). Entra no Realtime.
+
+### Mensagens agendadas
+- Tabela `mensagens_agendadas`: `tipo` (`texto`, `imagem`, `video`, `documento`, `audio`), `texto` (legenda na mídia), `midia_*`, `assinar`, `agendada_para`, `status` (`pendente` → `enviando` → `enviada` | `falhou`; `pendente` → `cancelada`), `mensagem_id` (a mensagem criada no envio), `erro`, `tentado_em`. RLS de `select` pela visibilidade da conversa; entra no Realtime.
+- Criar: quem vê a conversa. `agendadaPara` no futuro (tolerância de 1 min) e até 1 ano à frente. A mídia sobe na hora para `midias/{conta_id}/{conversa_id}/{uuid}.{ext}` (mesmas regras de mime do envio). `assinar` ausente = padrão da conta, resolvido na criação; o **nome** da assinatura é o de quem agendou no momento do envio.
+- Cancelar e "enviar agora": autor ou admin. Editar (texto, assinatura, horário): **só o autor**; outro membro, admin inclusive, recebe 403 `agendada_de_outro` (o conteúdo e o horário são de quem agendou e saem com o nome dele). Tudo só enquanto `pendente` (409 depois). Cancelar remove a mídia do bucket.
+- **Agendador** no processo web (sem worker, pelo teto de custo do Heroku): loop em `server.ts` a cada `AGENDADAS_INTERVALO_MS` (padrão 30 s; `0` desliga). Cada ciclo:
+  1. `recuperar_agendadas_presas`: `enviando` há mais de 10 min (processo caiu) vira `falhou`, sem nova tentativa;
+  2. `reservar_agendadas(p_limite, p_agora, p_conta_id)` (20 por ciclo; `p_conta_id` opcional, só nos testes — o agendador chama sem filtro): `pendente` vencida → `enviando` com `for update skip locked` (dois processos nunca pegam a mesma linha);
+  3. para cada uma, o mesmo caminho do envio normal (`registrar_mensagem_enviada` → `despacharMensagem`) com `usuario_id` de quem agendou e a assinatura dele. Grava `mensagem_id` e `enviada`. Timeout do provedor deixa a mensagem `pendente` (reconciliação normal) e a agendada `enviada`.
+  - Falha (número `desconectado` no banco, erro da Evolution): agendada `falhou` com `erro`, a mensagem fica `falhou` na conversa (com o "Tentar de novo" de sempre) e **não há nova tentativa automática**. Quem agendou sem acesso à conversa (ou conversa removida): `falhou` sem criar mensagem.
+- SIGTERM: o loop para junto com o shutdown; o ciclo em andamento termina a agendada atual e devolve as outras reservadas para `pendente`.
+- Os testes chamam `executarCicloAgendadas(deps, { agora, contaId })` com relógio controlável (as funções SQL recebem `p_agora`) e o filtro da própria conta (`p_conta_id`), para não pegar agendadas de outras contas nem as da API de dev.
 
 ### Foto do lead
 - Colunas `leads.foto_path` (null = sem foto) e `leads.foto_atualizada_em` (última busca, com ou sem foto; null = nunca buscou). Migration `20261208150000_foto_lead.sql`. Entram no Realtime com `leads`.
@@ -126,8 +152,16 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | POST | `/api/conexoes/:id/sincronizar` | admin | consulta o estado e atualiza `status` |
 | PUT | `/api/conexoes/:id/usuarios` | admin | `{ usuarios: [{ usuarioId, verTodas, iniciarConversa, transferir }] }` substitui as linhas da conexão. O formato antigo `{ usuarioIds: [] }` continua aceito (perfil Atendente). |
 | POST | `/webhooks/evolution/:conexaoId` (token no header `x-webhook-token` ou em `?token=`) | Evolution | eventos `messages.upsert`, `messages.update`, `connection.update`; 200 depois de gravar, 500 se falhar |
-| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto }` |
-| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `documento` \| `audio`), `legenda?` |
+| GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, papel, nome, nomeAssinatura, assinatura, assinaturaPadrao }` (`assinatura` = nome efetivo) |
+| PATCH | `/api/eu/perfil` | membro | `{ nomeAssinatura: string \| null }` (vazio/null = usa o nome; 422 com `*` ou quebra de linha; até 60) → mesmo formato do GET |
+| PATCH | `/api/conta` | admin | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
+| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar? }` |
+| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`) |
+| POST | `/api/mensagens/:id/reacao` | quem vê | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
+| POST | `/api/conversas/:id/agendadas` | quem vê | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
+| PATCH | `/api/agendadas/:id` | só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive admin), 404 sem ver, 409 `agendada_nao_pendente` |
+| DELETE | `/api/agendadas/:id` | autor ou admin | cancela (`status = 'cancelada'`) e remove a mídia → a linha. 403/404/409 como acima |
+| POST | `/api/agendadas/:id/enviar-agora` | autor ou admin | envia já, como quem agendou → `{ agendada, mensagem }`. 403/404/409 como acima |
 | POST | `/api/mensagens/:id/reenviar` | quem vê | `origem = 'crm'` e `falhou`, ou `pendente` há mais de 2 min; senão 409 |
 | POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` |
 | POST | `/api/conversas/:id/assumir` | quem vê | só se não tem responsável |
@@ -161,12 +195,14 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `POST /api/conversas/:id/midia` | 60/min | usuário |
 | `POST /api/leads/:id/foto/atualizar` | 10/min | usuário |
 | `POST /api/leads/:id/conversas` | 30/min | usuário |
+| `POST /api/mensagens/:id/reacao` | 60/min | usuário |
+| `POST /api/conversas/:id/agendadas` e `POST /api/agendadas/:id/enviar-agora` | 30/min (somados) | usuário |
 
 Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais de um dyno, o limite efetivo multiplica.
 
 ## Variáveis de ambiente
 
-- **API (Heroku)**: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CRYPTO_KEY` (32 bytes em base64), `API_URL` (URL pública da API, usada no webhook), `WEB_ORIGIN`, `PORT`. Só em dev e teste: `PERMITIR_URL_PRIVADA=1` (desliga a checagem de IP da URL da Evolution; nunca em produção).
+- **API (Heroku)**: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CRYPTO_KEY` (32 bytes em base64), `API_URL` (URL pública da API, usada no webhook), `WEB_ORIGIN`, `PORT`. Opcional: `AGENDADAS_INTERVALO_MS` (intervalo do agendador, padrão `30000`; `0` desliga). Só em dev e teste: `PERMITIR_URL_PRIVADA=1` (desliga a checagem de IP da URL da Evolution; nunca em produção).
 - **Web (Vercel)**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`.
 
 ## Riscos a validar com uma instância real
@@ -177,7 +213,9 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 
 ## Limitações conhecidas
 
-- Realtime: eventos DELETE não passam pela RLS e chegam a qualquer assinante só com a chave primária. Não vaza conteúdo, e o front ignora ids que não conhece.
+- Realtime: eventos DELETE não passam pela RLS e chegam a qualquer assinante só com a chave primária. Não vaza conteúdo, e o front ignora ids que não conhece. Vale também para `mensagem_reacoes` (reação removida chega só com o `id` da reação: o front precisa mapear `id` → mensagem) e `mensagens_agendadas` (que na prática não sofre DELETE: cancelar é UPDATE).
+- Agendador no processo web: com o dyno dormindo ou reiniciando, o envio atrasa até o próximo ciclo. Com mais de um dyno, todos rodam o loop sem enviar em dobro (`skip locked`); `AGENDADAS_INTERVALO_MS=0` desliga num deles se quiser.
+- O payload de `reactionMessage` e o `sendReaction` seguem a Evolution v2 (`reactionMessage.key.id` e `.text`; `{ key, reaction }`). Validar com uma instância real.
 - O rate limit fica em memória, por processo. Com mais de um dyno, cada um conta separado. Se precisar escalar, mover para Redis.
 - Envio com timeout do provedor fica `pendente`. Quando chega o eco `fromMe`, ele se junta à pendente do mesmo tipo e texto dos últimos 10 minutos. O reenvio de uma pendente só é aceito 2 minutos depois da última tentativa (`mensagens.tentado_em`), o que também impede dois reenvios simultâneos.
 - Atendente lê `evolution_url` e `instancia` das conexões (o token nunca). Isso foi aceito na v1.
@@ -186,4 +224,4 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 
 ## Fora da v1
 
-API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa com telefone que ainda não é lead, respostas rápidas, notas internas, citar e reagir, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.
+API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa com telefone que ainda não é lead, respostas rápidas, notas internas, citar mensagem, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.

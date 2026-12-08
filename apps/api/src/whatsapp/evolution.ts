@@ -175,7 +175,7 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
       return resultadoEnvio(
         await chamar('POST', `/message/sendMedia/${inst}`, {
           number: numero,
-          mediatype: m.tipo === 'imagem' ? 'image' : 'document',
+          mediatype: m.tipo === 'imagem' ? 'image' : m.tipo === 'video' ? 'video' : 'document',
           mimetype: m.mime,
           media: m.base64,
           fileName: m.nomeArquivo,
@@ -187,6 +187,14 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
       return resultadoEnvio(
         await chamar('POST', `/message/sendWhatsAppAudio/${inst}`, { number: numero, audio: base64, encoding: true }),
       );
+    },
+    async enviarReacao(alvo, emoji) {
+      // Evolution v2: POST /message/sendReaction/{instancia} { key: { remoteJid, fromMe, id }, reaction }.
+      // reaction vazio remove a reação.
+      await chamar('POST', `/message/sendReaction/${inst}`, {
+        key: { remoteJid: `${alvo.numero}@s.whatsapp.net`, fromMe: alvo.fromMe, id: alvo.externoId },
+        reaction: emoji,
+      });
     },
     async baixarMidia(mensagemKeyId) {
       const r = obj(

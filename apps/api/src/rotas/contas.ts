@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { permissoesDoMembro } from '../acesso.js';
+import { nomeNaAssinatura, perfilAssinatura } from '../assinatura.js';
 import { exigirAdmin, exigirMembro, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
@@ -10,6 +11,18 @@ import { idDe, texto, validar } from '../validacao.js';
 
 /** Mesma resposta para "já tem cadastro" e "já é de outra conta", para não revelar quem usa o sistema. */
 const naoConvidavel = () => conflito('convite_recusado', 'Não foi possível convidar este e-mail.');
+
+const corpoPerfil = z.object({
+  /** null ou vazio: a assinatura usa o nome do membro. */
+  nomeAssinatura: z
+    .string()
+    .trim()
+    .max(60)
+    .refine((v) => !/[*\r\n]/.test(v), 'não pode ter asterisco nem quebra de linha')
+    .nullable(),
+});
+
+const corpoConta = z.object({ assinaturaPadrao: z.boolean() });
 
 const corpoConvite = z.object({
   email: z.email().transform((e) => e.trim().toLowerCase()),
@@ -28,6 +41,58 @@ export function rotasContas(deps: Deps): Router {
   /** Permissões do usuário por conexão. Admin: todas as conexões da conta, com tudo liberado. */
   r.get('/eu/permissoes', exigirMembro, async (_req, res) => {
     res.json(await permissoesDoMembro(deps, membroDe(res)));
+  });
+
+  /** Perfil do usuário: nome, assinatura e o padrão de assinatura da conta. */
+  r.get('/eu/perfil', exigirMembro, async (_req, res) => {
+    const m = membroDe(res);
+    const p = await perfilAssinatura(deps, m.contaId, m.usuarioId);
+    res.json({
+      usuarioId: m.usuarioId,
+      contaId: m.contaId,
+      papel: m.papel,
+      nome: p.nome,
+      nomeAssinatura: p.nomeAssinatura,
+      assinatura: nomeNaAssinatura(p),
+      assinaturaPadrao: p.assinaturaPadrao,
+    });
+  });
+
+  r.patch('/eu/perfil', exigirMembro, async (req, res) => {
+    const m = membroDe(res);
+    const { nomeAssinatura } = validar(corpoPerfil, req.body);
+    ok(
+      await deps.supabase
+        .from('membros')
+        .update({ nome_assinatura: nomeAssinatura || null })
+        .eq('conta_id', m.contaId)
+        .eq('usuario_id', m.usuarioId),
+    );
+    const p = await perfilAssinatura(deps, m.contaId, m.usuarioId);
+    res.json({
+      usuarioId: m.usuarioId,
+      contaId: m.contaId,
+      papel: m.papel,
+      nome: p.nome,
+      nomeAssinatura: p.nomeAssinatura,
+      assinatura: nomeNaAssinatura(p),
+      assinaturaPadrao: p.assinaturaPadrao,
+    });
+  });
+
+  /** Configurações da conta (admin). Hoje: assinatura padrão dos envios. */
+  r.patch('/conta', exigirAdmin, async (req, res) => {
+    const m = membroDe(res);
+    const { assinaturaPadrao } = validar(corpoConta, req.body);
+    const conta = ok(
+      await deps.supabase
+        .from('contas')
+        .update({ assinatura_padrao: assinaturaPadrao })
+        .eq('id', m.contaId)
+        .select('id, nome, assinatura_padrao')
+        .single(),
+    );
+    res.json({ id: conta.id, nome: conta.nome, assinaturaPadrao: conta.assinatura_padrao });
   });
 
   r.post('/convites', exigirAdmin, async (req, res) => {

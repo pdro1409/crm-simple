@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { marcarEventoRecuperacao } from '@/lib/link-auth'
 import { supabase } from '@/lib/supabase'
+import { limparEscolhasAssinar } from '../perfil/hooks'
 import { saidaFoiPedida } from './sessao'
 import { SessaoCtx } from './sessao-ctx'
 
@@ -26,6 +27,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       if (evento === 'SIGNED_OUT') {
         if (tinhaSessao.current && !saidaFoiPedida()) setExpirou(true)
         qc.clear()
+        limparEscolhasAssinar()
       }
       if (nova) setExpirou(false)
       tinhaSessao.current = Boolean(nova)

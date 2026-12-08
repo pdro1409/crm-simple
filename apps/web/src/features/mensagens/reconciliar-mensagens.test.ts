@@ -31,6 +31,7 @@ function msg(over: Partial<MensagemVista> = {}): MensagemVista {
     externo_id: null,
     enviado_por: 'u1',
     erro: null,
+    assinatura: null,
     criado_em: `2026-12-08T10:00:${String(seq).padStart(2, '0')}+00:00`,
     tentado_em: `2026-12-08T10:00:${String(seq).padStart(2, '0')}+00:00`,
     ...over,

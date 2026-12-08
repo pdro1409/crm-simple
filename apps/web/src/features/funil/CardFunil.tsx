@@ -17,6 +17,7 @@ import { Dica } from '@/components/ui/tooltip'
 import { formatarTelefone, nomeOuTelefone, tempoCurto, dataHora } from '@/lib/formato'
 import type { Etapa, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { textoSemMarcadores } from '../mensagens/formatar-whatsapp'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, type CardLead } from './hooks-quadro'
 
@@ -134,8 +135,8 @@ function CorpoCard({
         </div>
 
         {conversa?.ultima_mensagem_previa ? (
-          <p className="truncate text-[13px] leading-5 text-texto-2" title={conversa.ultima_mensagem_previa}>
-            {conversa.ultima_mensagem_previa}
+          <p className="truncate text-[13px] leading-5 text-texto-2" title={textoSemMarcadores(conversa.ultima_mensagem_previa)}>
+            {textoSemMarcadores(conversa.ultima_mensagem_previa)}
           </p>
         ) : null}
 

@@ -7,12 +7,20 @@ export interface QrConexao {
 }
 
 export interface MidiaEnvio {
-  tipo: 'imagem' | 'documento';
+  tipo: 'imagem' | 'video' | 'documento';
   /** base64 puro, sem prefixo data: */
   base64: string;
   mime: string;
   nomeArquivo: string;
   legenda?: string | null;
+}
+
+/** Mensagem que recebe a reação: a conversa (telefone), quem mandou e o id no WhatsApp. */
+export interface AlvoReacao {
+  numero: string;
+  /** true quando a mensagem foi enviada pelo número da conexão (CRM ou celular). */
+  fromMe: boolean;
+  externoId: string;
 }
 
 export interface ResultadoEnvio {
@@ -34,6 +42,8 @@ export interface ProvedorWhatsApp {
   enviarTexto(numero: string, texto: string): Promise<ResultadoEnvio>;
   enviarMidia(numero: string, midia: MidiaEnvio): Promise<ResultadoEnvio>;
   enviarAudio(numero: string, base64: string): Promise<ResultadoEnvio>;
+  /** Reage a uma mensagem; emoji vazio remove a reação. */
+  enviarReacao(alvo: AlvoReacao, emoji: string): Promise<void>;
   baixarMidia(mensagemKeyId: string): Promise<MidiaBaixada>;
   /** URL da foto de perfil do contato; null sem foto ou com privacidade ligada. */
   buscarFotoPerfil(numero: string): Promise<string | null>;

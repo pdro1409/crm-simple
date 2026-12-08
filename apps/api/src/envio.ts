@@ -1,9 +1,34 @@
+import { aplicarAssinatura } from './assinatura.js';
 import type { Deps } from './deps.js';
-import { ok, type Linha } from './db/cliente.js';
+import { ok, type Enum, type Linha } from './db/cliente.js';
 import { descreverErro } from './log.js';
 import { baixarMidiaStorage, mimeAceito } from './midia.js';
 import { provedorDaConexao } from './whatsapp/conexao.js';
 import { ErroProvedor, type ResultadoEnvio } from './whatsapp/provedor.js';
+
+export interface NovaMensagem {
+  conversaId: string;
+  usuarioId: string;
+  tipo: Enum<'mensagem_tipo'>;
+  /** Texto ou legenda, sem a assinatura. */
+  texto: string | null;
+  midia?: { path: string; mime: string; nome: string | null };
+  /** Nome da assinatura (já resolvido), ou null. */
+  assinatura: string | null;
+}
+
+/** Passo 1 do envio: registra a mensagem pendente (registrar_mensagem_enviada) e devolve o id. */
+export async function registrarEnvio(deps: Deps, contaId: string, nova: NovaMensagem) {
+  return deps.supabase.rpc('registrar_mensagem_enviada', {
+    p_conta_id: contaId,
+    p_conversa_id: nova.conversaId,
+    p_usuario_id: nova.usuarioId,
+    p_tipo: nova.tipo,
+    p_texto: nova.texto as string,
+    ...(nova.midia ? { p_midia_path: nova.midia.path, p_midia_mime: nova.midia.mime, p_midia_nome: nova.midia.nome as string } : {}),
+    ...(nova.assinatura ? { p_assinatura: nova.assinatura } : {}),
+  });
+}
 
 /**
  * Passo 2 em diante do envio: chama o provedor da conexão da conversa para uma mensagem
@@ -33,19 +58,20 @@ export async function despacharMensagem(
     const provedor = await provedorDaConexao(deps, conversa.conexao);
     const numero = conversa.lead.telefone;
     if (msg.tipo === 'texto') {
-      resultado = await provedor.enviarTexto(numero, msg.texto ?? '');
+      // O banco guarda o texto sem o prefixo; a assinatura vai só no que sai para o WhatsApp.
+      resultado = await provedor.enviarTexto(numero, aplicarAssinatura(msg.assinatura, msg.texto ?? '') ?? '');
     } else {
       if (!msg.midia_path) throw new Error('Mensagem de mídia sem arquivo.');
       const base64 = (conteudo ?? (await baixarMidiaStorage(deps, msg.midia_path))).toString('base64');
       if (msg.tipo === 'audio') {
         resultado = await provedor.enviarAudio(numero, base64);
-      } else if (msg.tipo === 'imagem' || msg.tipo === 'documento') {
+      } else if (msg.tipo === 'imagem' || msg.tipo === 'video' || msg.tipo === 'documento') {
         resultado = await provedor.enviarMidia(numero, {
           tipo: msg.tipo,
           base64,
           mime: mimeAceito(msg.midia_mime),
           nomeArquivo: msg.midia_nome ?? msg.midia_path.split('/').pop()!,
-          legenda: msg.texto,
+          legenda: aplicarAssinatura(msg.assinatura, msg.texto),
         });
       } else {
         throw new Error(`Tipo de mensagem não pode ser enviado: ${msg.tipo}`);

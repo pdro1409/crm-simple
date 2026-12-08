@@ -7,6 +7,7 @@ import { autenticar, exigirMembro } from './auth.js';
 import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
 import { ErroApi } from './erros.js';
 import { descreverErro, logConsole } from './log.js';
+import { rotasAgendadas } from './rotas/agendadas.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
@@ -51,13 +52,14 @@ function limitador(
   });
 }
 
-export function criarApp(entrada: DepsApp) {
+/** Completa as dependências com os padrões (log, agendar, urlSegura, limites). */
+export function criarDeps(entrada: DepsApp): Deps {
   const log = entrada.log ?? logConsole;
   const limites: Limites =
     entrada.limites === false
       ? (Object.fromEntries(Object.keys(LIMITES_PADRAO).map((k) => [k, null])) as unknown as Limites)
       : { ...LIMITES_PADRAO, ...entrada.limites };
-  const deps: Deps = {
+  return {
     ...entrada,
     log,
     agendar:
@@ -68,6 +70,11 @@ export function criarApp(entrada: DepsApp) {
     urlSegura: entrada.urlSegura ?? { permitirPrivada: false },
     limites,
   };
+}
+
+export function criarApp(entrada: DepsApp) {
+  const deps = criarDeps(entrada);
+  const { limites } = deps;
 
   const app = express();
   app.disable('x-powered-by');
@@ -99,10 +106,15 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conversas/:id/midia', limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario));
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
+  api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
+  const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
+  api.post('/conversas/:id/agendadas', limiteAgendadas);
+  api.post('/agendadas/:id/enviar-agora', limiteAgendadas);
   api.use(rotasContas(deps));
   api.use(exigirMembro);
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
+  api.use(rotasAgendadas(deps));
   api.use(rotasLeads(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));
