@@ -1,0 +1,12 @@
+{
+  "event": "MESSAGES_UPSERT",
+  "data": [
+    {
+      "key": { "remoteJid": "551187654321@s.whatsapp.net", "fromMe": true, "id": "BAE5F00D" },
+      "pushName": "Dono do número",
+      "message": { "extendedTextMessage": { "text": "Respondendo do celular" } },
+      "messageType": "extendedTextMessage",
+      "messageTimestamp": "1765195260"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "STK001" },
+    "message": { "stickerMessage": { "mimetype": "image/webp" } },
+    "messageType": "stickerMessage"
+  }
+}

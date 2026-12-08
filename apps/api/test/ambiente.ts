@@ -1,0 +1,247 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import request from 'supertest';
+import { inject } from 'vitest';
+import { criarApp, type DepsApp } from '../src/app.js';
+import { criarCripto } from '../src/cripto.js';
+import { criarSupabaseAdmin, type Supabase } from '../src/db/cliente.js';
+import { logSilencioso } from '../src/log.js';
+import {
+  ErroProvedor,
+  type DadosConexaoProvedor,
+  type EstadoConexao,
+  type MidiaEnvio,
+  type ProvedorWhatsApp,
+} from '../src/whatsapp/provedor.js';
+import type { ResolverDns } from '../src/whatsapp/url-segura.js';
+
+/** DNS falso dos testes: hosts de exemplo públicos e um que resolve para rede interna. */
+export const resolverTeste: ResolverDns = async (host) => {
+  if (host === 'interna.example.test') return [{ address: '10.0.0.5', family: 4 }];
+  if (host === 'localhost') return [{ address: '127.0.0.1', family: 4 }];
+  if (host.endsWith('.example.test')) return [{ address: '93.184.216.34', family: 4 }];
+  throw new Error('ENOTFOUND');
+};
+
+/** Fake do provedor: registra chamadas e permite simular falhas. */
+export class ProvedorFake implements ProvedorWhatsApp {
+  estadoAtual: EstadoConexao = 'conectado';
+  falharEstado = false;
+  falharEnvio = false;
+  /** Tipo de ErroProvedor usado quando falharEnvio está ligado. */
+  tipoFalha: ErroProvedor['tipo'] = 'http';
+  webhookUrl: string | null = null;
+  webhookToken: string | null = null;
+  /** Roda dentro de enviarTexto, antes de devolver o id (simula o eco do webhook chegando antes da confirmação). */
+  antesDeConfirmar: ((externoId: string, numero: string, texto: string) => Promise<void>) | null = null;
+  /** Resposta de baixarMidia. */
+  midiaBaixada = { base64: Buffer.from('audio-falso').toString('base64'), mime: 'audio/ogg; codecs=opus' as string | null };
+  falharBaixarMidia = false;
+  dados: DadosConexaoProvedor[] = [];
+  enviosTexto: { numero: string; texto: string }[] = [];
+  enviosMidia: { numero: string; midia: MidiaEnvio }[] = [];
+  enviosAudio: { numero: string; base64: string }[] = [];
+  midiasBaixadas: string[] = [];
+  private seq = 0;
+
+  fabrica = (dados: DadosConexaoProvedor): ProvedorWhatsApp => {
+    this.dados.push(dados);
+    return this;
+  };
+
+  private proximoId() {
+    if (this.falharEnvio) {
+      if (this.tipoFalha === 'timeout') throw new ErroProvedor('timeout', 'A Evolution não respondeu a tempo.');
+      throw new ErroProvedor('http', 'A Evolution respondeu 500.', 500);
+    }
+    return { externoId: `FAKE-${randomUUID()}-${++this.seq}` };
+  }
+
+  async estado() {
+    if (this.falharEstado) throw new ErroProvedor('rede', 'Não foi possível falar com a Evolution.');
+    return this.estadoAtual;
+  }
+  async qr() {
+    return { qrBase64: 'data:image/png;base64,AAAA', codigo: 'codigo-qr', pairingCode: 'ABCD1234' };
+  }
+  async desconectar() {
+    this.estadoAtual = 'desconectado';
+  }
+  async configurarWebhook(url: string, token: string) {
+    this.webhookUrl = url;
+    this.webhookToken = token;
+  }
+  async enviarTexto(numero: string, texto: string) {
+    const r = this.proximoId();
+    this.enviosTexto.push({ numero, texto });
+    if (this.antesDeConfirmar && r.externoId) await this.antesDeConfirmar(r.externoId, numero, texto);
+    return r;
+  }
+  async enviarMidia(numero: string, midia: MidiaEnvio) {
+    const r = this.proximoId();
+    this.enviosMidia.push({ numero, midia });
+    return r;
+  }
+  async enviarAudio(numero: string, base64: string) {
+    const r = this.proximoId();
+    this.enviosAudio.push({ numero, base64 });
+    return r;
+  }
+  async baixarMidia(id: string) {
+    this.midiasBaixadas.push(id);
+    if (this.falharBaixarMidia) throw new ErroProvedor('rede', 'Não foi possível falar com a Evolution.');
+    return { ...this.midiaBaixada };
+  }
+}
+
+export interface Usuario {
+  id: string;
+  email: string;
+  jwt: string;
+}
+
+/** Ambiente de um teste: app com fake, cliente admin e limpeza do que foi criado. */
+export class Ambiente {
+  readonly admin: Supabase;
+  readonly fake = new ProvedorFake();
+  readonly app;
+  private pendentes: Promise<void>[] = [];
+  private usuarios: string[] = [];
+  private contas: string[] = [];
+  private readonly url = inject('supabaseUrl');
+  private readonly anonKey = inject('supabaseAnonKey');
+
+  constructor(extra: Partial<DepsApp> = {}) {
+    this.admin = criarSupabaseAdmin(this.url, inject('supabaseServiceKey'));
+    this.app = criarApp({
+      supabase: this.admin,
+      provedor: this.fake.fabrica,
+      cripto: criarCripto(randomBytes(32)),
+      config: { apiUrl: 'http://api.example.test', webOrigin: 'http://web.example.test' },
+      log: logSilencioso,
+      agendar: (t) => {
+        this.pendentes.push(t());
+      },
+      urlSegura: { resolver: resolverTeste },
+      limites: false,
+      ...extra,
+    });
+  }
+
+  /** Espera o trabalho que o webhook deixou para depois da resposta. */
+  async aguardarTarefas() {
+    while (this.pendentes.length > 0) {
+      const lote = this.pendentes.splice(0);
+      await Promise.all(lote);
+    }
+  }
+
+  async criarUsuario(prefixo = 'usuario'): Promise<Usuario> {
+    const email = `${prefixo}-${randomUUID().slice(0, 8)}@example.test`;
+    const senha = `senha-de-teste-${randomUUID()}`;
+    const { data, error } = await this.admin.auth.admin.createUser({ email, password: senha, email_confirm: true });
+    if (error || !data.user) throw error ?? new Error('createUser falhou');
+    this.usuarios.push(data.user.id);
+    return { id: data.user.id, email, jwt: await this.login(email, senha) };
+  }
+
+  async login(email: string, senha: string): Promise<string> {
+    const anon = createClient(this.url, this.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await anon.auth.signInWithPassword({ email, password: senha });
+    if (error || !data.session) throw error ?? new Error('login falhou');
+    return data.session.access_token;
+  }
+
+  registrarUsuario(id: string) {
+    this.usuarios.push(id);
+  }
+
+  /** Cria usuário + conta (admin) e devolve o funil padrão. */
+  async criarConta() {
+    const admin = await this.criarUsuario('admin');
+    const r = await this.api(admin).post('/api/contas').send({ nomeConta: 'Loja Teste', nome: 'Admin Teste' });
+    if (r.status !== 201) throw new Error(`criar conta: ${r.status} ${JSON.stringify(r.body)}`);
+    const contaId: string = r.body.contaId;
+    this.contas.push(contaId);
+    const { data: funil } = await this.admin
+      .from('funis')
+      .select('id, etapas(id, nome, posicao, tipo)')
+      .eq('conta_id', contaId)
+      .order('posicao', { referencedTable: 'etapas' })
+      .single();
+    return { admin, contaId, funil: funil! };
+  }
+
+  /** Cria a conexão pela API (com o fake) e devolve o caminho do webhook com o token. */
+  async criarConexao(admin: Usuario, funilEntradaId: string, instancia = `loja-${randomUUID().slice(0, 8)}`) {
+    const r = await this.api(admin).post('/api/conexoes').send({
+      nome: 'WhatsApp Loja',
+      evolutionUrl: 'https://evolution.example.test',
+      instancia,
+      token: 'token-de-teste-1234',
+      funilEntradaId,
+    });
+    if (r.status !== 201) throw new Error(`criar conexão: ${r.status} ${JSON.stringify(r.body)}`);
+    const url = new URL(this.fake.webhookUrl!);
+    return {
+      conexao: r.body as { id: string; token_final4: string },
+      webhook: `${url.pathname}${url.search}`,
+      caminho: url.pathname,
+      token: this.fake.webhookToken!,
+    };
+  }
+
+  /** Cria um membro direto no banco (sem convite) e, opcionalmente, dá acesso às conexões. */
+  async criarMembro(contaId: string, papel: 'admin' | 'atendente', conexaoIds: string[] = []) {
+    const u = await this.criarUsuario(papel);
+    await this.admin.from('membros').insert({ conta_id: contaId, usuario_id: u.id, papel, nome: `Membro ${papel}`, email: u.email });
+    if (conexaoIds.length > 0) {
+      await this.admin
+        .from('usuario_conexoes')
+        .insert(conexaoIds.map((c) => ({ conta_id: contaId, usuario_id: u.id, conexao_id: c })));
+    }
+    return u;
+  }
+
+  async webhook(caminho: string, corpo: unknown, headers: Record<string, string> = {}) {
+    const r = await request(this.app).post(caminho).set(headers).send(corpo as object);
+    await this.aguardarTarefas();
+    return r;
+  }
+
+  api(u: Usuario) {
+    const app = this.app;
+    const auth = { Authorization: `Bearer ${u.jwt}` };
+    return {
+      get: (p: string) => request(app).get(p).set(auth),
+      post: (p: string) => request(app).post(p).set(auth),
+      put: (p: string) => request(app).put(p).set(auth),
+      patch: (p: string) => request(app).patch(p).set(auth),
+      delete: (p: string) => request(app).delete(p).set(auth),
+    };
+  }
+
+  async limpar() {
+    await this.aguardarTarefas().catch(() => {});
+    for (const contaId of this.contas) {
+      const { data: arquivos } = await this.admin.from('mensagens').select('midia_path').eq('conta_id', contaId);
+      const caminhos = (arquivos ?? []).map((a) => a.midia_path).filter((p): p is string => !!p);
+      if (caminhos.length > 0) await this.admin.storage.from('midias').remove(caminhos);
+      await this.admin.from('contas').delete().eq('id', contaId);
+    }
+    for (const id of this.usuarios) await this.admin.auth.admin.deleteUser(id);
+  }
+}
+
+export function mensagemTexto(numero: string, texto: string, extra: { id?: string; pushName?: string; fromMe?: boolean } = {}) {
+  return {
+    event: 'messages.upsert',
+    data: {
+      key: { remoteJid: `${numero}@s.whatsapp.net`, fromMe: extra.fromMe ?? false, id: extra.id ?? `MSG-${randomUUID()}` },
+      pushName: extra.pushName ?? 'Cliente Teste',
+      message: { conversation: texto },
+      messageType: 'conversation',
+      messageTimestamp: Math.floor(Date.now() / 1000),
+    },
+  };
+}

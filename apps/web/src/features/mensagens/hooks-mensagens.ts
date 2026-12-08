@@ -1,0 +1,233 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, mensagemDeErro } from '@/lib/api'
+import { useRealtime } from '@/lib/realtime'
+import { supabase } from '@/lib/supabase'
+import type { Mensagem, MensagemTipo } from '@/lib/tipos'
+import {
+  aplicarDelete,
+  aplicarInsert,
+  aplicarRespostaEnvio,
+  aplicarUpdate,
+  ehLinhaMensagem,
+  existe,
+  filtroCursor,
+  inserirNoTopo,
+  substituir,
+  type CacheMensagens,
+  type CursorMensagens,
+  type MensagemVista,
+  type PaginaMensagens,
+} from './reconciliar-mensagens'
+
+export { achatarMensagens, type MensagemVista } from './reconciliar-mensagens'
+
+export const TAMANHO_PAGINA_MENSAGENS = 50
+
+const chave = (conversaId: string) => ['mensagens', conversaId] as const
+
+export function useMensagens(conversaId: string) {
+  return useInfiniteQuery({
+    queryKey: chave(conversaId),
+    initialPageParam: null as CursorMensagens | null,
+    queryFn: async ({ pageParam, signal }): Promise<PaginaMensagens> => {
+      let q = supabase.from('mensagens').select('*').eq('conversa_id', conversaId)
+      if (pageParam) q = q.or(filtroCursor(pageParam))
+      const { data, error } = await q
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(TAMANHO_PAGINA_MENSAGENS)
+        .abortSignal(signal)
+      if (error) throw error
+      const ultima = data[data.length - 1]
+      return {
+        itens: data,
+        proximo:
+          data.length === TAMANHO_PAGINA_MENSAGENS && ultima ? { criado_em: ultima.criado_em, id: ultima.id } : null,
+      }
+    },
+    getNextPageParam: (ultima) => ultima.proximo ?? undefined,
+    staleTime: Infinity,
+  })
+}
+
+/**
+ * Liga o Realtime de `mensagens` da conversa e reconcilia as bolhas otimistas.
+ * INSERT e UPDATE vêm filtrados pela conversa. DELETE não chega com filtro (a tabela não tem
+ * `replica identity full`), então tem assinatura própria sem filtro; ids fora do cache são ignorados.
+ */
+export function useMensagensTempoReal(conversaId: string) {
+  const qc = useQueryClient()
+  const ressincronizar = () => {
+    void qc.invalidateQueries({ queryKey: chave(conversaId) })
+    void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
+    void qc.invalidateQueries({ queryKey: ['conversas'] })
+  }
+  useRealtime(
+    'mensagens',
+    (p) => {
+      if (p.eventType === 'INSERT') qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarInsert(d, p.new as Mensagem))
+      else if (p.eventType === 'UPDATE')
+        qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarUpdate(d, p.new as Mensagem))
+    },
+    { filtro: `conversa_id=eq.${conversaId}`, eventos: ['INSERT', 'UPDATE'], aoReconectar: ressincronizar },
+  )
+  useRealtime(
+    'mensagens',
+    (p) => {
+      if (p.eventType !== 'DELETE') return
+      const id = (p.old as { id?: string }).id
+      qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarDelete(d, id))
+    },
+    { eventos: ['DELETE'], aoReconectar: ressincronizar },
+  )
+}
+
+function mensagemTemporaria(
+  conversaId: string,
+  tipo: MensagemTipo,
+  texto: string | null,
+  extra: Partial<Mensagem> = {},
+): MensagemVista {
+  const agora = new Date().toISOString()
+  return {
+    id: `tmp-${crypto.randomUUID()}`,
+    conta_id: '',
+    conversa_id: conversaId,
+    direcao: 'saida',
+    origem: 'crm',
+    tipo,
+    texto,
+    midia_path: null,
+    midia_mime: null,
+    midia_nome: null,
+    status: 'pendente',
+    externo_id: null,
+    enviado_por: null,
+    erro: null,
+    criado_em: agora,
+    tentado_em: agora,
+    ...extra,
+  }
+}
+
+type EnvioVars =
+  | { tipo: 'texto'; texto: string }
+  | { tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string }
+
+/** Envio otimista: a bolha aparece como pendente e é trocada pela linha da API ou do Realtime. */
+export function useEnviarMensagem(conversaId: string) {
+  const qc = useQueryClient()
+
+  const mutacao = useMutation({
+    mutationFn: async ({ vars }: { vars: EnvioVars; tempId: string }) => {
+      if (vars.tipo === 'texto') return api.post(`/api/conversas/${conversaId}/mensagens`, { texto: vars.texto })
+      const form = new FormData()
+      form.append('arquivo', vars.arquivo, vars.arquivo.name)
+      form.append('tipo', vars.tipo)
+      if (vars.legenda) form.append('legenda', vars.legenda)
+      return api.post(`/api/conversas/${conversaId}/midia`, form)
+    },
+    onSuccess: (resposta, { tempId }) => {
+      if (ehLinhaMensagem(resposta)) {
+        qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarRespostaEnvio(d, tempId, resposta))
+      } else {
+        void qc.invalidateQueries({ queryKey: chave(conversaId) })
+      }
+      void qc.invalidateQueries({ queryKey: ['conversas'] })
+      void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
+    },
+    onError: (erro, { vars, tempId }) => {
+      qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>
+        d && existe(d, tempId)
+          ? substituir(d, tempId, (m) => ({
+              ...m,
+              status: 'falhou',
+              local: {
+                erro: mensagemDeErro(erro),
+                reenviar: () => {
+                  qc.setQueryData<CacheMensagens>(chave(conversaId), (x) => (x ? substituir(x, tempId, () => null) : x))
+                  enviar(vars)
+                },
+              },
+            }))
+          : d,
+      )
+    },
+  })
+
+  function enviar(vars: EnvioVars) {
+    const temp =
+      vars.tipo === 'texto'
+        ? mensagemTemporaria(conversaId, 'texto', vars.texto)
+        : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
+            midia_nome: vars.arquivo.name,
+            midia_mime: vars.arquivo.type,
+          })
+    qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))
+    mutacao.mutate({ vars, tempId: temp.id })
+  }
+
+  return { enviar }
+}
+
+export function useReenviar(conversaId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (mensagemId: string) => api.post(`/api/mensagens/${mensagemId}/reenviar`),
+    onMutate: (mensagemId) => {
+      qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>
+        d && existe(d, mensagemId) ? substituir(d, mensagemId, (m) => ({ ...m, status: 'pendente', erro: null })) : d,
+      )
+    },
+    onSuccess: (resposta) => {
+      if (ehLinhaMensagem(resposta)) qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarUpdate(d, resposta))
+    },
+    onError: (e, mensagemId) => {
+      qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>
+        d && existe(d, mensagemId)
+          ? substituir(d, mensagemId, (m) => ({ ...m, status: 'falhou', erro: mensagemDeErro(e) }))
+          : d,
+      )
+    },
+  })
+}
+
+/** Validade da URL assinada: 1 h. É renovada a cada 50 min e quando a mídia falha ao carregar. */
+const VALIDADE_URL_S = 3600
+const RENOVAR_URL_MS = 50 * 60_000
+
+/**
+ * URL assinada para mídia do bucket privado.
+ * `download` (nome do arquivo ou `true`) faz o Storage responder como anexo, para o navegador baixar.
+ */
+export async function urlAssinada(path: string, download?: string | true, validadeS = VALIDADE_URL_S): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from('midias')
+    .createSignedUrl(path, validadeS, download ? { download } : undefined)
+  if (error) throw error
+  return data.signedUrl
+}
+
+/** URL assinada (1 h) para exibir mídia; renovada a cada 50 min. */
+export function useMidiaUrl(path: string | null) {
+  return useQuery({
+    queryKey: ['midia', path],
+    enabled: Boolean(path),
+    staleTime: RENOVAR_URL_MS,
+    gcTime: 55 * 60_000,
+    refetchInterval: RENOVAR_URL_MS,
+    queryFn: () => urlAssinada(path!),
+  })
+}
+
+/** Pede uma URL nova (como anexo) na hora do clique e dispara o download. */
+export async function baixarMidia(path: string, nome: string | null): Promise<void> {
+  const url = await urlAssinada(path, nome || true, 60)
+  const a = document.createElement('a')
+  a.href = url
+  a.rel = 'noreferrer'
+  if (nome) a.download = nome
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}

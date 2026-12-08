@@ -1,0 +1,8 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "status@broadcast", "fromMe": false, "id": "ST001" },
+    "message": { "imageMessage": { "mimetype": "image/jpeg" } },
+    "messageType": "imageMessage"
+  }
+}

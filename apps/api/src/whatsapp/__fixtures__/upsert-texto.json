@@ -1,0 +1,12 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0A1B2C3D4" },
+    "pushName": "Maria Cliente",
+    "message": { "conversation": "Oi, tudo bem?" },
+    "messageType": "conversation",
+    "messageTimestamp": 1765195200
+  },
+  "sender": "5511900000000@s.whatsapp.net"
+}

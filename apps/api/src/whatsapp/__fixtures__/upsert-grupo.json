@@ -1,0 +1,8 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "120363025246125486@g.us", "fromMe": false, "id": "GRP001", "participant": "5511987654321@s.whatsapp.net" },
+    "message": { "conversation": "Mensagem no grupo" },
+    "messageType": "conversation"
+  }
+}

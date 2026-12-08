@@ -1,0 +1,11 @@
+{
+  "event": "messages.update",
+  "data": [
+    { "keyId": "3EB0AAA", "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": true, "status": "DELIVERY_ACK" },
+    { "key": { "id": "3EB0BBB" }, "status": "READ" },
+    { "keyId": "3EB0CCC", "status": "PLAYED" },
+    { "keyId": "3EB0DDD", "status": "SERVER_ACK" },
+    { "keyId": "3EB0EEE", "status": "ERROR" },
+    { "keyId": "3EB0FFF", "status": "PENDING" }
+  ]
+}

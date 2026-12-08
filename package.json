@@ -1,0 +1,18 @@
+{
+  "name": "crm-simples",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:db": "npx -y supabase@latest test db",
+    "db:types": "npx -y supabase@latest gen types typescript --local > apps/api/src/db/tipos.ts && cp apps/api/src/db/tipos.ts apps/web/src/lib/tipos-db.ts",
+    "heroku-postbuild": "pnpm --filter api build"
+  }
+}

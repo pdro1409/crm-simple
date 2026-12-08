@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Superfícies e texto */
+  --color-fundo: var(--color-zinc-100);
+  --color-superficie: #ffffff;
+  --color-superficie-2: var(--color-zinc-50);
+  --color-borda: var(--color-zinc-200);
+  --color-borda-forte: var(--color-zinc-300);
+  --color-texto: var(--color-zinc-900);
+  --color-texto-2: var(--color-zinc-600);
+  --color-texto-3: var(--color-zinc-500);
+  --color-hover: var(--color-zinc-100);
+  --color-selecionado: var(--color-zinc-200);
+
+  /* Acento único: verde */
+  --color-primaria: var(--color-emerald-600);
+  --color-primaria-hover: var(--color-emerald-700);
+  --color-primaria-suave: var(--color-emerald-50);
+  --color-primaria-texto: var(--color-emerald-800);
+  --color-sobre-primaria: #ffffff;
+
+  /* Erro e destruição */
+  --color-perigo: var(--color-red-600);
+  --color-perigo-hover: var(--color-red-700);
+  --color-perigo-suave: var(--color-red-50);
+  --color-perigo-texto: var(--color-red-800);
+
+  /* Aviso (conexão aguardando QR, faixa de desconexão) */
+  --color-aviso-suave: var(--color-amber-50);
+  --color-aviso-texto: var(--color-amber-900);
+  --color-aviso-borda: var(--color-amber-200);
+
+  /* Bolhas */
+  --color-bolha-entrada: #ffffff;
+  --color-bolha-saida: var(--color-emerald-50);
+  --color-bolha-saida-borda: var(--color-emerald-100);
+  --color-lida: var(--color-sky-600);
+
+  --color-foco: var(--color-emerald-600);
+
+  /* Tags: fundo suave + texto escuro (contraste AA) */
+  --color-tag-cinza-fundo: var(--color-zinc-100);
+  --color-tag-cinza-texto: var(--color-zinc-800);
+  --color-tag-vermelho-fundo: var(--color-red-100);
+  --color-tag-vermelho-texto: var(--color-red-900);
+  --color-tag-laranja-fundo: var(--color-orange-100);
+  --color-tag-laranja-texto: var(--color-orange-900);
+  --color-tag-amarelo-fundo: var(--color-yellow-100);
+  --color-tag-amarelo-texto: var(--color-yellow-900);
+  --color-tag-verde-fundo: var(--color-green-100);
+  --color-tag-verde-texto: var(--color-green-900);
+  --color-tag-azul-fundo: var(--color-blue-100);
+  --color-tag-azul-texto: var(--color-blue-900);
+  --color-tag-roxo-fundo: var(--color-violet-100);
+  --color-tag-roxo-texto: var(--color-violet-900);
+  --color-tag-rosa-fundo: var(--color-pink-100);
+  --color-tag-rosa-texto: var(--color-pink-900);
+
+  /* Marcadores de etapa final */
+  --color-etapa-ganho: var(--color-emerald-500);
+  --color-etapa-perdido: var(--color-red-400);
+
+  --radius-ui: 8px;
+  --shadow-ui: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  --shadow-flutuante: 0 8px 24px -4px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-fundo font-sans text-sm text-texto antialiased;
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-borda);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-foco);
+    outline-offset: 2px;
+  }
+}

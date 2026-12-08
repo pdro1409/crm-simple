@@ -1,0 +1,146 @@
+import cors from 'cors';
+import express, { type ErrorRequestHandler, type Request, type RequestHandler, type Response } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import multer from 'multer';
+import { autenticar, exigirMembro } from './auth.js';
+import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
+import { ErroApi } from './erros.js';
+import { descreverErro, logConsole } from './log.js';
+import { rotasConexoes } from './rotas/conexoes.js';
+import { rotasContas } from './rotas/contas.js';
+import { rotasConversas } from './rotas/conversas.js';
+import { rotasFunis } from './rotas/funis.js';
+import { rotasLeads } from './rotas/leads.js';
+import { rotasTags } from './rotas/tags.js';
+import { rotasWebhook } from './rotas/webhook.js';
+import { ErroProvedor } from './whatsapp/provedor.js';
+
+type Opcionais = 'log' | 'agendar' | 'urlSegura' | 'limites';
+export type DepsApp = Omit<Deps, Opcionais> &
+  Partial<Pick<Deps, 'log' | 'agendar' | 'urlSegura'>> & {
+    /** Sobrescreve limites (testes); `false` desliga todos. */
+    limites?: Partial<Limites> | false;
+  };
+
+const MINUTO = 60_000;
+const HORA = 60 * MINUTO;
+
+const ipDe = (req: Request) => ipKeyGenerator(req.ip ?? '');
+const chaveUsuario = (req: Request, res: Response) => res.locals.usuario?.id ?? ipDe(req);
+const chaveConta = (req: Request, res: Response) =>
+  res.locals.membro?.contaId ? `conta:${res.locals.membro.contaId}` : chaveUsuario(req, res);
+
+/** Monta um limitador; `null` vira um middleware que não faz nada. */
+function limitador(
+  limite: number | null,
+  janelaMs: number,
+  chave: (req: Request, res: Response) => string,
+  extra: Partial<Parameters<typeof rateLimit>[0]> = {},
+): RequestHandler {
+  if (limite === null) return (_req, _res, next) => next();
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: chave,
+    handler: (_req, _res, next) =>
+      next(new ErroApi(429, 'muitas_requisicoes', 'Muitas requisições. Aguarde um pouco e tente de novo.')),
+    ...extra,
+  });
+}
+
+export function criarApp(entrada: DepsApp) {
+  const log = entrada.log ?? logConsole;
+  const limites: Limites =
+    entrada.limites === false
+      ? (Object.fromEntries(Object.keys(LIMITES_PADRAO).map((k) => [k, null])) as unknown as Limites)
+      : { ...LIMITES_PADRAO, ...entrada.limites };
+  const deps: Deps = {
+    ...entrada,
+    log,
+    agendar:
+      entrada.agendar ??
+      ((tarefa) => {
+        void tarefa().catch((e) => log.error('tarefa em segundo plano falhou', descreverErro(e)));
+      }),
+    urlSegura: entrada.urlSegura ?? { permitirPrivada: false },
+    limites,
+  };
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(helmet());
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use('/webhooks', limitador(limites.webhookPorMinuto, MINUTO, ipDe), rotasWebhook(deps));
+
+  const api = express.Router();
+  api.use(cors({ origin: deps.config.webOrigin, credentials: false, maxAge: 600 }));
+  // Antes da autenticação: só conta as respostas 401, por IP (freia token inválido sem punir NAT).
+  api.use(
+    limitador(limites.falhasAuthPorMinuto, MINUTO, ipDe, {
+      skipSuccessfulRequests: true,
+      requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+    }),
+  );
+  api.use(express.json({ limit: '1mb' }));
+  api.use(autenticar(deps));
+  api.use(limitador(limites.apiPorMinuto, MINUTO, chaveUsuario));
+  api.use('/convites', limitador(limites.convitesPorHora, HORA, chaveConta));
+  const limiteConexoes = limitador(limites.conexoesPorHora, HORA, chaveConta);
+  api.post('/conexoes', limiteConexoes);
+  api.patch('/conexoes/:id', limiteConexoes);
+  api.post('/conversas/:id/midia', limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario));
+  api.use(rotasContas(deps));
+  api.use(exigirMembro);
+  api.use(rotasConexoes(deps));
+  api.use(rotasConversas(deps));
+  api.use(rotasLeads(deps));
+  api.use(rotasTags(deps));
+  api.use(rotasFunis(deps));
+  app.use('/api', api);
+
+  app.use((_req, _res, next) => next(new ErroApi(404, 'rota_inexistente', 'Rota não encontrada.')));
+  app.use(tratarErro(deps));
+  return app;
+}
+
+function tratarErro(deps: Deps): ErrorRequestHandler {
+  return (err, req, res, _next) => {
+    let e: ErroApi;
+    if (err instanceof ErroApi) {
+      e = err;
+    } else if (err instanceof ErroProvedor) {
+      e =
+        err.tipo === 'url_bloqueada'
+          ? new ErroApi(422, 'url_nao_permitida', err.message)
+          : new ErroApi(502, 'evolution_erro', err.message);
+    } else if (err instanceof multer.MulterError) {
+      e =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? new ErroApi(413, 'arquivo_grande', 'O arquivo passa do limite de 50 MB.')
+          : new ErroApi(422, 'upload_invalido', 'Upload inválido.');
+    } else if (err?.type === 'entity.too.large') {
+      e = new ErroApi(413, 'corpo_grande', 'Corpo da requisição grande demais.');
+    } else if (err?.type === 'request.aborted') {
+      e = new ErroApi(400, 'requisicao_abortada', 'Requisição interrompida.');
+    } else if (err?.type === 'entity.parse.failed') {
+      e = new ErroApi(400, 'json_invalido', 'JSON inválido.');
+    } else {
+      e = new ErroApi(500, 'erro_interno', 'Erro interno.');
+    }
+    if (e.status >= 500) {
+      // Só o caminho, sem query string (o webhook pode levar o token na query). descreverErro inclui
+      // code e message do Postgres quando a causa vem do banco; nunca token, apikey ou base64.
+      deps.log.error('erro na requisição', { metodo: req.method, rota: req.path, ...descreverErro(err) });
+    }
+    if (res.headersSent) return;
+    res.status(e.status).json({ erro: { codigo: e.codigo, mensagem: e.message } });
+  };
+}

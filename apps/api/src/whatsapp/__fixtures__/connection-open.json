@@ -1,0 +1,4 @@
+{
+  "event": "connection.update",
+  "data": { "instance": "loja", "wuid": "5511900000000@s.whatsapp.net", "state": "open", "statusReason": 200 }
+}

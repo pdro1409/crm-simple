@@ -1,0 +1,4 @@
+{
+  "event": "CONNECTION_UPDATE",
+  "data": { "instance": "loja", "state": "close", "statusReason": 401 }
+}

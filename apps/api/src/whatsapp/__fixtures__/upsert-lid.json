@@ -1,0 +1,10 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "123456789012345@lid", "remoteJidAlt": "5521998765432@s.whatsapp.net", "fromMe": false, "id": "LID001" },
+    "pushName": "João",
+    "message": { "conversation": "Olá" },
+    "messageType": "conversation",
+    "messageTimestamp": 1765195300
+  }
+}

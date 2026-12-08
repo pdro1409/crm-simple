@@ -1,0 +1,57 @@
+export type EstadoConexao = 'conectado' | 'aguardando_qr' | 'desconectado';
+
+export interface QrConexao {
+  qrBase64: string | null;
+  codigo: string | null;
+  pairingCode: string | null;
+}
+
+export interface MidiaEnvio {
+  tipo: 'imagem' | 'documento';
+  /** base64 puro, sem prefixo data: */
+  base64: string;
+  mime: string;
+  nomeArquivo: string;
+  legenda?: string | null;
+}
+
+export interface ResultadoEnvio {
+  externoId: string | null;
+}
+
+export interface MidiaBaixada {
+  base64: string;
+  mime: string | null;
+}
+
+/** Fronteira com o WhatsApp. Hoje só a Evolution v2; a API oficial entra depois. */
+export interface ProvedorWhatsApp {
+  estado(): Promise<EstadoConexao>;
+  qr(): Promise<QrConexao>;
+  desconectar(): Promise<void>;
+  /** Aponta o webhook da instância para `url`, mandando `token` no header x-webhook-token. */
+  configurarWebhook(url: string, token: string): Promise<void>;
+  enviarTexto(numero: string, texto: string): Promise<ResultadoEnvio>;
+  enviarMidia(numero: string, midia: MidiaEnvio): Promise<ResultadoEnvio>;
+  enviarAudio(numero: string, base64: string): Promise<ResultadoEnvio>;
+  baixarMidia(mensagemKeyId: string): Promise<MidiaBaixada>;
+}
+
+export interface DadosConexaoProvedor {
+  evolutionUrl: string;
+  instancia: string;
+  token: string;
+}
+
+export type FabricaProvedor = (dados: DadosConexaoProvedor) => ProvedorWhatsApp;
+
+export class ErroProvedor extends Error {
+  constructor(
+    readonly tipo: 'rede' | 'timeout' | 'http' | 'resposta_invalida' | 'resposta_grande' | 'url_bloqueada',
+    mensagem: string,
+    readonly status?: number,
+  ) {
+    super(mensagem);
+    this.name = 'ErroProvedor';
+  }
+}

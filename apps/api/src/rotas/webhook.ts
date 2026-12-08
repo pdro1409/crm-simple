@@ -1,0 +1,211 @@
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import { conferirToken } from '../cripto.js';
+import type { Deps } from '../deps.js';
+import { ok, talvez, type Linha } from '../db/cliente.js';
+import { ErroApi } from '../erros.js';
+import { descreverErro } from '../log.js';
+import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
+import { esquemaUuid } from '../validacao.js';
+import { provedorDaConexao } from '../whatsapp/conexao.js';
+import { interpretarWebhook, type EventoWebhook, type MensagemRecebida } from '../whatsapp/webhook-evolution.js';
+
+type Conexao = Pick<Linha<'conexoes'>, 'id' | 'conta_id' | 'evolution_url' | 'instancia'>;
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Locals {
+      conexaoWebhook?: Conexao;
+    }
+  }
+}
+
+/** Teto do corpo do webhook. Mídia não vem no corpo (base64: false), então isto sobra. */
+export const LIMITE_CORPO_WEBHOOK = '25mb';
+
+/** deadlock_detected e lock_not_available: vale uma nova tentativa. */
+const ERROS_TRANSITORIOS = new Set(['40P01', '55P03']);
+
+const naoAutorizado = () => new ErroApi(401, 'nao_autorizado', 'Token inválido.');
+
+/**
+ * Confere o UUID da conexão e o token ANTES de ler o corpo. O token vem no header
+ * `x-webhook-token` ou, como reserva (versões da Evolution que ignoram headers), em `?token=`.
+ */
+function autenticarWebhook(deps: Deps) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const conexaoId = req.params.conexaoId;
+    const doHeader = req.header('x-webhook-token');
+    const token = doHeader ? doHeader : typeof req.query.token === 'string' ? req.query.token : '';
+    if (!esquemaUuid.safeParse(conexaoId).success || !token) throw naoAutorizado();
+
+    const segredo = talvez(
+      await deps.supabase
+        .from('conexao_segredos')
+        .select('webhook_token_hash, conexao:conexoes!inner(id, conta_id, evolution_url, instancia)')
+        .eq('conexao_id', conexaoId as string)
+        .maybeSingle(),
+    );
+    if (!segredo || !conferirToken(token, segredo.webhook_token_hash)) throw naoAutorizado();
+    res.locals.conexaoWebhook = segredo.conexao;
+    next();
+  };
+}
+
+export function rotasWebhook(deps: Deps): Router {
+  const r = Router();
+  /** Mensagens com download de mídia em andamento neste processo (evita baixar duas vezes num reenvio do webhook). */
+  const midiasEmAndamento = new Set<string>();
+
+  r.post(
+    '/evolution/:conexaoId',
+    autenticarWebhook(deps),
+    express.json({ limit: LIMITE_CORPO_WEBHOOK }),
+    async (req, res) => {
+      const conexao = res.locals.conexaoWebhook!;
+      const eventos = interpretarWebhook(req.body);
+
+      // Tudo o que importa é gravado antes de responder. Em erro, 500: a Evolution tenta de novo,
+      // e as operações são idempotentes (externo_id, status sem regressão).
+      for (const evento of eventos) {
+        try {
+          await processarEvento(deps, conexao, evento, midiasEmAndamento);
+        } catch (e) {
+          deps.log.error('falha ao processar evento do webhook', {
+            conexaoId: conexao.id,
+            evento: evento.tipo,
+            ...descreverErro(e),
+          });
+          res.status(500).json({ erro: { codigo: 'erro_interno', mensagem: 'Falha ao processar o evento.' } });
+          return;
+        }
+      }
+      res.status(200).json({ ok: true });
+    },
+  );
+
+  return r;
+}
+
+async function processarEvento(
+  deps: Deps,
+  conexao: Conexao,
+  evento: EventoWebhook,
+  midiasEmAndamento: Set<string>,
+): Promise<void> {
+  switch (evento.tipo) {
+    case 'ignorado':
+      if (evento.alertar) deps.log.warn('mensagem do webhook ignorada', { conexaoId: conexao.id, motivo: evento.motivo });
+      return;
+    case 'mensagem':
+      return processarMensagem(deps, conexao, evento.mensagem, midiasEmAndamento);
+    case 'status':
+      ok(
+        await deps.supabase.rpc('atualizar_status_mensagem', {
+          p_conexao_id: conexao.id,
+          p_externo_id: evento.externoId,
+          p_status: evento.status,
+        }),
+      );
+      return;
+    case 'conexao': {
+      ok(
+        await deps.supabase
+          .from('conexoes')
+          .update({
+            status: evento.estado,
+            status_atualizado_em: new Date().toISOString(),
+            ...(evento.numero ? { numero: evento.numero } : {}),
+          })
+          .eq('id', conexao.id)
+          .eq('conta_id', conexao.conta_id),
+      );
+      return;
+    }
+  }
+}
+
+async function processarMensagem(
+  deps: Deps,
+  conexao: Conexao,
+  m: MensagemRecebida,
+  midiasEmAndamento: Set<string>,
+): Promise<void> {
+  const registrar = () =>
+    deps.supabase.rpc('registrar_mensagem_recebida', {
+      p_conexao_id: conexao.id,
+      p_telefone: m.telefone,
+      p_nome: m.nome as string,
+      p_externo_id: m.externoId,
+      p_from_me: m.fromMe,
+      p_tipo: m.tipo,
+      p_texto: m.texto as string,
+      ...(m.criadoEm ? { p_criado_em: m.criadoEm.toISOString() } : {}),
+    });
+  let resposta = await registrar();
+  if (resposta.error && ERROS_TRANSITORIOS.has(resposta.error.code ?? '')) {
+    deps.log.warn('registrar_mensagem_recebida: conflito de trava, tentando de novo', { conexaoId: conexao.id });
+    resposta = await registrar();
+  }
+  const linhas = ok(resposta);
+  const reg = linhas[0];
+  if (!reg?.mensagem_id || !m.midia) return;
+
+  if (reg.duplicada) {
+    // Webhook repetido: só tenta a mídia de novo se ela ainda não foi anexada.
+    const atual = talvez(
+      await deps.supabase
+        .from('mensagens')
+        .select('midia_path')
+        .eq('id', reg.mensagem_id)
+        .eq('conta_id', conexao.conta_id)
+        .maybeSingle(),
+    );
+    if (!atual || atual.midia_path) return;
+  }
+
+  if (midiasEmAndamento.has(reg.mensagem_id)) return;
+  midiasEmAndamento.add(reg.mensagem_id);
+  const mensagemId = reg.mensagem_id;
+  const conversaId = reg.conversa_id;
+  const midia = m.midia;
+  // Só o download e o upload ficam em segundo plano: mídia grande não segura a resposta nem derruba a mensagem.
+  deps.agendar(async () => {
+    try {
+      await anexarMidia(deps, conexao, m.externoId, mensagemId, conversaId, midia);
+    } catch (e) {
+      deps.log.error('falha ao baixar ou anexar a mídia', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) });
+    } finally {
+      midiasEmAndamento.delete(mensagemId);
+    }
+  });
+}
+
+async function anexarMidia(
+  deps: Deps,
+  conexao: Conexao,
+  externoId: string,
+  mensagemId: string,
+  conversaId: string,
+  midia: NonNullable<MensagemRecebida['midia']>,
+): Promise<void> {
+  const provedor = await provedorDaConexao(deps, conexao);
+  const baixada = await provedor.baixarMidia(externoId);
+  const mime = mimeAceito(midia.mime ?? baixada.mime);
+  const caminho = caminhoMidia(conexao.conta_id, conversaId, mime);
+  await subirMidia(deps, caminho, Buffer.from(baixada.base64, 'base64'), mime);
+  const r = await deps.supabase.rpc('definir_midia', {
+    p_conta_id: conexao.conta_id,
+    p_mensagem_id: mensagemId,
+    p_path: caminho,
+    p_mime: mime,
+    p_nome: midia.nomeArquivo as string,
+  });
+  if (r.error) {
+    // Ex.: mensagem_inexistente (apagada no meio do caminho). Sem a referência, o arquivo seria órfão.
+    await removerMidia(deps, caminho).catch((e) =>
+      deps.log.warn('falha ao remover mídia órfã', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) }),
+    );
+    ok(r);
+  }
+}

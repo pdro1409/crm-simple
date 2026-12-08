@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { aplicarFiltrosConversas, FILTROS_INICIAIS, sanitizarBusca, selectConversas, type ConsultaFiltravel } from './filtros'
+
+class Fake implements ConsultaFiltravel<Fake> {
+  chamadas: [string, ...unknown[]][] = []
+  eq(c: string, v: string) {
+    this.chamadas.push(['eq', c, v])
+    return this
+  }
+  is(c: string, v: null) {
+    this.chamadas.push(['is', c, v])
+    return this
+  }
+  or(f: string, o?: { referencedTable?: string }) {
+    this.chamadas.push(['or', f, o])
+    return this
+  }
+}
+
+describe('aplicarFiltrosConversas', () => {
+  it('aba Todas sem filtros não filtra nada', () => {
+    const q = aplicarFiltrosConversas(new Fake(), FILTROS_INICIAIS, 'u1')
+    expect(q.chamadas).toEqual([])
+  })
+
+  it('aba Minhas filtra pelo responsável', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, aba: 'minhas' }, 'u1')
+    expect(q.chamadas).toEqual([['eq', 'responsavel_id', 'u1']])
+  })
+
+  it('aba Sem responsável usa is null', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, aba: 'sem_responsavel' }, 'u1')
+    expect(q.chamadas).toEqual([['is', 'responsavel_id', null]])
+  })
+
+  it('conexão e tag', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, conexaoId: 'c1', tagId: 't1' }, 'u1')
+    expect(q.chamadas).toEqual([
+      ['eq', 'conexao_id', 'c1'],
+      ['eq', 'lead.filtro.tag_id', 't1'],
+    ])
+  })
+
+  it('busca por nome', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: ' Ana ' }, 'u1')
+    expect(q.chamadas).toEqual([['or', 'nome.ilike.*Ana*', { referencedTable: 'lead' }]])
+  })
+
+  it('busca com telefone formatado procura também pelos dígitos', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '(11) 98765' }, 'u1')
+    expect(q.chamadas).toEqual([['or', 'nome.ilike.*11 98765*,telefone.like.*1198765*', { referencedTable: 'lead' }]])
+  })
+})
+
+describe('sanitizarBusca', () => {
+  it('remove caracteres reservados do PostgREST', () => {
+    expect(sanitizarBusca('a,b(c)*d%e')).toBe('a b c d e')
+    expect(sanitizarBusca('   ')).toBe('')
+  })
+})
+
+describe('selectConversas', () => {
+  it('inclui o embed de filtro só com tag', () => {
+    expect(selectConversas(false)).not.toContain('filtro:')
+    expect(selectConversas(true)).toContain('filtro:lead_tags!inner(tag_id)')
+  })
+})

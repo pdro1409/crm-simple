@@ -1,0 +1,13 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "IMG001" },
+    "pushName": "Maria Cliente",
+    "message": {
+      "imageMessage": { "mimetype": "image/jpeg", "caption": "Foto do produto" },
+      "base64": "aGVsbG8="
+    },
+    "messageType": "imageMessage",
+    "messageTimestamp": 1765195400
+  }
+}

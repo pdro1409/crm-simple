@@ -1,0 +1,8 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "123456789012345@lid", "fromMe": false, "id": "LID002" },
+    "message": { "conversation": "Olá" },
+    "messageType": "conversation"
+  }
+}

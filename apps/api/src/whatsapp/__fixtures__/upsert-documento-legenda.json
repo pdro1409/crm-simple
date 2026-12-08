@@ -1,0 +1,15 @@
+{
+  "event": "messages.upsert",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "DOC001" },
+    "message": {
+      "documentWithCaptionMessage": {
+        "message": {
+          "documentMessage": { "mimetype": "application/pdf", "fileName": "orcamento.pdf", "caption": "Segue o orçamento" }
+        }
+      }
+    },
+    "messageType": "documentWithCaptionMessage",
+    "base64": "JVBERi0="
+  }
+}

@@ -1,0 +1,198 @@
+import { fetch as fetchUndici, type Dispatcher } from 'undici';
+import {
+  ErroProvedor,
+  type DadosConexaoProvedor,
+  type EstadoConexao,
+  type ProvedorWhatsApp,
+  type ResultadoEnvio,
+} from './provedor.js';
+import { agentFixo, ErroUrlInsegura, resolverUrlSegura, type EnderecoResolvido, type OpcoesUrlSegura } from './url-segura.js';
+
+function erroDeRede(e: unknown): ErroProvedor {
+  const nome = (e as Error)?.name;
+  if (nome === 'TimeoutError' || nome === 'AbortError') {
+    return new ErroProvedor('timeout', 'A Evolution não respondeu a tempo.');
+  }
+  return new ErroProvedor('rede', 'Não foi possível falar com a Evolution.');
+}
+
+const TIMEOUT_MS = 20_000;
+const TIMEOUT_MIDIA_MS = 60_000;
+/** Teto do corpo das respostas de controle (estado, qr, envio, webhook). */
+export const LIMITE_RESPOSTA = 1024 * 1024;
+/** Teto do corpo de getBase64FromMediaMessage (mídia em base64). */
+export const LIMITE_RESPOSTA_MIDIA = 30 * 1024 * 1024;
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+
+/** Assinatura mínima de fetch (undici) que o provedor usa; os testes injetam uma falsa. */
+export type FetchEvolution = (
+  url: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+    signal: AbortSignal;
+    redirect: 'manual';
+    dispatcher?: Dispatcher;
+  },
+) => Promise<{ status: number; ok: boolean; headers: { get(n: string): string | null }; body: ReadableStream<Uint8Array> | null }>;
+
+export interface OpcoesEvolution extends OpcoesUrlSegura {
+  fetchImpl?: FetchEvolution;
+}
+
+/** Lê o corpo até `limite` bytes; passou, cancela o stream e lança erro. */
+export async function lerCorpoLimitado(corpo: ReadableStream<Uint8Array> | null, limite: number): Promise<string> {
+  if (!corpo) return '';
+  const leitor = corpo.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limite) {
+      await leitor.cancel().catch(() => {});
+      throw new ErroProvedor('resposta_grande', 'A resposta da Evolution passou do tamanho permitido.');
+    }
+    partes.push(value);
+  }
+  return Buffer.concat(partes).toString('utf8');
+}
+
+/** Implementação do ProvedorWhatsApp para a Evolution API v2 do cliente. */
+export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: OpcoesEvolution = {}): ProvedorWhatsApp {
+  const base = dados.evolutionUrl.replace(/\/+$/, '');
+  const inst = encodeURIComponent(dados.instancia);
+  const fetchImpl: FetchEvolution = opcoes.fetchImpl ?? (fetchUndici as unknown as FetchEvolution);
+
+  async function chamar(
+    metodo: string,
+    caminho: string,
+    corpo?: unknown,
+    { limite = LIMITE_RESPOSTA, timeout = TIMEOUT_MS } = {},
+  ): Promise<unknown> {
+    let endereco: EnderecoResolvido;
+    try {
+      // Vale em toda chamada: a URL é revalidada e o IP resolvido agora é o único usado na conexão.
+      ({ endereco } = await resolverUrlSegura(base, opcoes));
+    } catch (e) {
+      if (e instanceof ErroUrlInsegura) throw new ErroProvedor('url_bloqueada', e.message);
+      throw e;
+    }
+    const dispatcher = agentFixo(endereco);
+    try {
+      let resp: Awaited<ReturnType<FetchEvolution>>;
+      try {
+        resp = await fetchImpl(`${base}${caminho}`, {
+          method: metodo,
+          headers: {
+            apikey: dados.token,
+            ...(corpo === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+          signal: AbortSignal.timeout(timeout),
+          redirect: 'manual',
+          dispatcher,
+        });
+      } catch (e) {
+        throw erroDeRede(e);
+      }
+      if (resp.status >= 300 && resp.status < 400) {
+        await resp.body?.cancel().catch(() => {});
+        throw new ErroProvedor('http', `A Evolution respondeu com redirecionamento (${resp.status}).`, resp.status);
+      }
+      const tamanho = Number(resp.headers.get('content-length') ?? NaN);
+      if (Number.isFinite(tamanho) && tamanho > limite) {
+        await resp.body?.cancel().catch(() => {});
+        throw new ErroProvedor('resposta_grande', 'A resposta da Evolution passou do tamanho permitido.');
+      }
+      let texto: string;
+      try {
+        texto = await lerCorpoLimitado(resp.body, limite);
+      } catch (e) {
+        if (e instanceof ErroProvedor) throw e;
+        throw erroDeRede(e);
+      }
+      if (!resp.ok) {
+        // Não repassa o corpo inteiro: pode conter dados sensíveis.
+        throw new ErroProvedor('http', `A Evolution respondeu ${resp.status}.`, resp.status);
+      }
+      if (!texto) return {};
+      try {
+        return JSON.parse(texto) as unknown;
+      } catch {
+        throw new ErroProvedor('resposta_invalida', 'Resposta inválida da Evolution.');
+      }
+    } finally {
+      void dispatcher.close().catch(() => {});
+    }
+  }
+
+  const resultadoEnvio = (r: unknown): ResultadoEnvio => ({ externoId: str(obj(obj(r).key).id) });
+
+  return {
+    async estado(): Promise<EstadoConexao> {
+      const r = obj(await chamar('GET', `/instance/connectionState/${inst}`));
+      const state = str(obj(r.instance).state) ?? str(r.state);
+      if (state === 'open') return 'conectado';
+      if (state === 'connecting') return 'aguardando_qr';
+      return 'desconectado';
+    },
+    async qr() {
+      const r = obj(await chamar('GET', `/instance/connect/${inst}`));
+      return { qrBase64: str(r.base64), codigo: str(r.code), pairingCode: str(r.pairingCode) };
+    },
+    async desconectar() {
+      await chamar('DELETE', `/instance/logout/${inst}`);
+    },
+    async configurarWebhook(url, token) {
+      await chamar('POST', `/webhook/set/${inst}`, {
+        webhook: {
+          enabled: true,
+          url,
+          // O token vai no header; a query da URL fica como reserva para versões que ignoram headers.
+          headers: { 'x-webhook-token': token },
+          byEvents: false,
+          // Sem base64 no webhook: a mídia é sempre baixada depois (getBase64FromMediaMessage).
+          base64: false,
+          events: ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'CONNECTION_UPDATE'],
+        },
+      });
+    },
+    async enviarTexto(numero, texto) {
+      return resultadoEnvio(await chamar('POST', `/message/sendText/${inst}`, { number: numero, text: texto }));
+    },
+    async enviarMidia(numero, m) {
+      return resultadoEnvio(
+        await chamar('POST', `/message/sendMedia/${inst}`, {
+          number: numero,
+          mediatype: m.tipo === 'imagem' ? 'image' : 'document',
+          mimetype: m.mime,
+          media: m.base64,
+          fileName: m.nomeArquivo,
+          caption: m.legenda ?? '',
+        }),
+      );
+    },
+    async enviarAudio(numero, base64) {
+      return resultadoEnvio(
+        await chamar('POST', `/message/sendWhatsAppAudio/${inst}`, { number: numero, audio: base64, encoding: true }),
+      );
+    },
+    async baixarMidia(mensagemKeyId) {
+      const r = obj(
+        await chamar('POST', `/chat/getBase64FromMediaMessage/${inst}`, {
+          message: { key: { id: mensagemKeyId } },
+          convertToMp4: false,
+        }, { limite: LIMITE_RESPOSTA_MIDIA, timeout: TIMEOUT_MIDIA_MS }),
+      );
+      const base64 = str(r.base64)?.replace(/^data:[^,]*,/, '') || null;
+      if (!base64) throw new ErroProvedor('resposta_invalida', 'A Evolution não devolveu a mídia.');
+      return { base64, mime: str(r.mimetype) };
+    },
+  };
+}
