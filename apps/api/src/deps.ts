@@ -23,6 +23,10 @@ export interface Limites {
   fotoPorMinuto: number | null;
   /** POST /api/leads/:id/conversas, por usuário. */
   iniciarConversaPorMinuto: number | null;
+  /** POST /api/leads/:id/automacoes/:automacaoId/disparar, por usuário. */
+  disparosPorMinutoUsuario: number | null;
+  /** POST /api/leads/:id/automacoes/:automacaoId/disparar, por conta. */
+  disparosPorMinutoConta: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -34,6 +38,8 @@ export const LIMITES_PADRAO: Limites = {
   midiaPorMinuto: 60,
   fotoPorMinuto: 10,
   iniciarConversaPorMinuto: 30,
+  disparosPorMinutoUsuario: 30,
+  disparosPorMinutoConta: 120,
 };
 
 export interface Deps {
