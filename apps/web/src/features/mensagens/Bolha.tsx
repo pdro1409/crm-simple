@@ -12,6 +12,7 @@ import { BotaoReagir, ChipsReacoes } from './Reacoes'
 import { BlocoCitado, BotaoResponder } from './BlocoCitado'
 import { useContextoCitacao, useDeslizarParaResponder } from './citacao'
 import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
+import { PlayerAudio, type AutorAudio } from './PlayerAudio'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
   switch (status) {
@@ -79,18 +80,25 @@ function MidiaImagem({ path, legenda }: { path: string; legenda: string | null }
   )
 }
 
-function MidiaAudio({ path }: { path: string }) {
-  const midia = useMidia(path)
-  if (midia.carregando) return <Skeleton className="h-11 w-72 max-w-full" />
-  if (midia.indisponivel) return <p className="px-1 py-1 text-[13px] italic text-bolha-meta">Áudio indisponível</p>
+function MidiaAudio({ m, autor }: { m: MensagemVista & { midia_path: string }; autor?: AutorAudio }) {
+  const midia = useMidia(m.midia_path)
+  async function baixar() {
+    try {
+      await baixarMidia(m.midia_path, m.midia_nome)
+    } catch {
+      toast.error('Não foi possível baixar o áudio.')
+    }
+  }
   return (
-    <audio
-      controls
-      preload="metadata"
-      src={midia.url}
-      onError={midia.aoErro}
-      onLoadedMetadata={midia.aoCarregar}
-      className="h-11 w-72 max-w-full"
+    <PlayerAudio
+      id={m.id}
+      src={midia.carregando ? undefined : midia.url}
+      saida={m.direcao === 'saida'}
+      erro={!midia.carregando && midia.indisponivel}
+      aoErro={midia.aoErro}
+      aoCarregar={midia.aoCarregar}
+      aoBaixar={baixar}
+      autor={autor}
     />
   )
 }
@@ -163,7 +171,7 @@ function MidiaDocumento({
   )
 }
 
-function ConteudoMidia({ m }: { m: MensagemVista }) {
+function ConteudoMidia({ m, autor }: { m: MensagemVista; autor?: AutorAudio }) {
   if (!m.midia_path) {
     if (m.tipo === 'documento' || m.midia_nome)
       return <MidiaDocumento path={null} nome={m.midia_nome ?? 'Arquivo'} nomeOriginal={m.midia_nome} mime={m.midia_mime} />
@@ -173,7 +181,7 @@ function ConteudoMidia({ m }: { m: MensagemVista }) {
     case 'imagem':
       return <MidiaImagem path={m.midia_path} legenda={m.texto} />
     case 'audio':
-      return <MidiaAudio path={m.midia_path} />
+      return <MidiaAudio m={{ ...m, midia_path: m.midia_path }} autor={autor} />
     case 'video':
       return <MidiaVideo path={m.midia_path} />
     default:
@@ -214,6 +222,7 @@ export function Bolha({
   reacoes,
   aoReagir,
   aoResponder,
+  autor,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
@@ -225,6 +234,8 @@ export function Bolha({
   aoResponder?: () => void
   /** Primeira de uma sequência do mesmo lado: leva o rabinho e mais espaço acima. */
   primeiraDoGrupo?: boolean
+  /** Lead da conversa: foto e nome no player de áudio recebido. */
+  autor?: AutorAudio
 }) {
   const saida = m.direcao === 'saida'
   const falhou = m.status === 'falhou'
@@ -286,7 +297,7 @@ export function Bolha({
           ) : (
             <div className="flex flex-col gap-1">
               {citacao}
-              <ConteudoMidia m={m} />
+              <ConteudoMidia m={m} autor={autor} />
               {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
                 <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
                   {assinatura}

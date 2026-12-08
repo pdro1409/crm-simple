@@ -69,6 +69,9 @@ describe('mídia com URL assinada', () => {
     await waitFor(() => expect(container.querySelector('audio')).toHaveAttribute('src', 'https://storage.test/u1'))
     fireEvent.error(container.querySelector('audio')!)
     await waitFor(() => expect(container.querySelector('audio')).toHaveAttribute('src', 'https://storage.test/u2'))
+    fireEvent.error(container.querySelector('audio')!)
+    expect(await screen.findByText('Não foi possível tocar o áudio')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Baixar' })).toBeInTheDocument()
   })
 
   it('documento pede a URL (como anexo) só no clique', async () => {

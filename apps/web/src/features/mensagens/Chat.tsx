@@ -30,6 +30,7 @@ import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
 import { useCriarAgendada } from '../agendadas/hooks'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
+import type { AutorAudio } from './PlayerAudio'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
@@ -177,6 +178,7 @@ export function Chat({
             leadId={conversa.lead_id}
             nomeLead={nome}
             euId={eu.usuarioId}
+            autor={{ nome, semente: conversa.lead_id, foto }}
           />
         </>
       )}
@@ -269,12 +271,15 @@ export function Historico({
   leadId,
   nomeLead,
   euId,
+  autor,
 }: {
   conversaId: string
   bloqueada: boolean
   leadId: string
   nomeLead: string
   euId: string
+  /** Lead da conversa, para o player de áudio recebido. */
+  autor?: AutorAudio
 }) {
   const consulta = useMensagens(conversaId)
   useMensagensTempoReal(conversaId)
@@ -448,6 +453,7 @@ export function Historico({
                     mensagem={m}
                     aoReenviar={aoReenviar}
                     primeiraDoGrupo={primeiraDoGrupo}
+                    autor={autor}
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
                     aoResponder={bloqueada || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}

@@ -62,6 +62,12 @@
   --color-bolha-meta: var(--color-zinc-600);
   --color-lida: #53bdeb;
   --color-gravando: var(--color-red-500);
+  /* Player de áudio: destaque (play, barras tocadas) em primaria na recebida, um tom mais forte na enviada */
+  --color-audio-destaque: var(--color-primaria);
+  --color-audio-destaque-saida: var(--color-blue-700);
+  --color-audio-onda: var(--color-zinc-400);
+  --color-audio-pilula: var(--color-zinc-600);
+  --color-sobre-audio-pilula: #ffffff;
 
   --color-foco: var(--color-blue-600);
 
