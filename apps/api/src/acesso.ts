@@ -105,3 +105,18 @@ export async function leadVisivel(deps: Deps, membro: Membro, leadId: string): P
   if (conversas.some((c) => podeVerConversa(acesso, c))) return lead;
   throw naoEncontrado('Lead não encontrado.');
 }
+
+/** Conversas do lead visíveis ao membro, da mais recente para a mais antiga. */
+export async function conversasVisiveisDoLead(deps: Deps, membro: Membro, leadId: string): Promise<Linha<'conversas'>[]> {
+  const conversas = ok(
+    await deps.supabase
+      .from('conversas')
+      .select('*')
+      .eq('lead_id', leadId)
+      .eq('conta_id', membro.contaId)
+      .order('ultima_mensagem_em', { ascending: false, nullsFirst: false }),
+  );
+  if (membro.papel === 'admin') return conversas;
+  const acesso = await carregarAcesso(deps, membro);
+  return conversas.filter((c) => podeVerConversa(acesso, c));
+}

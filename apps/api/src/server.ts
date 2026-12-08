@@ -1,4 +1,5 @@
-import { criarApp } from './app.js';
+import { criarApp, montarDeps } from './app.js';
+import { criarWorker } from './automacoes/worker.js';
 import { lerConfig } from './config.js';
 import { criarCripto } from './cripto.js';
 import { criarSupabaseAdmin } from './db/cliente.js';
@@ -15,7 +16,7 @@ if (urlSegura.permitirPrivada) {
   logConsole.warn('PERMITIR_URL_PRIVADA=1: a checagem de IP da URL da Evolution está desligada (só para dev e teste)');
 }
 const agendador = criarAgendador(logConsole);
-const app = criarApp({
+const deps = montarDeps({
   supabase: criarSupabaseAdmin(config.supabaseUrl, config.supabaseServiceRoleKey),
   provedor: (dados) => criarProvedorEvolution(dados, urlSegura),
   cripto: criarCripto(config.cryptoKey),
@@ -24,9 +25,14 @@ const app = criarApp({
   agendar: agendador.agendar,
   urlSegura,
 });
+const app = criarApp(deps);
+
+// AUTOMACOES_WORKER=1: o worker de automações roda dentro do processo web.
+const worker = config.automacoesWorker ? criarWorker(deps) : null;
+worker?.iniciar();
 
 const server = app.listen(config.port, () => {
-  logConsole.info('API no ar', { porta: config.port });
+  logConsole.info('API no ar', { porta: config.port, workerAutomacoes: !!worker });
 });
 
 let desligando = false;
@@ -35,8 +41,15 @@ process.on('SIGTERM', () => {
   desligando = true;
   logConsole.info('SIGTERM: parando de aceitar conexões e esperando as mídias pendentes');
   server.close();
-  void agendador.aguardar(ESPERA_TAREFAS_MS).then((restantes) => {
-    if (restantes > 0) logConsole.warn('saindo com tarefas de mídia pendentes', { restantes });
-    process.exit(0);
-  });
+  const inicio = Date.now();
+  // O worker termina o lote atual; o lease protege o que ficar pela metade.
+  void (worker ? worker.parar(ESPERA_TAREFAS_MS) : Promise.resolve(true))
+    .then((terminou) => {
+      if (!terminou) logConsole.warn('saindo com lote de automações pela metade (o lease protege)');
+      return agendador.aguardar(Math.max(0, ESPERA_TAREFAS_MS - (Date.now() - inicio)));
+    })
+    .then((restantes) => {
+      if (restantes > 0) logConsole.warn('saindo com tarefas de mídia pendentes', { restantes });
+      process.exit(0);
+    });
 });

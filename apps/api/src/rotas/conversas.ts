@@ -13,7 +13,7 @@ import { esquemaUuid, idDe, validar } from '../validacao.js';
 
 export const LIMITE_UPLOAD = 50 * 1024 * 1024;
 const MIMES_AUDIO = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg']);
-const MIMES_IMAGEM = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+export const MIMES_IMAGEM = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 /** Mensagem pendente há mais que isto (provável timeout do provedor) pode ser reenviada. */
 export const PENDENTE_REENVIAVEL_MS = 2 * 60_000;
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
@@ -97,8 +97,9 @@ export function rotasConversas(deps: Deps): Router {
     if (!msg) throw naoEncontrado('Mensagem não encontrada.');
     await conversaVisivel(deps, membro, msg.conversa_id);
     const limite = new Date(Date.now() - PENDENTE_REENVIAVEL_MS);
+    // Mensagem de automação que falhou também pode ser reenviada pelo atendente.
     const reenviavel =
-      msg.origem === 'crm' &&
+      (msg.origem === 'crm' || msg.origem === 'automacao') &&
       msg.direcao === 'saida' &&
       (msg.status === 'falhou' || (msg.status === 'pendente' && new Date(msg.tentado_em) < limite));
     if (!reenviavel) throw conflito('status_invalido', MSG_NAO_REENVIAVEL);
@@ -110,7 +111,7 @@ export function rotasConversas(deps: Deps): Router {
         .update({ status: 'pendente', erro: null, tentado_em: new Date().toISOString() })
         .eq('id', msg.id)
         .eq('conta_id', membro.contaId)
-        .eq('origem', 'crm')
+        .in('origem', ['crm', 'automacao'])
         .eq('direcao', 'saida')
         .or(`status.eq.falhou,and(status.eq.pendente,tentado_em.lt."${limite.toISOString()}")`)
         .select('id'),
@@ -189,7 +190,7 @@ export function rotasConversas(deps: Deps): Router {
 }
 
 /** Multer entrega o nome em latin1; o navegador manda UTF-8. */
-function nomeOriginal(nome: string): string {
+export function nomeOriginal(nome: string): string {
   const utf8 = Buffer.from(nome, 'latin1').toString('utf8');
   const limpo = (utf8.includes('�') ? nome : utf8).replace(/[/\\]/g, '_').trim();
   return limpo.slice(0, 200) || 'arquivo';

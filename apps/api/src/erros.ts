@@ -4,11 +4,14 @@ export class ErroApi extends Error {
     readonly status: number,
     readonly codigo: string,
     mensagem: string,
-    opcoes?: { cause?: unknown },
+    opcoes?: { cause?: unknown; extra?: Record<string, unknown> },
   ) {
     super(mensagem, opcoes);
     this.name = 'ErroApi';
+    this.extra = opcoes?.extra;
   }
+  /** Campos extras no corpo da resposta, ao lado de `erro` (ex.: `erros` do grafo). */
+  readonly extra?: Record<string, unknown>;
 }
 
 export const naoEncontrado = (mensagem = 'Não encontrado.') => new ErroApi(404, 'nao_encontrado', mensagem);
@@ -35,12 +38,25 @@ const MENSAGENS: Record<string, string> = {
   mensagem_invalida: 'Mensagem inválida.',
   caminho_invalido: 'Caminho de mídia inválido.',
   etapa_com_leads: 'A etapa tem leads. Informe para qual etapa movê-los (moverPara).',
+  automacao_inexistente: 'Automação não encontrada.',
+  execucao_inexistente: 'Execução não encontrada.',
+  automacao_ativa: 'Pause a automação antes de excluí-la.',
+  automacao_inativa: 'A automação não está ativa.',
+  automacao_nao_publicada: 'A automação ainda não foi publicada.',
+  execucao_ativa: 'Esta automação já está rodando para este lead.',
+  gatilho_nao_manual: 'Esta automação não tem gatilho manual.',
+  conversa_invalida: 'A conversa não é deste lead.',
+  faixas_invalidas: 'Faixas de horário inválidas.',
+  faixas_sobrepostas: 'Há faixas de horário sobrepostas no mesmo dia.',
+  grafo_invalido: 'O fluxo é inválido.',
+  versao_imutavel: 'Uma versão publicada não pode ser alterada.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {
   P0002: { status: 404, codigo: 'nao_encontrado', mensagem: 'Não encontrado.' },
   '22023': { status: 422, codigo: 'parametro_invalido', mensagem: 'Parâmetro inválido.' },
   '22P02': { status: 422, codigo: 'parametro_invalido', mensagem: 'Parâmetro inválido.' },
+  '55000': { status: 409, codigo: 'estado_invalido', mensagem: 'A operação não é possível no estado atual.' },
   '23514': { status: 409, codigo: 'regra_violada', mensagem: 'A operação viola uma regra do funil.' },
   '23503': { status: 409, codigo: 'em_uso', mensagem: 'O registro está em uso por outros dados.' },
   '23505': { status: 409, codigo: 'duplicado', mensagem: 'Já existe um registro com esses dados.' },

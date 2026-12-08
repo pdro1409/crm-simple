@@ -2,7 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import request from 'supertest';
 import { inject } from 'vitest';
-import { criarApp, type DepsApp } from '../src/app.js';
+import { criarApp, montarDeps, type DepsApp } from '../src/app.js';
+import { criarWorker, type OpcoesWorker } from '../src/automacoes/worker.js';
+import type { Deps } from '../src/deps.js';
 import { criarCripto } from '../src/cripto.js';
 import { criarSupabaseAdmin, type Supabase } from '../src/db/cliente.js';
 import { logSilencioso } from '../src/log.js';
@@ -129,6 +131,7 @@ export class Ambiente {
   readonly admin: Supabase;
   readonly fake = new ProvedorFake();
   readonly cdn = new CdnFotoFake();
+  readonly deps: Deps;
   readonly app;
   private pendentes: Promise<void>[] = [];
   private usuarios: string[] = [];
@@ -138,7 +141,7 @@ export class Ambiente {
 
   constructor(extra: Partial<DepsApp> = {}) {
     this.admin = criarSupabaseAdmin(this.url, inject('supabaseServiceKey'));
-    this.app = criarApp({
+    this.deps = montarDeps({
       supabase: this.admin,
       provedor: this.fake.fabrica,
       cripto: criarCripto(randomBytes(32)),
@@ -152,6 +155,12 @@ export class Ambiente {
       fetchFoto: this.cdn.fetch,
       ...extra,
     });
+    this.app = criarApp(this.deps);
+  }
+
+  /** Worker de automações sobre as mesmas dependências (sem laço: os testes chamam executarVolta). */
+  worker(opcoes: OpcoesWorker = {}) {
+    return criarWorker(this.deps, opcoes);
   }
 
   /** Espera o trabalho que o webhook deixou para depois da resposta. */
@@ -272,6 +281,8 @@ export class Ambiente {
       const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
       const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);
       if (caminhosFotos.length > 0) await this.admin.storage.from('fotos-leads').remove(caminhosFotos);
+      const { data: doFluxo } = await this.admin.storage.from('midias').list(`${contaId}/automacoes`);
+      if (doFluxo?.length) await this.admin.storage.from('midias').remove(doFluxo.map((a) => `${contaId}/automacoes/${a.name}`));
       await this.admin.from('contas').delete().eq('id', contaId);
     }
     for (const id of this.usuarios) await this.admin.auth.admin.deleteUser(id);

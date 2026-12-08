@@ -9,6 +9,8 @@ export interface Config {
   port: number;
   /** PERMITIR_URL_PRIVADA=1 desliga a checagem de IP da URL da Evolution. Só dev e teste. */
   permitirUrlPrivada: boolean;
+  /** AUTOMACOES_WORKER=1 liga o worker de automações dentro do processo web. */
+  automacoesWorker: boolean;
 }
 
 const esquema = z.object({
@@ -22,6 +24,7 @@ const esquema = z.object({
   WEB_ORIGIN: z.url(),
   PORT: z.coerce.number().int().positive().default(3000),
   PERMITIR_URL_PRIVADA: z.enum(['0', '1', '']).optional(),
+  AUTOMACOES_WORKER: z.enum(['0', '1', '']).optional(),
 });
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -39,5 +42,6 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webOrigin: e.WEB_ORIGIN.replace(/\/+$/, ''),
     port: e.PORT,
     permitirUrlPrivada: e.PERMITIR_URL_PRIVADA === '1',
+    automacoesWorker: e.AUTOMACOES_WORKER === '1',
   };
 }
