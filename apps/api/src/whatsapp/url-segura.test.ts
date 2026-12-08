@@ -49,6 +49,17 @@ describe('URL segura da Evolution (SSRF)', () => {
     await recusa('https://nao-existe.example.test');
   });
 
+  it('query só passa com permitirQuery (URL assinada do CDN); fragmento nunca', async () => {
+    const r = await resolverUrlSegura('https://evolution.example.test/a.jpg?oh=1', { resolver }, { permitirQuery: true });
+    expect(r.url.search).toBe('?oh=1');
+    await expect(
+      resolverUrlSegura('https://evolution.example.test/a.jpg#x', { resolver }, { permitirQuery: true }),
+    ).rejects.toBeInstanceOf(ErroUrlInsegura);
+    await expect(
+      resolverUrlSegura('https://interna.example.test/a.jpg?oh=1', { resolver }, { permitirQuery: true }),
+    ).rejects.toBeInstanceOf(ErroUrlInsegura);
+  });
+
   it('aceita host público e devolve o IP resolvido', async () => {
     const r = await resolverUrlSegura('https://evolution.example.test/api', { resolver });
     expect(r.endereco).toEqual({ address: '93.184.216.34', family: 4 });

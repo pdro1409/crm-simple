@@ -10,7 +10,7 @@ describe('autenticação, papéis e visibilidade', () => {
     await amb.limpar();
   });
 
-  it('POST /api/contas cria conta, admin e funil padrão; segunda vez → 409', async () => {
+  it('criar_conta cria conta, admin e funil padrão; usuário sem conta → 403; POST /api/contas não existe', async () => {
     const u = await amb.criarUsuario('dono');
     const semConta = await amb.api(u).get('/api/eu');
     expect(semConta.status).toBe(403);
@@ -24,8 +24,8 @@ describe('autenticação, papéis e visibilidade', () => {
     ]);
     const eu = await amb.api(admin).get('/api/eu');
     expect(eu.body).toEqual({ usuarioId: admin.id, contaId, papel: 'admin', nome: 'Admin Teste' });
-    const de2 = await amb.api(admin).post('/api/contas').send({ nomeConta: 'Outra', nome: 'X' });
-    expect(de2.status).toBe(409);
+    const cadastro = await amb.api(admin).post('/api/contas').send({ nomeConta: 'Outra', nome: 'X' });
+    expect(cadastro.status).toBe(404);
   });
 
   it('sem token ou token inválido → 401', async () => {
@@ -127,6 +127,67 @@ describe('autenticação, papéis e visibilidade', () => {
     const atendente = await amb.criarMembro(contaId, 'atendente');
     expect((await amb.api(atendente).post('/api/convites').send({ email: 'x@example.test', nome: 'X', papel: 'admin' })).status).toBe(403);
   });
+  it('GET /api/membros: atendente → 403; admin vê a lista com status pendente/ativo', async () => {
+    const { admin, contaId } = await amb.criarConta();
+    const atendente = await amb.criarMembro(contaId, 'atendente');
+    expect((await amb.api(atendente).get('/api/membros')).status).toBe(403);
+
+    const email = `pendente-${Date.now()}@example.test`;
+    const c = await amb.api(admin).post('/api/convites').send({ email, nome: 'Pendente', papel: 'atendente' });
+    expect(c.status).toBe(201);
+    amb.registrarUsuario(c.body.usuarioId);
+
+    // Membro de outra conta não aparece.
+    await amb.criarConta();
+
+    const r = await amb.api(admin).get('/api/membros');
+    expect(r.status).toBe(200);
+    expect(r.body).toHaveLength(3);
+    const porId = Object.fromEntries((r.body as { usuarioId: string }[]).map((m) => [m.usuarioId, m]));
+    expect(porId[admin.id]).toMatchObject({ nome: 'Admin Teste', email: admin.email, papel: 'admin', status: 'ativo' });
+    expect(porId[atendente.id]).toMatchObject({ papel: 'atendente', status: 'ativo' });
+    expect(porId[c.body.usuarioId]).toMatchObject({ nome: 'Pendente', email, papel: 'atendente', status: 'pendente' });
+    for (const m of r.body) expect(typeof m.criadoEm).toBe('string');
+  });
+
+  it('reenviar convite: só admin, só da própria conta, só pendente', async () => {
+    const { admin, contaId } = await amb.criarConta();
+    const email = `reenvio-${Date.now()}@example.test`;
+    const c = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', papel: 'atendente' });
+    expect(c.status).toBe(201);
+    amb.registrarUsuario(c.body.usuarioId);
+    const pendenteId: string = c.body.usuarioId;
+
+    const r = await amb.api(admin).post(`/api/convites/${pendenteId}/reenviar`);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ usuarioId: pendenteId, email, status: 'pendente' });
+
+    const atendente = await amb.criarMembro(contaId, 'atendente');
+    expect((await amb.api(atendente).post(`/api/convites/${pendenteId}/reenviar`).send()).status).toBe(403);
+    // Já entrou no sistema → 409.
+    const ativo = await amb.api(admin).post(`/api/convites/${atendente.id}/reenviar`);
+    expect(ativo.status).toBe(409);
+    expect(ativo.body.erro.codigo).toBe('convite_ja_aceito');
+    // De outra conta, inexistente ou id inválido → 404.
+    const outra = await amb.criarConta();
+    expect((await amb.api(outra.admin).post(`/api/convites/${pendenteId}/reenviar`)).status).toBe(404);
+    expect((await amb.api(admin).post(`/api/convites/${outra.admin.id}/reenviar`)).status).toBe(404);
+    expect((await amb.api(admin).post('/api/convites/nao-e-uuid/reenviar')).status).toBe(404);
+  });
+
+  it('reenviar convite: falha do Auth vira erro genérico', async () => {
+    const { admin, contaId } = await amb.criarConta();
+    // Criado já confirmado e sem login: pendente, mas o Auth recusa convidar e-mail confirmado.
+    const u = await amb.admin.auth.admin.createUser({ email: `confirmado-${Date.now()}@example.test`, email_confirm: true });
+    amb.registrarUsuario(u.data.user!.id);
+    await amb.admin
+      .from('membros')
+      .insert({ conta_id: contaId, usuario_id: u.data.user!.id, papel: 'atendente', nome: 'X', email: u.data.user!.email! });
+    const r = await amb.api(admin).post(`/api/convites/${u.data.user!.id}/reenviar`);
+    expect(r.status).toBe(502);
+    expect(r.body.erro).toEqual({ codigo: 'convite_falhou', mensagem: 'Não foi possível reenviar o convite.' });
+  });
+
   it('URL da Evolution interna (metadata, localhost, DNS privado) → 422 sem chamar o provedor; vale no PATCH', async () => {
     const { admin, funil } = await amb.criarConta();
     for (const evolutionUrl of [
@@ -181,14 +242,17 @@ describe('autenticação, papéis e visibilidade', () => {
   it('rate limits: /api por usuário, convites e conexões por conta', async () => {
     const outro = new Ambiente({ limites: { apiPorMinuto: 5, convitesPorHora: 1, conexoesPorHora: 1 } });
     try {
-      const { admin, funil } = await outro.criarConta(); // 1 requisição (POST /api/contas)
-      await outro.criarConexao(admin, funil.id); // 2
-      const conexao2 = await outro.api(admin).post('/api/conexoes').send({}); // 3: limite de conexões por hora
+      const { admin, funil } = await outro.criarConta(); // pelo RPC, sem requisição
+      await outro.criarConexao(admin, funil.id); // 1
+      const conexao2 = await outro.api(admin).post('/api/conexoes').send({}); // 2: limite de conexões por hora
       expect(conexao2.status).toBe(429);
-      const c1 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 4
+      const c1 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 3
       expect(c1.status).toBe(422);
-      const c2 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 5
+      const c2 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 4
       expect(c2.status).toBe(429);
+      // O reenvio divide o limite com os convites.
+      const reenvio = await outro.api(admin).post(`/api/convites/${admin.id}/reenviar`); // 5
+      expect(reenvio.status).toBe(429);
       const eu = await outro.api(admin).get('/api/eu'); // 6: passa do limite geral
       expect(eu.status).toBe(429);
       expect(eu.body.erro.codigo).toBe('muitas_requisicoes');

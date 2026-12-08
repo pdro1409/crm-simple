@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Inbox } from 'lucide-react'
+import { Link } from 'react-router'
+import { Inbox, SearchX, Smartphone } from 'lucide-react'
 import { EstadoErro, EstadoVazio } from '@/components/estado'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { useFotosLeads } from '@/lib/fotos-leads'
 import type { Tag } from '@/lib/tipos'
 import { deduplicarPorId } from '@/lib/utils'
+import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useConexoes } from '../conexoes/hooks'
 import { useMapaTags, useTags } from '../tags/hooks'
 import { filtrosAtivos, FILTROS_INICIAIS, type FiltrosInbox as Filtros } from './filtros'
@@ -33,11 +36,13 @@ function useDebounce<T>(valor: T, ms: number): T {
 
 export function ListaConversas({
   usuarioId,
+  admin,
   conversaSelecionada,
   filtros,
   aoMudarFiltros,
 }: {
   usuarioId: string
+  admin: boolean
   conversaSelecionada?: string
   filtros: Filtros
   aoMudarFiltros: (f: Filtros) => void
@@ -48,11 +53,17 @@ export function ListaConversas({
   useConversasTempoReal()
 
   const { data: conexoes = [] } = useConexoes()
+  // Com mais de um número, cada item diz por qual número é a conversa (o mesmo lead pode aparecer duas vezes).
+  const nomesConexao = useMemo(
+    () => (conexoes.length > 1 ? new Map(conexoes.map((cx) => [cx.id, cx.nome])) : null),
+    [conexoes],
+  )
   const { data: tags = [] } = useTags()
   const mapaTags = useMapaTags()
   const agora = useAgora()
 
   const conversas = useMemo(() => deduplicarPorId(consulta.data?.pages.flat() ?? []), [consulta.data])
+  const fotos = useFotosLeads(conversas.map((c) => c.lead.foto_path))
   const sentinela = useRef<HTMLDivElement>(null)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta
 
@@ -68,16 +79,22 @@ export function ListaConversas({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-14 shrink-0 items-center px-4 pt-1">
+        <h1 className="text-lg font-semibold tracking-tight">Mensagens</h1>
+      </div>
       <FiltrosInbox filtros={filtros} aoMudar={aoMudarFiltros} conexoes={conexoes} tags={tags} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda">
         {consulta.isPending ? (
-          <ul aria-label="Carregando conversas">
+          <ul aria-label="Carregando conversas" aria-busy="true">
             {Array.from({ length: 8 }, (_, i) => (
-              <li key={i} className="flex gap-3 border-b border-borda px-3 py-3">
-                <Skeleton className="size-9 rounded-full" />
-                <div className="flex flex-1 flex-col gap-2">
-                  <Skeleton className="h-3.5 w-2/3" />
-                  <Skeleton className="h-3 w-full" />
+              <li key={i} className="flex items-center gap-3 pl-3">
+                <Skeleton className="size-12 shrink-0 rounded-full" />
+                <div className="flex flex-1 flex-col gap-2 border-b border-borda py-[18px] pr-3">
+                  <div className="flex justify-between gap-6">
+                    <Skeleton className="h-3.5 w-1/2" />
+                    <Skeleton className="h-3 w-9" />
+                  </div>
+                  <Skeleton className="h-3 w-4/5" />
                 </div>
               </li>
             ))}
@@ -87,37 +104,52 @@ export function ListaConversas({
         ) : conversas.length === 0 ? (
           filtrosAtivos(filtros) ? (
             <EstadoVazio
-              titulo="Nada encontrado"
-              texto="Nenhuma conversa com esses filtros."
+              icone={<SearchX />}
+              titulo="Nenhuma conversa encontrada."
               acao={
                 <Button variant="secundaria" tamanho="sm" onClick={() => aoMudarFiltros(FILTROS_INICIAIS)}>
                   Limpar filtros
                 </Button>
               }
             />
+          ) : admin ? (
+            <EstadoVazio
+              icone={<Inbox />}
+              titulo="Nenhuma conversa ainda."
+              texto="Conecte um número em Configurações › Conexões. Quando alguém escrever para ele, a conversa aparece aqui."
+              acao={
+                <Button asChild tamanho="sm">
+                  <Link to={CAMINHO_CONEXOES}>
+                    <Smartphone /> Ir para Conexões
+                  </Link>
+                </Button>
+              }
+            />
           ) : (
             <EstadoVazio
               icone={<Inbox />}
-              titulo="Nenhuma conversa ainda"
-              texto="Assim que alguém mandar mensagem para uma conexão, ela aparece aqui."
+              titulo="Nenhuma conversa ainda."
+              texto="Quando alguém escrever para um número da empresa, a conversa aparece aqui."
             />
           )
         ) : (
           <>
-            <ul>
+            <ul aria-label="Conversas">
               {conversas.map((c) => (
                 <ItemConversa
                   key={c.id}
                   conversa={c}
                   selecionada={c.id === conversaSelecionada}
                   agora={agora}
+                  numero={nomesConexao?.get(c.conexao_id) ?? null}
+                  foto={c.lead.foto_path ? fotos.get(c.lead.foto_path) : null}
                   tags={c.lead.lead_tags.map((lt) => mapaTags.get(lt.tag_id)).filter((t): t is Tag => Boolean(t))}
                 />
               ))}
             </ul>
-            <div ref={sentinela} className="flex justify-center py-3">
+            <div ref={sentinela} className="flex h-14 items-center justify-center">
               {isFetchingNextPage ? (
-                <Spinner />
+                <Spinner rotulo="Carregando mais conversas" />
               ) : hasNextPage ? (
                 <Button variant="fantasma" tamanho="sm" onClick={() => void fetchNextPage()}>
                   Carregar mais

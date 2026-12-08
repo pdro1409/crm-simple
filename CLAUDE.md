@@ -11,8 +11,8 @@ Decisões da fundação: `docs/plano-fundacao.md`.
 ## Fluxo
 
 - Branch base do PR: `main`
-- Checagens: `pnpm lint && pnpm typecheck && pnpm test` e `pnpm test:db` (pgTAP; exige `npx supabase start`)
-- Migrations: `supabase/migrations/`. Quem aplica no Supabase remoto é o dono do projeto, nunca um agente.
+- Checagens: `pnpm lint && pnpm typecheck && pnpm test` e `pnpm test:db` (pgTAP; exige `npx supabase start`). O CI (`.github/workflows/ci.yml`) roda as mesmas.
+- Migrations: `supabase/migrations/`. São aplicadas no Supabase de produção pela integração Supabase ↔ GitHub no push para a `main`. Agente nunca aplica no remoto à mão. Migration já na `main` não se edita: correção vai em migration nova.
 - Decisões: `docs/decisoes/`
 
 ## Regras

@@ -1,4 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { api, mensagemDeErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
@@ -25,8 +32,9 @@ export const TAMANHO_PAGINA_MENSAGENS = 50
 
 const chave = (conversaId: string) => ['mensagens', conversaId] as const
 
-export function useMensagens(conversaId: string) {
-  return useInfiniteQuery({
+/** Consulta paginada das mensagens da conversa (mais novas primeiro). */
+export function opcoesMensagens(conversaId: string) {
+  return infiniteQueryOptions({
     queryKey: chave(conversaId),
     initialPageParam: null as CursorMensagens | null,
     queryFn: async ({ pageParam, signal }): Promise<PaginaMensagens> => {
@@ -45,9 +53,25 @@ export function useMensagens(conversaId: string) {
           data.length === TAMANHO_PAGINA_MENSAGENS && ultima ? { criado_em: ultima.criado_em, id: ultima.id } : null,
       }
     },
-    getNextPageParam: (ultima) => ultima.proximo ?? undefined,
+    getNextPageParam: (ultima: PaginaMensagens) => ultima.proximo ?? undefined,
     staleTime: Infinity,
   })
+}
+
+export function useMensagens(conversaId: string) {
+  return useInfiniteQuery(opcoesMensagens(conversaId))
+}
+
+/**
+ * Garante o cache de mensagens da conversa antes de pôr uma bolha otimista nela (conversa recém-criada,
+ * que ainda não foi aberta). Se a consulta falhar, começa com o cache vazio.
+ */
+export async function garantirCacheMensagens(qc: QueryClient, conversaId: string): Promise<void> {
+  if (qc.getQueryData(chave(conversaId))) return
+  await qc.prefetchInfiniteQuery(opcoesMensagens(conversaId))
+  if (!qc.getQueryData(chave(conversaId))) {
+    qc.setQueryData<CacheMensagens>(chave(conversaId), { pages: [{ itens: [], proximo: null }], pageParams: [null] })
+  }
 }
 
 /**
@@ -110,24 +134,36 @@ function mensagemTemporaria(
   }
 }
 
-type EnvioVars =
+export type EnvioVars =
   | { tipo: 'texto'; texto: string }
   | { tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string }
 
-/** Envio otimista: a bolha aparece como pendente e é trocada pela linha da API ou do Realtime. */
-export function useEnviarMensagem(conversaId: string) {
-  const qc = useQueryClient()
+function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
+  if (vars.tipo === 'texto') return api.post(`/api/conversas/${conversaId}/mensagens`, { texto: vars.texto })
+  const form = new FormData()
+  form.append('arquivo', vars.arquivo, vars.arquivo.name)
+  form.append('tipo', vars.tipo)
+  if (vars.legenda) form.append('legenda', vars.legenda)
+  return api.post(`/api/conversas/${conversaId}/midia`, form)
+}
 
-  const mutacao = useMutation({
-    mutationFn: async ({ vars }: { vars: EnvioVars; tempId: string }) => {
-      if (vars.tipo === 'texto') return api.post(`/api/conversas/${conversaId}/mensagens`, { texto: vars.texto })
-      const form = new FormData()
-      form.append('arquivo', vars.arquivo, vars.arquivo.name)
-      form.append('tipo', vars.tipo)
-      if (vars.legenda) form.append('legenda', vars.legenda)
-      return api.post(`/api/conversas/${conversaId}/midia`, form)
-    },
-    onSuccess: (resposta, { tempId }) => {
+/**
+ * Envio otimista: a bolha aparece como pendente e é trocada pela linha da API ou do Realtime. Se falhar,
+ * fica como "falhou" com "Tentar de novo", sem perder o texto. Não depende de componente montado: serve
+ * também para a primeira mensagem de uma conversa recém-criada, enviada enquanto a tela troca de conversa.
+ */
+export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioVars): void {
+  const temp =
+    vars.tipo === 'texto'
+      ? mensagemTemporaria(conversaId, 'texto', vars.texto)
+      : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
+          midia_nome: vars.arquivo.name,
+          midia_mime: vars.arquivo.type,
+        })
+  const tempId = temp.id
+  qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))
+  postarEnvio(conversaId, vars).then(
+    (resposta) => {
       if (ehLinhaMensagem(resposta)) {
         qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => aplicarRespostaEnvio(d, tempId, resposta))
       } else {
@@ -136,7 +172,7 @@ export function useEnviarMensagem(conversaId: string) {
       void qc.invalidateQueries({ queryKey: ['conversas'] })
       void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
     },
-    onError: (erro, { vars, tempId }) => {
+    (erro: unknown) => {
       qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>
         d && existe(d, tempId)
           ? substituir(d, tempId, (m) => ({
@@ -146,28 +182,19 @@ export function useEnviarMensagem(conversaId: string) {
                 erro: mensagemDeErro(erro),
                 reenviar: () => {
                   qc.setQueryData<CacheMensagens>(chave(conversaId), (x) => (x ? substituir(x, tempId, () => null) : x))
-                  enviar(vars)
+                  enviarMensagem(qc, conversaId, vars)
                 },
               },
             }))
           : d,
       )
     },
-  })
+  )
+}
 
-  function enviar(vars: EnvioVars) {
-    const temp =
-      vars.tipo === 'texto'
-        ? mensagemTemporaria(conversaId, 'texto', vars.texto)
-        : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
-            midia_nome: vars.arquivo.name,
-            midia_mime: vars.arquivo.type,
-          })
-    qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))
-    mutacao.mutate({ vars, tempId: temp.id })
-  }
-
-  return { enviar }
+export function useEnviarMensagem(conversaId: string) {
+  const qc = useQueryClient()
+  return { enviar: (vars: EnvioVars) => enviarMensagem(qc, conversaId, vars) }
 }
 
 export function useReenviar(conversaId: string) {

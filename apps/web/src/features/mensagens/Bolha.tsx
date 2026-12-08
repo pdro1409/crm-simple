@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCheck, Clock, FileText, RotateCw, Smartphone } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { horaCurta } from '@/lib/formato'
+import { horaCurta, rotuloArquivo } from '@/lib/formato'
 import type { MensagemStatus } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
@@ -11,13 +11,13 @@ import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
 export function IconeStatus({ status }: { status: MensagemStatus }) {
   switch (status) {
     case 'pendente':
-      return <Clock aria-label="Pendente" className="size-3.5" />
+      return <Clock aria-label="Pendente" className="size-3" />
     case 'enviada':
-      return <Check aria-label="Enviada" className="size-3.5" />
+      return <Check aria-label="Enviada" className="size-4" />
     case 'entregue':
-      return <CheckCheck aria-label="Entregue" className="size-3.5" />
+      return <CheckCheck aria-label="Entregue" className="size-4" />
     case 'lida':
-      return <CheckCheck aria-label="Lida" className="size-3.5 text-lida" />
+      return <CheckCheck aria-label="Lida" className="size-4 text-lida" />
     case 'falhou':
       return <AlertCircle aria-label="Falhou" className="size-3.5 text-perigo" />
     default:
@@ -52,14 +52,14 @@ function MidiaImagem({ path, legenda }: { path: string; legenda: string | null }
   const midia = useMidia(path)
   const [aberta, setAberta] = useState(false)
   if (midia.carregando) return <Skeleton className="h-48 w-64 max-w-full" />
-  if (midia.indisponivel) return <p className="text-[13px] italic text-texto-3">Imagem indisponível</p>
+  if (midia.indisponivel) return <p className="px-1 py-1 text-[13px] italic text-bolha-meta">Imagem indisponível</p>
   return (
     <>
       <button type="button" onClick={() => setAberta(true)} className="block overflow-hidden rounded-[6px]" aria-label="Abrir imagem">
         <img
           src={midia.url}
           alt={legenda ?? 'Imagem'}
-          className="max-h-72 w-auto max-w-full object-cover"
+          className="max-h-80 w-auto min-w-40 max-w-full rounded-[6px] object-cover"
           loading="lazy"
           onError={midia.aoErro}
           onLoad={midia.aoCarregar}
@@ -76,8 +76,8 @@ function MidiaImagem({ path, legenda }: { path: string; legenda: string | null }
 
 function MidiaAudio({ path }: { path: string }) {
   const midia = useMidia(path)
-  if (midia.carregando) return <Skeleton className="h-10 w-64" />
-  if (midia.indisponivel) return <p className="text-[13px] italic text-texto-3">Áudio indisponível</p>
+  if (midia.carregando) return <Skeleton className="h-11 w-72 max-w-full" />
+  if (midia.indisponivel) return <p className="px-1 py-1 text-[13px] italic text-bolha-meta">Áudio indisponível</p>
   return (
     <audio
       controls
@@ -85,7 +85,7 @@ function MidiaAudio({ path }: { path: string }) {
       src={midia.url}
       onError={midia.aoErro}
       onLoadedMetadata={midia.aoCarregar}
-      className="h-10 w-64 max-w-full"
+      className="h-11 w-72 max-w-full"
     />
   )
 }
@@ -93,7 +93,7 @@ function MidiaAudio({ path }: { path: string }) {
 function MidiaVideo({ path }: { path: string }) {
   const midia = useMidia(path)
   if (midia.carregando) return <Skeleton className="h-48 w-64" />
-  if (midia.indisponivel) return <p className="text-[13px] italic text-texto-3">Vídeo indisponível</p>
+  if (midia.indisponivel) return <p className="px-1 py-1 text-[13px] italic text-bolha-meta">Vídeo indisponível</p>
   return (
     <video
       controls
@@ -107,15 +107,31 @@ function MidiaVideo({ path }: { path: string }) {
 }
 
 /** Documento: a URL assinada (como anexo, com o nome original) é pedida no clique, então nunca está vencida. */
-function MidiaDocumento({ path, nome, nomeOriginal }: { path: string | null; nome: string; nomeOriginal: string | null }) {
+function MidiaDocumento({
+  path,
+  nome,
+  nomeOriginal,
+  mime,
+}: {
+  path: string | null
+  nome: string
+  nomeOriginal: string | null
+  mime: string | null
+}) {
   const [baixando, setBaixando] = useState(false)
   const conteudo = (
     <>
-      <FileText className="size-5 shrink-0 text-texto-3" aria-hidden />
-      <span className="min-w-0 truncate font-medium">{nome}</span>
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-perigo-suave text-perigo">
+        <FileText className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium">{nome}</span>
+        <span className="block text-[11px] text-bolha-meta">{rotuloArquivo(nomeOriginal ?? nome, mime)}</span>
+      </span>
+      {path ? <Download className="size-4 shrink-0 text-bolha-meta" aria-hidden /> : null}
     </>
   )
-  const classe = 'flex min-h-10 max-w-64 items-center gap-2 rounded-[6px] border border-borda bg-superficie/70 px-2.5'
+  const classe = 'flex min-h-12 w-64 max-w-full items-center gap-2.5 rounded-[6px] bg-hover/70 px-2 py-1.5'
   if (!path) return <div className={classe}>{conteudo}</div>
 
   async function baixar() {
@@ -145,8 +161,8 @@ function MidiaDocumento({ path, nome, nomeOriginal }: { path: string | null; nom
 function ConteudoMidia({ m }: { m: MensagemVista }) {
   if (!m.midia_path) {
     if (m.tipo === 'documento' || m.midia_nome)
-      return <MidiaDocumento path={null} nome={m.midia_nome ?? 'Arquivo'} nomeOriginal={m.midia_nome} />
-    return <p className="text-[13px] italic text-texto-3">Mídia indisponível</p>
+      return <MidiaDocumento path={null} nome={m.midia_nome ?? 'Arquivo'} nomeOriginal={m.midia_nome} mime={m.midia_mime} />
+    return <p className="px-1 text-[13px] italic text-bolha-meta">Mídia indisponível</p>
   }
   switch (m.tipo) {
     case 'imagem':
@@ -156,58 +172,113 @@ function ConteudoMidia({ m }: { m: MensagemVista }) {
     case 'video':
       return <MidiaVideo path={m.midia_path} />
     default:
-      return <MidiaDocumento path={m.midia_path} nome={m.midia_nome ?? 'Documento'} nomeOriginal={m.midia_nome} />
+      return (
+        <MidiaDocumento path={m.midia_path} nome={m.midia_nome ?? 'Documento'} nomeOriginal={m.midia_nome} mime={m.midia_mime} />
+      )
   }
 }
 
-export function Bolha({ mensagem: m, aoReenviar }: { mensagem: MensagemVista; aoReenviar?: (m: MensagemVista) => void }) {
+/** Hora, origem e tique no canto da bolha. */
+function Meta({ m, saida }: { m: MensagemVista; saida: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-bolha-meta">
+      {m.origem === 'celular' ? (
+        <span className="inline-flex items-center" title="Enviada pelo celular">
+          <Smartphone className="size-3" aria-hidden />
+          <span className="sr-only">pelo celular</span>
+        </span>
+      ) : null}
+      <time dateTime={m.criado_em}>{horaCurta(m.criado_em)}</time>
+      {saida ? <IconeStatus status={m.status} /> : null}
+    </span>
+  )
+}
+
+/** Largura reservada no fim do texto para a hora não cobrir a última linha (como no WhatsApp). */
+function espacoMeta(m: MensagemVista, saida: boolean): string {
+  let px = 40
+  if (saida) px += 18
+  if (m.origem === 'celular') px += 16
+  return `${px}px`
+}
+
+export function Bolha({
+  mensagem: m,
+  aoReenviar,
+  primeiraDoGrupo = true,
+}: {
+  mensagem: MensagemVista
+  aoReenviar?: (m: MensagemVista) => void
+  /** Primeira de uma sequência do mesmo lado: leva o rabinho e mais espaço acima. */
+  primeiraDoGrupo?: boolean
+}) {
   const saida = m.direcao === 'saida'
   const falhou = m.status === 'falhou'
   const erro = m.local?.erro ?? m.erro
+  const ehMidia = m.tipo !== 'texto' && m.tipo !== 'nao_suportada'
+  const midiaSemTexto = ehMidia && (!m.texto || m.tipo === 'audio')
+  const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida) }} />
 
   return (
-    <div className={cn('flex w-full', saida ? 'justify-end' : 'justify-start')}>
-      <div className={cn('flex max-w-[min(75%,36rem)] flex-col', saida ? 'items-end' : 'items-start')}>
+    <div className={cn('flex w-full', saida ? 'justify-end' : 'justify-start', primeiraDoGrupo ? 'mt-2' : 'mt-0.5')}>
+      <div className={cn('flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}>
         <div
           className={cn(
-            'rounded-ui border px-2.5 py-1.5 shadow-ui',
-            saida ? 'border-bolha-saida-borda bg-bolha-saida' : 'border-borda bg-bolha-entrada',
-            falhou && 'border-perigo/40',
+            'relative rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
+            saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
+            primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
+            ehMidia ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
+            falhou && 'ring-1 ring-perigo/50',
           )}
         >
           {m.tipo === 'nao_suportada' ? (
-            <p className="whitespace-pre-wrap break-words italic text-texto-2">{m.texto?.trim() || 'Mensagem não suportada'}</p>
+            <p className="whitespace-pre-wrap break-words italic text-texto-2">
+              {m.texto?.trim() || 'Mensagem não suportada'}
+              {espaco}
+            </p>
           ) : m.tipo === 'texto' ? (
-            <p className="whitespace-pre-wrap break-words">{m.texto}</p>
+            <p className="whitespace-pre-wrap break-words">
+              {m.texto}
+              {espaco}
+            </p>
           ) : (
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1">
               <ConteudoMidia m={m} />
-              {m.texto && m.tipo !== 'audio' ? <p className="whitespace-pre-wrap break-words">{m.texto}</p> : null}
+              {m.texto && m.tipo !== 'audio' ? (
+                <p className="whitespace-pre-wrap break-words px-1 pb-0.5">
+                  {m.texto}
+                  {espaco}
+                </p>
+              ) : null}
             </div>
           )}
-          <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-texto-3">
-            {m.origem === 'celular' ? (
-              <span className="inline-flex items-center gap-0.5" title="Enviada pelo celular">
-                <Smartphone className="size-3" aria-hidden /> pelo celular
-              </span>
-            ) : null}
-            <time dateTime={m.criado_em}>{horaCurta(m.criado_em)}</time>
-            {saida ? <IconeStatus status={m.status} /> : null}
-          </div>
+          <span
+            className={cn(
+              'absolute bottom-1 right-2',
+              midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
+              midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
+            )}
+          >
+            <Meta m={m} saida={saida} />
+          </span>
         </div>
         {falhou ? (
-          <div className="mt-1 flex items-center gap-2 text-xs text-perigo">
+          <div className="mt-1 flex items-center gap-1 text-xs text-perigo-texto">
+            <AlertCircle className="size-3.5 text-perigo" aria-hidden />
             <span className="max-w-64 truncate" title={erro ?? undefined}>
               {erro || 'Não enviada'}
             </span>
             {aoReenviar ? (
-              <button
-                type="button"
-                onClick={() => aoReenviar(m)}
-                className="inline-flex h-7 items-center gap-1 rounded-[6px] px-1.5 font-medium hover:bg-perigo-suave"
-              >
-                <RotateCw className="size-3" /> Reenviar
-              </button>
+              <>
+                <span aria-hidden>·</span>
+                <button
+                  type="button"
+                  onClick={() => aoReenviar(m)}
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] px-1.5 font-semibold hover:bg-perigo-suave pointer-coarse:h-11"
+                >
+                  <RotateCw className="size-3" aria-hidden /> Reenviar
+                </button>
+              </>
             ) : null}
           </div>
         ) : null}

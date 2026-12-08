@@ -46,7 +46,12 @@ export interface OpcoesEvolution extends OpcoesUrlSegura {
 
 /** Lê o corpo até `limite` bytes; passou, cancela o stream e lança erro. */
 export async function lerCorpoLimitado(corpo: ReadableStream<Uint8Array> | null, limite: number): Promise<string> {
-  if (!corpo) return '';
+  return (await lerBytesLimitado(corpo, limite)).toString('utf8');
+}
+
+/** Como lerCorpoLimitado, devolvendo os bytes. */
+export async function lerBytesLimitado(corpo: ReadableStream<Uint8Array> | null, limite: number): Promise<Buffer> {
+  if (!corpo) return Buffer.alloc(0);
   const leitor = corpo.getReader();
   const partes: Uint8Array[] = [];
   let total = 0;
@@ -60,7 +65,7 @@ export async function lerCorpoLimitado(corpo: ReadableStream<Uint8Array> | null,
     }
     partes.push(value);
   }
-  return Buffer.concat(partes).toString('utf8');
+  return Buffer.concat(partes);
 }
 
 /** Implementação do ProvedorWhatsApp para a Evolution API v2 do cliente. */
@@ -193,6 +198,10 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
       const base64 = str(r.base64)?.replace(/^data:[^,]*,/, '') || null;
       if (!base64) throw new ErroProvedor('resposta_invalida', 'A Evolution não devolveu a mídia.');
       return { base64, mime: str(r.mimetype) };
+    },
+    async buscarFotoPerfil(numero) {
+      const r = obj(await chamar('POST', `/chat/fetchProfilePictureUrl/${inst}`, { number: numero }));
+      return str(r.profilePictureUrl);
     },
   };
 }

@@ -1,72 +1,199 @@
-import { NavLink, Outlet } from 'react-router'
-import { KanbanSquare, LogOut, MessageSquare, Plug, Settings } from 'lucide-react'
+import { NavLink, Outlet, useMatch } from 'react-router'
+import { Building2, LogOut, WifiOff } from 'lucide-react'
+import { Logo } from '@/components/logo'
 import { Avatar } from '@/components/ui/avatar'
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
+import { Contador } from '@/components/ui/badge'
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dica } from '@/components/ui/tooltip'
+import { horaCurta } from '@/lib/formato'
+import { useOfflineHaMais } from '@/lib/online'
 import { cn } from '@/lib/utils'
-import { sair, useEuObrigatorio, useSessao } from '@/features/auth/sessao'
+import { sair, useEuObrigatorio, useNomeConta, useSessao, type Eu } from '@/features/auth/sessao'
+import { useConexoes, useConexoesTempoReal } from '@/features/conexoes/hooks'
+import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
+import { itensPrincipais, rotuloItem, type ItemNavegacao } from './navegacao'
 
-const ITENS = [
-  { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare, admin: false },
-  { to: '/funil', rotulo: 'Funil', icone: KanbanSquare, admin: false },
-  { to: '/conexoes', rotulo: 'Conexões', icone: Plug, admin: true },
-  { to: '/configuracoes', rotulo: 'Configurações', icone: Settings, admin: true },
-]
+type Item = ItemNavegacao
 
 export function AppLayout() {
   const eu = useEuObrigatorio()
-  const { sessao } = useSessao()
-  const itens = ITENS.filter((i) => !i.admin || eu.papel === 'admin')
+  const admin = eu.papel === 'admin'
+  const itens = itensPrincipais(eu.papel)
+  const naoLidas = useTotalNaoLidas()
+  const conexaoCaida = useAlgumaConexaoCaida(admin)
+  // No celular, a conversa aberta ocupa a tela inteira (como no WhatsApp).
+  const emConversa = useMatch('/mensagens/:conversaId')
+
+  const marcador = (to: string) =>
+    to === '/mensagens' ? { naoLidas } : to === '/configuracoes' ? { alerta: conexaoCaida } : {}
 
   return (
-    <div className="flex h-full flex-col-reverse md:flex-row">
+    <div className="flex h-full flex-col md:flex-row">
       <nav
         aria-label="Principal"
-        className="flex shrink-0 items-center justify-around border-t border-zinc-800 bg-zinc-900 px-2 py-1 md:w-16 md:flex-col md:justify-start md:gap-1 md:border-r md:border-t-0 md:px-0 md:py-3"
+        className="hidden w-[84px] shrink-0 flex-col items-center border-r border-borda bg-superficie py-3 md:flex"
       >
-        <span className="mb-3 hidden size-9 items-center justify-center rounded-ui bg-primaria text-sm font-semibold text-sobre-primaria md:inline-flex" aria-hidden>
-          C
-        </span>
-        {itens.map(({ to, rotulo, icone: Icone }) => (
-          <Dica key={to} texto={rotulo}>
-            <NavLink
-              to={to}
-              aria-label={rotulo}
-              className={({ isActive }) =>
-                cn(
-                  'relative inline-flex size-10 items-center justify-center rounded-ui text-zinc-400 hover:bg-zinc-800 hover:text-white focus-visible:outline-white',
-                  isActive &&
-                    'bg-zinc-700 text-white before:absolute before:-left-3 before:top-2 before:bottom-2 before:hidden before:w-1 before:rounded-r before:bg-primaria md:before:block',
-                )
-              }
-            >
-              <Icone className="size-5" />
-            </NavLink>
-          </Dica>
-        ))}
-        <div className="md:mt-auto">
-          <Menu>
-            <MenuTrigger asChild>
-              <button type="button" aria-label="Conta" className="inline-flex size-10 items-center justify-center rounded-full focus-visible:outline-white">
-                <Avatar nome={eu.nome} className="size-8 bg-zinc-700 text-white" />
-              </button>
-            </MenuTrigger>
-            <MenuContent side="right" align="end">
-              <div className="px-2 py-1.5">
-                <p className="truncate text-[13px] font-medium">{eu.nome}</p>
-                <p className="truncate text-xs text-texto-3">{sessao?.user.email}</p>
-              </div>
-              <MenuSeparator />
-              <MenuItem onSelect={() => void sair()}>
-                <LogOut /> Sair
-              </MenuItem>
-            </MenuContent>
-          </Menu>
+        <NavLink to="/mensagens" aria-label="Atendy CRM, ir para Mensagens" className="mb-4 rounded-ui">
+          <Logo texto="nenhum" classeMonograma="size-9" />
+        </NavLink>
+        <ul className="flex w-full flex-col gap-1 px-2">
+          {itens.map((item) => (
+            <li key={item.to}>
+              <ItemLateral item={item} {...marcador(item.to)} />
+            </li>
+          ))}
+        </ul>
+        <div className="mt-auto">
+          <MenuConta eu={eu} lado="right" />
         </div>
       </nav>
-      <main className="min-h-0 min-w-0 flex-1">
-        <Outlet />
-      </main>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <FaixaOffline />
+        <main className="min-h-0 min-w-0 flex-1">
+          <Outlet />
+        </main>
+      </div>
+
+      <nav
+        aria-label="Principal"
+        className={cn(
+          'flex shrink-0 items-stretch justify-around border-t border-borda bg-superficie pb-[env(safe-area-inset-bottom)] md:hidden',
+          emConversa && 'hidden',
+        )}
+      >
+        {itens.map((item) => (
+          <ItemInferior key={item.to} item={item} {...marcador(item.to)} />
+        ))}
+        <div className="flex min-w-11 flex-1 items-center justify-center">
+          <MenuConta eu={eu} lado="top" />
+        </div>
+      </nav>
+    </div>
+  )
+}
+
+/** Admin: alguma conexão não está `conectado` (o atendente não vê Conexões). O ponto fica em Configurações. */
+function useAlgumaConexaoCaida(admin: boolean): boolean {
+  const { data } = useConexoes()
+  useConexoesTempoReal()
+  return admin && (data ?? []).some((c) => c.status !== 'conectado')
+}
+
+const ROTULO_CURTO: Record<string, string> = { Configurações: 'Config.' }
+
+function Marcadores({ naoLidas = 0, alerta = false }: { naoLidas?: number; alerta?: boolean }) {
+  return (
+    <span aria-hidden>
+      {naoLidas > 0 ? <Contador valor={naoLidas} className="absolute -right-2.5 -top-1.5 ring-2 ring-superficie" /> : null}
+      {alerta ? <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-perigo ring-2 ring-superficie" /> : null}
+    </span>
+  )
+}
+
+function ItemLateral({ item, naoLidas, alerta }: { item: Item; naoLidas?: number; alerta?: boolean }) {
+  const Icone = item.icone
+  return (
+    <NavLink
+      to={item.to}
+      aria-label={rotuloItem(item.rotulo, naoLidas, alerta)}
+      className={({ isActive }) =>
+        cn(
+          'relative flex h-14 w-full flex-col items-center justify-center gap-1 rounded-ui text-[11px] font-medium text-texto-2 transition-colors hover:bg-hover hover:text-texto',
+          isActive &&
+            'bg-primaria-suave text-primaria-texto hover:bg-primaria-suave hover:text-primaria-texto before:absolute before:-left-2 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-r-full before:bg-primaria',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span className="relative">
+            <Icone className={cn('size-5', isActive ? 'text-primaria' : undefined)} strokeWidth={isActive ? 2.25 : 2} aria-hidden />
+            <Marcadores naoLidas={naoLidas} alerta={alerta} />
+          </span>
+          <span className="max-w-full truncate px-0.5">{ROTULO_CURTO[item.rotulo] ?? item.rotulo}</span>
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+function ItemInferior({ item, naoLidas, alerta }: { item: Item; naoLidas?: number; alerta?: boolean }) {
+  const Icone = item.icone
+  return (
+    <NavLink
+      to={item.to}
+      aria-label={rotuloItem(item.rotulo, naoLidas, alerta)}
+      className={({ isActive }) =>
+        cn(
+          'relative flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-texto-2',
+          isActive && 'text-primaria-texto before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primaria',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span className={cn('relative inline-flex h-7 w-12 items-center justify-center rounded-full', isActive && 'bg-primaria-suave')}>
+            <Icone className={cn('size-5', isActive && 'text-primaria')} aria-hidden />
+            <Marcadores naoLidas={naoLidas} alerta={alerta} />
+          </span>
+          <span className="max-w-full truncate px-0.5">{ROTULO_CURTO[item.rotulo] ?? item.rotulo}</span>
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+function MenuConta({ eu, lado }: { eu: Eu; lado: 'right' | 'top' }) {
+  const { sessao } = useSessao()
+  const conta = useNomeConta()
+  return (
+    <Menu>
+      <Dica texto="Sua conta" lado={lado === 'right' ? 'right' : 'top'}>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Conta de ${eu.nome}`}
+            className="inline-flex size-11 items-center justify-center rounded-full hover:bg-hover"
+          >
+            <Avatar nome={eu.nome} semente={eu.usuarioId} className="size-8" />
+          </button>
+        </MenuTrigger>
+      </Dica>
+      <MenuContent side={lado} align="end" className="w-64">
+        <MenuLabel className="flex items-center gap-2.5 py-2">
+          <Avatar nome={eu.nome} semente={eu.usuarioId} className="size-9" />
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-semibold">{eu.nome}</span>
+            <span className="block truncate text-xs font-normal text-texto-3">{sessao?.user.email}</span>
+          </span>
+        </MenuLabel>
+        <MenuSeparator />
+        <MenuLabel className="flex items-center gap-2 text-xs font-normal text-texto-2">
+          <Building2 className="size-4 shrink-0 text-texto-3" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{conta.data ?? 'Empresa'}</span>
+          <span className="shrink-0 rounded-full bg-hover px-1.5 py-0.5 text-[11px] font-medium text-texto-2">
+            {eu.papel === 'admin' ? 'Admin' : 'Atendente'}
+          </span>
+        </MenuLabel>
+        <MenuSeparator />
+        <MenuItem onSelect={() => void sair()}>
+          <LogOut /> Sair
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+function FaixaOffline() {
+  const { offline, desde } = useOfflineHaMais(5000)
+  if (!offline) return null
+  return (
+    <div role="status" className="flex items-center gap-2 border-b border-aviso-borda bg-aviso-suave px-4 py-2 text-[13px] text-aviso-texto">
+      <WifiOff className="size-4 shrink-0" aria-hidden />
+      <span>
+        Sem conexão com a internet{desde ? ` desde ${horaCurta(desde)}` : ''}. As mensagens serão atualizadas quando voltar.
+      </span>
     </div>
   )
 }

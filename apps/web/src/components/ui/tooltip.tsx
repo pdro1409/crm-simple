@@ -8,7 +8,11 @@ export function Dica({ texto, children, lado = 'right' }: { texto: string; child
     <T.Root>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
-        <T.Content side={lado} sideOffset={6} className="z-50 rounded-[6px] bg-zinc-900 px-2 py-1 text-xs text-white">
+        <T.Content
+          side={lado}
+          sideOffset={6}
+          className="z-50 rounded-[6px] bg-dica px-2 py-1 text-xs font-medium text-sobre-dica shadow-flutuante animate-in fade-in-0 zoom-in-95"
+        >
           {texto}
         </T.Content>
       </T.Portal>

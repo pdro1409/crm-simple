@@ -9,10 +9,8 @@ Três partes: banco no **Supabase**, API no **Heroku** e web na **Vercel**. Siga
 3. Em **Authentication → URL Configuration**:
    - **Site URL**: a URL da Vercel (passo 3), por exemplo `https://crm-simple.vercel.app`.
    - **Redirect URLs**: `https://crm-simple.vercel.app/**`. O convite manda para `/definir-senha`.
-4. Em **Authentication → Providers → Email**:
-   - Com "Confirm email" ligado, quem cria conta precisa confirmar o e-mail antes de entrar. O front mostra a tela "Confirme seu e-mail".
-   - Para testar mais rápido, desligue essa opção.
-   - O SMTP padrão do Supabase tem limite baixo de e-mails por hora. Para convites em volume, configure um SMTP próprio.
+4. Desligar o cadastro público no Supabase remoto: **Authentication → Sign In / Providers** → desmarcar **"Allow new users to sign up"**. Empresa nova é criada pelo comando interno (seção 4) e os demais usuários entram por convite; as rotas admin do Auth (convite e `createUser`) continuam funcionando com o cadastro desligado.
+5. O SMTP padrão do Supabase tem limite baixo de e-mails por hora. Para convites em volume, configure um SMTP próprio.
 
 ## 2. API no Heroku
 
@@ -47,9 +45,35 @@ Importe o repositório com estas configurações:
 
 O `apps/web/vercel.json` já faz o rewrite de SPA. Depois do primeiro deploy, volte ao Heroku e acerte `WEB_ORIGIN`, e ao Supabase e acerte a Site URL, com a URL final.
 
-## 4. Primeiro teste com a Evolution
+## 4. Criar a primeira conta
 
-1. Crie a conta em `/criar-conta`.
+Não há cadastro público. Empresa nova (conta, primeiro admin e funil padrão "Atendimento") é criada pelo comando interno `criar-conta`, com a service role. Os demais usuários entram por convite, pela tela Usuários.
+
+O comando recusa e-mail que já é membro de alguma conta. Se o e-mail já existe no Auth sem conta, usa esse usuário (não muda senha nem reenvia convite). A saída mostra empresa, `contaId`, admin e `usuarioId`, sem chaves.
+
+**Com convite por e-mail** (uso normal). O admin recebe o convite e define a senha em `WEB_ORIGIN/definir-senha`:
+
+```bash
+# Local (lê apps/api/.env)
+pnpm --filter api criar-conta --empresa "Loja X" --nome "Maria Silva" --email maria@lojax.com.br
+
+# Heroku (usa as variáveis do app: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e WEB_ORIGIN)
+heroku run -a crm-simple-api "node apps/api/dist/scripts/criar-conta.js --empresa 'Loja X' --nome 'Maria Silva' --email maria@lojax.com.br"
+```
+
+**Com senha, sem e-mail** (só para contas de teste). O usuário é criado já confirmado (`email_confirm: true`) e entra direto com a senha (mínimo de 8 caracteres):
+
+```bash
+pnpm --filter api criar-conta --empresa "Loja Teste" --nome "Admin Teste" --email admin@example.test --senha "senha-de-teste-123"
+
+heroku run -a crm-simple-api "node apps/api/dist/scripts/criar-conta.js --empresa 'Loja Teste' --nome 'Admin Teste' --email admin@example.test --senha 'senha-de-teste-123'"
+```
+
+A senha passada na linha de comando aparece no eco do `pnpm` e no histórico do shell. Não use `--senha` para contas de clientes.
+
+## 5. Primeiro teste com a Evolution
+
+1. Crie a conta com o comando da seção 4 e entre no web com o admin.
 2. Em **Conexões → Nova conexão**, informe a URL **pública** da Evolution, o nome da instância e o token da instância. O CRM sobrescreve o webhook dessa instância para `API_URL/webhooks/evolution/...`.
 3. Mande uma mensagem de outro celular para o número conectado. O lead deve aparecer em Mensagens e no Funil, na primeira etapa.
 4. Pontos a conferir, porque a documentação pública da Evolution v2 é incompleta:
@@ -57,3 +81,36 @@ O `apps/web/vercel.json` já faz o rewrite de SPA. Depois do primeiro deploy, vo
    - se a mídia recebida aparece no chat (download por `getBase64FromMediaMessage`);
    - se o áudio gravado no navegador chega como mensagem de voz;
    - contatos que chegam como `@lid`. Mensagens ignoradas geram `warn` no log, que se lê com `heroku logs --tail`.
+
+## 6. Migrations pela integração Supabase ↔ GitHub
+
+As migrations de `supabase/migrations/` são aplicadas no projeto de produção pela **integração do Supabase com o GitHub** (Project Settings → Integrations → GitHub), a cada push na `main`. Não há workflow do GitHub Actions para isso.
+
+Confira na integração:
+- **Supabase directory**: `supabase` (a pasta na raiz do repo);
+- **Production branch**: `main`, com "Deploy to production" ligado.
+
+### Acertar o histórico (uma vez, antes do primeiro deploy)
+
+A primeira migration (`20261208120000_fundacao.sql`) foi aplicada à mão pelo SQL Editor, e por isso não está no histórico do projeto. Sem este passo, a integração tentaria aplicá-la de novo e falharia, porque as tabelas já existem. Rode na sua máquina, na raiz do repo:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <ref-do-projeto>
+npx supabase migration list          # 20261208120000 aparece só na coluna Local
+npx supabase migration repair --status applied 20261208120000
+npx supabase migration list          # agora aparece em Local e Remote
+```
+
+O `repair` só marca a migration como aplicada; ele não executa SQL. Não marque `20261208150000_foto_lead` nem `20261208160000_permissoes_conexao`: elas ainda não estão no banco, e a integração vai aplicá-las.
+
+### Regras daqui para frente
+
+- **Nunca** aplique migration pelo SQL Editor. Se aplicar, rode `migration repair` daquela versão.
+- Migration que já está na `main` não se edita: a correção vai numa migration nova.
+- Uma migration nova precisa de timestamp maior que todas as que já estão na `main`.
+- Os deploys do Heroku e da Vercel são independentes da integração. Se o código novo depende de uma migration, confira no painel do Supabase que ela foi aplicada antes de usar a versão nova.
+
+## CI
+
+`.github/workflows/ci.yml` roda em todo PR e em todo push na `main`: lint, typecheck, testes, build e pgTAP contra um Supabase local no runner. Não toca em nada remoto.

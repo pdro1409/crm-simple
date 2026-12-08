@@ -1,0 +1,106 @@
+# Estados das telas — redesign Atendy CRM
+
+Cada estado está marcado como **aplica**, **não aplica** (com motivo) ou **em aberto**. Os estados de interação (hover, foco, desabilitado, carregando) vêm dos componentes shadcn/ui e não são repetidos por tela, salvo quando mudam layout ou conteúdo.
+
+Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
+
+- **Offline**: aplica. Faixa no topo "Sem conexão com a internet desde 13:54. As mensagens serão atualizadas quando voltar." O conteúdo já carregado continua na tela e o botão de enviar fica desabilitado.
+- **Sessão expirada**: aplica. Volta para o login com o aviso "Sua sessão expirou. Entre de novo." O usuário retorna à mesma tela depois de entrar.
+- **Atualizando / Realtime reconectando**: aplica. O conteúdo continua na tela, sem skeleton. Só a faixa de offline aparece, depois de 5 s sem conexão.
+- **Papel**: aplica. O atendente não vê Conexões nem Configurações; o admin vê tudo.
+
+## 1. Login (`/entrar`)
+- **Padrão**: aplica. Tela dividida, com o formulário (logo, "Entrar", e-mail, senha com botão de mostrar, "Esqueci minha senha", botão Entrar) e um painel azul com uma frase e uma prévia do produto. No celular, só o formulário.
+- **Erro de credencial**: aplica. "E-mail ou senha incorretos." aparece acima do botão, e o campo senha é limpo.
+- **E-mail não confirmado**: aplica. "Confirme seu e-mail pelo link que enviamos." com o botão "Reenviar e-mail".
+- **Muitas tentativas**: aplica. "Muitas tentativas. Tente de novo em alguns minutos." (rate limit do Supabase).
+- **Entrando (lento)**: aplica. O botão mostra spinner e "Entrando…" sem mudar de largura, e os campos ficam desabilitados.
+- **Usuário sem conta vinculada**: aplica. "Seu acesso ainda não foi liberado. Fale com o administrador da sua empresa." com o botão Sair.
+- **Sessão expirada**: aplica (ver acima).
+- **Vazio / lista / muitos**: não aplica (não é tela de dados).
+- **Já logado**: aplica. Redireciona direto para Mensagens.
+
+## 2. Esqueci minha senha (`/esqueci-senha`)
+- **Padrão**: aplica. Campo de e-mail, botão "Enviar link" e "Voltar para o login".
+- **Enviado**: aplica. "Se esse e-mail tiver acesso, você vai receber um link em alguns minutos." A mensagem é a mesma exista o e-mail ou não, para não revelar quem tem conta.
+- **Enviando**: aplica (spinner no botão).
+- **Muitas tentativas**: aplica.
+
+## 3. Definir senha (`/definir-senha`)
+- **Padrão (convite)**: aplica. "Crie sua senha" com nome da empresa, senha, confirmar senha e a regra de mínimo de 8 caracteres visível.
+- **Padrão (redefinição)**: aplica. Mesma tela com o título "Nova senha".
+- **Senhas diferentes / curta**: aplica. Erro inline no campo.
+- **Link expirado ou inválido**: aplica. "Este link expirou. Peça um novo ao administrador ou use 'Esqueci minha senha'." com os botões correspondentes.
+- **Salvando**: aplica. **Salvo**: entra direto no sistema.
+
+## 4. Layout / barra lateral
+- **Padrão**: aplica. Logo "A" azul, itens Mensagens · Funil · Leads · Configurações (Conexões fica dentro de Configurações), item ativo com fundo e barra azul, e o avatar com menu (nome, e-mail, empresa, Sair) embaixo.
+- **Contador de não lidas no item Mensagens**: aplica. Badge com o total de conversas com mensagens não lidas.
+- **Alerta de conexão caída**: aplica. Ponto vermelho no item Configurações (e no item Conexões da coluna de Configurações) quando alguma conexão não está `conectado`.
+- **Celular**: aplica. Barra inferior com os mesmos itens.
+- **Nome longo**: aplica. O nome do usuário é truncado no menu.
+
+## 5. Mensagens (estilo WhatsApp, bolha enviada em azul claro)
+**Lista (esquerda)**
+- **Padrão**: aplica. Abas Minhas / Sem responsável / Todas, busca, filtros, itens com avatar redondo, nome, prévia, hora e contador. A selecionada tem fundo cinza.
+- **Muitas**: aplica (rolagem infinita, cabeçalho fixo). **Nome longo**: aplica (trunca em 1 linha). **Prévia longa**: aplica (trunca).
+- **Sem nome**: aplica (mostra o telefone formatado).
+- **Vazio, primeira vez**: aplica. "Nenhuma conversa ainda." Para o admin: "Conecte um número em Conexões" com o botão. Para o atendente: "Quando alguém escrever para um número da empresa, a conversa aparece aqui."
+- **Vazio por filtro**: aplica. "Nenhuma conversa encontrada." com "Limpar filtros".
+- **Carregando**: aplica (skeleton de 8 itens). **Erro ao carregar**: aplica ("Não foi possível carregar as conversas." + "Tentar de novo").
+
+**Chat (centro)**
+- **Padrão**: aplica. Cabeçalho (avatar, nome, telefone · conexão, botão do painel). Fundo bege claro com textura, bolhas com rabinho, separador de dia, hora e tiques dentro da bolha.
+- **Nenhuma conversa selecionada**: aplica. Tela de descanso com logo e "Selecione uma conversa".
+- **Muitas mensagens**: aplica ("carregar anteriores" ao rolar para cima). **Mensagem muito longa**: aplica (quebra, largura máxima de 65%). **Mídias**: aplica (imagem, áudio com player, vídeo, documento com ícone, nome e tamanho, e "não suportada" em itálico).
+- **Enviando / falhou**: aplica. Relógio na bolha; se falhar, ícone vermelho e "Não enviada · Reenviar".
+- **Gravando áudio**: aplica. A caixa de envio vira a barra de gravação (ponto vermelho, cronômetro, cancelar, enviar).
+- **Conexão desconectada**: aplica. Faixa amarela "O número Vendas está desconectado. As mensagens não serão entregues." Para o admin, botão "Reconectar".
+- **Conversa assumida por outro enquanto vê**: aplica. "Esta conversa foi assumida por Carlos." e ela sai da lista.
+- **Microfone negado**: aplica (toast com instrução).
+- **Erro ao carregar o histórico**: aplica (inline + "Tentar de novo").
+
+**Painel do lead (direita)**
+- **Padrão**: aplica. Avatar grande, nome editável, telefone, etapa, responsável (assumir/transferir), tags e histórico do funil.
+- **Sem tags / sem histórico longo**: aplica. **Histórico longo**: aplica (mostra 5, com "ver todos").
+- **Fechado**: aplica (o chat ocupa o espaço). Abre por padrão em telas a partir de 1440 px.
+
+## 6. Funil
+- **Padrão**: aplica. Cabeçalho "Funil" com "N leads · Nome do funil", abas sublinhadas por funil com contagem, barra de filtros (busca, Responsável, Etapa, Tag, Conexão, botão "Filtros" com painel lateral) e chips dos filtros ativos com "N de M leads · Limpar". Colunas com bolinha na cor da etapa, nome, total e menu de ordem; cards com foto, nome, telefone, prévia, tags, conexão, responsável, último contato, menu e botão de abrir conversa.
+- **Coluna vazia**: aplica ("Sem leads" discreto; durante o arrasto, "Soltar aqui"). **Funil inteiro vazio**: aplica ("Nenhum lead neste funil ainda. Leads entram aqui quando mandam mensagem para uma conexão ligada a este funil."). **Nada encontrado com filtros**: aplica ("Nenhum lead encontrado" + "Limpar filtros").
+- **Muitas colunas / muitos funis**: aplica (rolagem horizontal com setas e degradê; arrastar em área vazia rola o quadro). **Muitos cards**: aplica ("Carregar mais (N restantes)" por coluna). **Nome longo / muitas tags**: aplica (trunca; até 3 tags + "+N").
+- **Sem foto**: aplica (iniciais coloridas). **Sem conversa visível**: aplica (botão de abrir desabilitado).
+- **Arrastando**: aplica (cópia inclinada, origem apagada, coluna destino tracejada na cor da etapa, abas de outros funis e zonas Ganho/Perdido como alvos). **Funil sem etapa de ganho/perda**: aplica (zona desabilitada com dica). **Falhou ao mover**: aplica (card volta + toast "Não foi possível mover o lead. Tente novamente."). **Movido**: aplica (toast "Lead movido para {funil} · {etapa}" e realce do card por 3 s).
+- **Sem mouse**: aplica (menu de ações do card: Ganho, Perdido, Mover para etapa, Abrir conversa).
+- **Movido por outra pessoa enquanto vê**: aplica (o card muda de coluna em tempo real, sem aviso).
+- **Carregando / erro**: aplica (esqueleto com colunas no tamanho real; erro por coluna com "Tentar de novo"; botão de atualizar gira enquanto busca).
+- **Editar funil (admin)**: aplica (painel lateral). **Atendente**: não vê "Editar funil" nem "Novo funil".
+
+## 7. Leads (nova)
+- **Padrão**: aplica. Tabela com nome, telefone, funil · etapa, tags, responsável, conexão, última mensagem e cadastrado em. Busca, filtros (funil/etapa, tag, período) e contagem "1.284 leads".
+- **Muitos**: aplica (paginação de 50, cabeçalho fixo). **Nome longo / muitas tags**: aplica (trunca; mostra até 2 tags + "+N").
+- **Campos opcionais vazios**: aplica (sem nome → telefone; sem responsável → "—").
+- **Vazio, primeira vez**: aplica ("Nenhum lead ainda. Leads são criados quando alguém manda mensagem para uma conexão."). **Vazio por filtro**: aplica ("Nenhum lead encontrado." + "Limpar filtros").
+- **Carregando / erro**: aplica.
+- **Papel**: aplica. O atendente vê só os leads das conversas que pode ver, e o texto da contagem diz "visíveis para você".
+- **Exportar / editar em massa**: não aplica (fora desta versão).
+
+## 8. Conexões (admin, seção de Configurações em `/configuracoes/conexoes`; `/conexoes` redireciona)
+- **Padrão**: aplica. Cards por conexão: nome, número, status (conectado verde, aguardando QR amarelo, desconectado vermelho), funil de entrada, token mascarado, atendentes com acesso e menu de ações.
+- **Nenhuma conexão**: aplica. Vazio com explicação curta e "Nova conexão".
+- **QR**: aplica (abre sozinho depois de criar ou salvar uma conexão que não volta `conectado`; dialog com QR, código de pareamento, atualização a cada 20 s, fecha sozinho ao conectar). **QR falhou**: aplica ("Não foi possível gerar o QR." + "Tentar de novo").
+- **Testando conexão ao salvar**: aplica ("Testando conexão com a Evolution…"). **Falhou**: aplica (erro inline no dialog: URL não permitida, instância já em uso, Evolution não respondeu).
+- **Status mudou enquanto vê**: aplica (tempo real).
+- **Excluir com conversas**: aplica (explica por que está bloqueado).
+
+## 9. Configurações (admin)
+- **Layout**: coluna de seções à esquerda (Conexões · Usuários · Funis · Tags), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` abre a primeira seção permitida. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: sem seção visível, Configurações some da barra.
+- **Usuários**: lista com nome, e-mail, papel e status (convite pendente / ativo). Convidar abre um dialog. Estados: convidando, convite recusado (409), lista com um usuário só ("Você é o único usuário. Convide sua equipe.").
+- **Tags**: lista com cor e nome, renomear inline e excluir com confirmação. Vazio: "Nenhuma tag ainda. Tags são criadas no painel do lead."
+- **Funis**: lista de funis com etapas e uso (quantos leads e conexões). Excluir é bloqueado quando há leads ou conexão, com explicação.
+- **Carregando / erro**: aplica em cada seção.
+
+## Em aberto
+1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.
+2. **Desativar ou remover usuário**: não existe hoje. Proposta: fica para depois.
+3. **Leads: clicar em lead sem conversa visível** (o admin pode ver um lead cuja conversa é de outro atendente). Proposta: abre a conversa mesmo assim, porque o admin vê tudo.

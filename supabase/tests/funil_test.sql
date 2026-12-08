@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(41);
 
 -- Setup: conta, admin, conexão apontando para o funil padrão.
-insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'admin@example.test');
-select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin@example.test', 'Conta A', 'Admin A') as conta \gset
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a1', 'admin.funil@example.test');
+select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin.funil@example.test', 'Conta A', 'Admin A') as conta \gset
 select id as funil from public.funis where conta_id = :'conta' \gset
 select id as novo from public.etapas where funil_id = :'funil' and posicao = 1 \gset
 select id as atendimento from public.etapas where funil_id = :'funil' and posicao = 2 \gset

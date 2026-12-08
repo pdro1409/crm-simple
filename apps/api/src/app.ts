@@ -97,6 +97,8 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conexoes', limiteConexoes);
   api.patch('/conexoes/:id', limiteConexoes);
   api.post('/conversas/:id/midia', limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario));
+  api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
+  api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.use(rotasContas(deps));
   api.use(exigirMembro);
   api.use(rotasConexoes(deps));

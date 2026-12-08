@@ -22,6 +22,7 @@ const lead: LeadDetalhe = {
   telefone: '5511999999999',
   funil_id: 'f',
   etapa_id: 'e',
+  foto_path: null,
   lead_tags: [{ tag_id: 't1' }, { tag_id: 't2' }],
 }
 

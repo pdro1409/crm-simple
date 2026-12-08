@@ -4,6 +4,11 @@ import { api } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Conexao } from '@/lib/tipos'
+import { CHAVE_PERMISSOES } from '../permissoes/hooks'
+import type { FlagsAcesso } from '../permissoes/perfis'
+
+/** Acesso de um usuário a uma conexão, como o PUT /api/conexoes/:id/usuarios recebe. */
+export type AcessoUsuario = FlagsAcesso & { usuarioId: string }
 
 const CHAVE = ['conexoes'] as const
 
@@ -83,7 +88,7 @@ function useInvalidar() {
 export function useCriarConexao() {
   const invalidar = useInvalidar()
   return useMutation({
-    mutationFn: (corpo: NovaConexao) => api.post<{ id?: string }>('/api/conexoes', corpo),
+    mutationFn: (corpo: NovaConexao) => api.post<Conexao>('/api/conexoes', corpo),
     onSuccess: invalidar,
   })
 }
@@ -91,7 +96,7 @@ export function useCriarConexao() {
 export function useEditarConexao() {
   const invalidar = useInvalidar()
   return useMutation({
-    mutationFn: ({ id, ...corpo }: { id: string } & Partial<NovaConexao>) => api.patch(`/api/conexoes/${id}`, corpo),
+    mutationFn: ({ id, ...corpo }: { id: string } & Partial<NovaConexao>) => api.patch<Conexao>(`/api/conexoes/${id}`, corpo),
     onSuccess: invalidar,
   })
 }
@@ -134,14 +139,37 @@ export function useQr(conexaoId: string, ativo: boolean) {
   })
 }
 
+/** Linhas de acesso da conexão, com as permissões de cada usuário. */
 export function useUsuariosDaConexao(conexaoId: string, ativo: boolean) {
   return useQuery({
-    queryKey: ['usuario-conexoes', conexaoId],
+    queryKey: ['usuario-conexoes', conexaoId, 'perfis'],
     enabled: ativo,
-    queryFn: async () => {
-      const { data, error } = await supabase.from('usuario_conexoes').select('usuario_id').eq('conexao_id', conexaoId)
+    queryFn: async (): Promise<AcessoUsuario[]> => {
+      const { data, error } = await supabase
+        .from('usuario_conexoes')
+        .select('usuario_id, ver_todas, iniciar_conversa, transferir')
+        .eq('conexao_id', conexaoId)
       if (error) throw error
-      return data.map((d) => d.usuario_id)
+      return data.map((d) => ({
+        usuarioId: d.usuario_id,
+        verTodas: d.ver_todas,
+        iniciarConversa: d.iniciar_conversa,
+        transferir: d.transferir,
+      }))
+    },
+  })
+}
+
+/** Acessos de todas as conexões numa consulta só: conexaoId → usuarioIds. */
+export function useAcessosConexoes() {
+  return useQuery({
+    queryKey: ['usuario-conexoes'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('usuario_conexoes').select('conexao_id, usuario_id')
+      if (error) throw error
+      const mapa = new Map<string, string[]>()
+      for (const l of data) mapa.set(l.conexao_id, [...(mapa.get(l.conexao_id) ?? []), l.usuario_id])
+      return mapa
     },
   })
 }
@@ -149,13 +177,29 @@ export function useUsuariosDaConexao(conexaoId: string, ativo: boolean) {
 export function useSalvarUsuariosDaConexao() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ conexaoId, usuarioIds }: { conexaoId: string; usuarioIds: string[] }) =>
-      api.put(`/api/conexoes/${conexaoId}/usuarios`, { usuarioIds }),
-    onSuccess: (_d, v) => void qc.invalidateQueries({ queryKey: ['usuario-conexoes', v.conexaoId] }),
+    mutationFn: ({ conexaoId, usuarios }: { conexaoId: string; usuarios: AcessoUsuario[] }) =>
+      api.put(`/api/conexoes/${conexaoId}/usuarios`, { usuarios }),
+    // Prefixo: atualiza o dialog da conexão e os acessos mostrados nos cards.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['usuario-conexoes'] })
+      void qc.invalidateQueries({ queryKey: CHAVE_PERMISSOES })
+    },
   })
 }
 
 /** Mostra só os 4 últimos caracteres do token. */
 export function tokenMascarado(final4: string | null | undefined): string {
   return final4 ? `••••${final4}` : '—'
+}
+
+const dois = (n: number) => String(n).padStart(2, '0')
+
+/** "08/12 13:54" (ou "08/12/25 13:54" se for de outro ano). */
+export function desde(data: string | null | undefined, agora: Date = new Date()): string {
+  if (!data) return ''
+  const d = new Date(data)
+  if (Number.isNaN(d.getTime())) return ''
+  const dia = `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`
+  const ano = d.getFullYear() === agora.getFullYear() ? '' : `/${String(d.getFullYear()).slice(2)}`
+  return `${dia}${ano} ${dois(d.getHours())}:${dois(d.getMinutes())}`
 }

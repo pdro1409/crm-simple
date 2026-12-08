@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
+import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
-import { Campo, Input } from '@/components/ui/input'
+import { AvisoErro, Campo, Input, InputSenha } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
@@ -22,6 +23,8 @@ import {
   useSalvarUsuariosDaConexao,
   useUsuariosDaConexao,
 } from './hooks'
+import { FLAGS, flagsDoPerfil, PERFIS, type Perfil } from '../permissoes/perfis'
+import { estadoInicialAcessos, type EstadoAcesso } from './acessos'
 
 function SeletorFunil({ id, valor, aoMudar }: { id?: string; valor: string; aoMudar: (v: string) => void }) {
   const { data: funis = [] } = useFunis()
@@ -41,7 +44,44 @@ function SeletorFunil({ id, valor, aoMudar }: { id?: string; valor: string; aoMu
   )
 }
 
-export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: boolean) => void }) {
+/** Erro da API vira texto do dialog (URL não permitida, instância em uso, Evolution fora). */
+function textoErroConexao(err: unknown): string {
+  if (err instanceof ApiError && err.status === 422) return err.message || 'A Evolution não respondeu. Confira URL, instância e token.'
+  return mensagemDeErro(err)
+}
+
+function AvisoWebhook({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-ui border border-aviso-borda bg-aviso-suave px-3 py-2 text-[13px] text-aviso-texto">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** Linha de progresso enquanto a API testa a Evolution (o save pode levar alguns segundos). */
+function Testando({ ativo }: { ativo: boolean }) {
+  return (
+    <p aria-live="polite" className="text-[13px] text-texto-2 empty:hidden">
+      {ativo ? (
+        <span className="flex items-center gap-2">
+          <Spinner className="size-3.5" /> Testando conexão com a Evolution…
+        </span>
+      ) : null}
+    </p>
+  )
+}
+
+export function NovaConexaoDialog({
+  aberto,
+  aoMudar,
+  aoCriada,
+}: {
+  aberto: boolean
+  aoMudar: (v: boolean) => void
+  /** Recebe a conexão como a API devolveu (com o status já testado). */
+  aoCriada?: (conexao: Conexao) => void
+}) {
   const { data: funis = [] } = useFunis()
   const criar = useCriarConexao()
   const [nome, setNome] = useState('')
@@ -68,16 +108,13 @@ export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMuda
     criar.mutate(
       { nome: nome.trim(), evolutionUrl: evolutionUrl.trim(), instancia: instancia.trim(), token, funilEntradaId: funilEscolhido },
       {
-        onSuccess: () => {
+        onSuccess: (conexao) => {
           toast.success('Conexão criada')
           limpar()
           aoMudar(false)
+          aoCriada?.(conexao)
         },
-        onError: (err) => {
-          if (err instanceof ApiError && err.status === 422) {
-            setErro(err.message || 'Não foi possível conectar à Evolution.')
-          } else setErro(mensagemDeErro(err))
-        },
+        onError: (err) => setErro(textoErroConexao(err)),
       },
     )
   }
@@ -86,11 +123,12 @@ export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMuda
     <Dialog
       open={aberto}
       onOpenChange={(v) => {
+        if (criar.isPending) return
         if (!v) limpar()
         aoMudar(v)
       }}
     >
-      <DialogContent titulo="Nova conexão">
+      <DialogContent titulo="Nova conexão" descricao="Dados da instância na sua Evolution API.">
         <form className="flex flex-col gap-4" onSubmit={enviar}>
           <Campo rotulo="Nome" htmlFor="cx-nome">
             <Input id="cx-nome" required maxLength={80} placeholder="Ex.: Comercial" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -99,6 +137,7 @@ export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMuda
             <Input
               id="cx-url"
               type="url"
+              inputMode="url"
               required
               placeholder="https://evolution.suaempresa.com"
               value={evolutionUrl}
@@ -107,30 +146,24 @@ export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMuda
           </Campo>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Campo rotulo="Instância" htmlFor="cx-inst">
-              <Input id="cx-inst" required value={instancia} onChange={(e) => setInstancia(e.target.value)} />
+              <Input id="cx-inst" required autoCapitalize="off" spellCheck={false} value={instancia} onChange={(e) => setInstancia(e.target.value)} />
             </Campo>
             <Campo rotulo="Token da instância" htmlFor="cx-token">
-              <Input id="cx-token" type="password" autoComplete="off" required value={token} onChange={(e) => setToken(e.target.value)} />
+              <InputSenha id="cx-token" autoComplete="off" required value={token} onChange={(e) => setToken(e.target.value)} />
             </Campo>
           </div>
-          <Campo rotulo="Funil de entrada" htmlFor="cx-funil">
+          <Campo rotulo="Funil de entrada" htmlFor="cx-funil" dica="Contatos novos entram na primeira etapa.">
             <SeletorFunil id="cx-funil" valor={funilEscolhido} aoMudar={setFunil} />
           </Campo>
-          <p className="flex items-start gap-2 rounded-ui border border-aviso-borda bg-aviso-suave px-3 py-2 text-[13px] text-aviso-texto">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />O webhook da instância será substituído pelo do CRM.
-          </p>
-          {erro ? (
-            <p role="alert" className="rounded-ui bg-perigo-suave px-3 py-2 text-[13px] text-perigo-texto">
-              {erro}
-            </p>
-          ) : null}
+          <AvisoWebhook>O webhook da instância será substituído pelo do CRM.</AvisoWebhook>
+          <Testando ativo={criar.isPending} />
+          <AvisoErro texto={erro} />
           <DialogRodape>
-            <Button variant="secundaria" onClick={() => aoMudar(false)}>
+            <Button variant="secundaria" disabled={criar.isPending} onClick={() => aoMudar(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={criar.isPending || !funilEscolhido}>
-              {criar.isPending ? <Spinner className="text-white" /> : null}
-              Conectar
+            <Button type="submit" disabled={!funilEscolhido} carregando={criar.isPending} textoCarregando="Testando conexão…">
+              Salvar e testar
             </Button>
           </DialogRodape>
         </form>
@@ -139,15 +172,32 @@ export function NovaConexaoDialog({ aberto, aoMudar }: { aberto: boolean; aoMuda
   )
 }
 
-export function EditarConexaoDialog({ conexao, aoFechar }: { conexao: Conexao | null; aoFechar: () => void }) {
+export function EditarConexaoDialog({
+  conexao,
+  aoFechar,
+  aoSalva,
+}: {
+  conexao: Conexao | null
+  aoFechar: () => void
+  /** Só quando houve PATCH; recebe a conexão como a API devolveu. */
+  aoSalva?: (conexao: Conexao) => void
+}) {
   return (
     <Dialog open={Boolean(conexao)} onOpenChange={(v) => !v && aoFechar()}>
-      {conexao ? <EditarConexaoForm key={conexao.id} conexao={conexao} aoFechar={aoFechar} /> : null}
+      {conexao ? <EditarConexaoForm key={conexao.id} conexao={conexao} aoFechar={aoFechar} aoSalva={aoSalva} /> : null}
     </Dialog>
   )
 }
 
-function EditarConexaoForm({ conexao, aoFechar }: { conexao: Conexao; aoFechar: () => void }) {
+function EditarConexaoForm({
+  conexao,
+  aoFechar,
+  aoSalva,
+}: {
+  conexao: Conexao
+  aoFechar: () => void
+  aoSalva?: (conexao: Conexao) => void
+}) {
   const editar = useEditarConexao()
   const [nome, setNome] = useState(conexao.nome)
   const [funil, setFunil] = useState(conexao.funil_entrada_id)
@@ -156,32 +206,32 @@ function EditarConexaoForm({ conexao, aoFechar }: { conexao: Conexao; aoFechar: 
   const [token, setToken] = useState('')
   const [erro, setErro] = useState<string | null>(null)
 
+  const form = { nome, funilEntradaId: funil, evolutionUrl, instancia, token }
+  const corpoAtual = corpoEdicaoConexao(conexao, form)
+  const testaEvolution = 'evolutionUrl' in corpoAtual || 'instancia' in corpoAtual || 'token' in corpoAtual
+
   function enviar(e: FormEvent) {
     e.preventDefault()
     setErro(null)
-    const corpo = corpoEdicaoConexao(conexao, { nome, funilEntradaId: funil, evolutionUrl, instancia, token })
-    if (Object.keys(corpo).length === 0) {
+    if (Object.keys(corpoAtual).length === 0) {
       aoFechar()
       return
     }
     editar.mutate(
-      { id: conexao.id, ...corpo },
+      { id: conexao.id, ...corpoAtual },
       {
-        onSuccess: () => {
+        onSuccess: (salva) => {
           toast.success('Conexão salva')
           aoFechar()
+          aoSalva?.(salva)
         },
-        onError: (err) => {
-          if (err instanceof ApiError && err.status === 422) {
-            setErro(err.message || 'Não foi possível conectar à Evolution.')
-          } else setErro(mensagemDeErro(err))
-        },
+        onError: (err) => setErro(textoErroConexao(err)),
       },
     )
   }
 
   return (
-    <DialogContent titulo="Editar conexão">
+    <DialogContent titulo="Editar conexão" descricao={conexao.nome}>
       <form className="flex flex-col gap-4" onSubmit={enviar}>
         <Campo rotulo="Nome" htmlFor="ed-nome">
           <Input id="ed-nome" required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -190,6 +240,7 @@ function EditarConexaoForm({ conexao, aoFechar }: { conexao: Conexao; aoFechar: 
           <Input
             id="ed-url"
             type="url"
+            inputMode="url"
             required
             placeholder="https://evolution.suaempresa.com"
             value={evolutionUrl}
@@ -198,12 +249,11 @@ function EditarConexaoForm({ conexao, aoFechar }: { conexao: Conexao; aoFechar: 
         </Campo>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo rotulo="Instância" htmlFor="ed-inst">
-            <Input id="ed-inst" required value={instancia} onChange={(e) => setInstancia(e.target.value)} />
+            <Input id="ed-inst" required autoCapitalize="off" spellCheck={false} value={instancia} onChange={(e) => setInstancia(e.target.value)} />
           </Campo>
           <Campo rotulo="Token da instância" htmlFor="ed-token" dica="Deixe em branco para manter">
-            <Input
+            <InputSenha
               id="ed-token"
-              type="password"
               autoComplete="off"
               placeholder={tokenMascarado(conexao.token_final4)}
               value={token}
@@ -214,21 +264,14 @@ function EditarConexaoForm({ conexao, aoFechar }: { conexao: Conexao; aoFechar: 
         <Campo rotulo="Funil de entrada" htmlFor="ed-funil">
           <SeletorFunil id="ed-funil" valor={funil} aoMudar={setFunil} />
         </Campo>
-        <p className="flex items-start gap-2 rounded-ui border border-aviso-borda bg-aviso-suave px-3 py-2 text-[13px] text-aviso-texto">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Se mudar a URL, a instância ou o token, o webhook da instância será substituído pelo do CRM.
-        </p>
-        {erro ? (
-          <p role="alert" className="rounded-ui bg-perigo-suave px-3 py-2 text-[13px] text-perigo-texto">
-            {erro}
-          </p>
-        ) : null}
+        <AvisoWebhook>Se mudar a URL, a instância ou o token, o webhook da instância será substituído pelo do CRM.</AvisoWebhook>
+        <Testando ativo={editar.isPending && testaEvolution} />
+        <AvisoErro texto={erro} />
         <DialogRodape>
-          <Button variant="secundaria" onClick={aoFechar}>
+          <Button variant="secundaria" disabled={editar.isPending} onClick={aoFechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={editar.isPending}>
-            {editar.isPending ? <Spinner className="text-white" /> : null}
+          <Button type="submit" carregando={editar.isPending} textoCarregando={testaEvolution ? 'Testando conexão…' : undefined}>
             Salvar
           </Button>
         </DialogRodape>
@@ -255,6 +298,12 @@ export function QrDialog({ conexao, aoFechar }: { conexao: Conexao | null; aoFec
   )
 }
 
+const PASSOS_QR = [
+  'Abra o WhatsApp no celular do número.',
+  'Toque em Aparelhos conectados › Conectar aparelho.',
+  'Aponte a câmera para o QR.',
+]
+
 function QrConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: () => void }) {
   const qr = useQr(conexao.id, true)
   const dados = qr.data
@@ -273,29 +322,49 @@ function QrConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: () => v
     : null
 
   return (
-    <DialogContent titulo={`Conectar ${conexao.nome}`} descricao="WhatsApp › Aparelhos conectados › Conectar aparelho" largura="sm">
-      <div className="flex flex-col items-center gap-3">
-        {qr.isPending ? (
-          <Skeleton className="size-64" />
-        ) : qr.isError ? (
-          <EstadoErro texto={mensagemDeErro(qr.error)} aoTentar={() => void qr.refetch()} />
-        ) : dados?.conectado ? (
-          <p className="flex items-center gap-2 py-10 text-primaria-texto">
-            <CheckCircle2 className="size-5" /> Conectado
-          </p>
-        ) : src ? (
-          <img src={src} alt="QR code para conectar o WhatsApp" className="size-64 rounded-ui border border-borda" />
-        ) : (
-          <p className="py-10 text-[13px] text-texto-2">QR indisponível. Aguarde…</p>
-        )}
+    <DialogContent titulo={`Conectar ${conexao.nome}`} descricao="Leia o QR com o WhatsApp do número." largura="sm">
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex size-64 items-center justify-center rounded-cartao border border-borda bg-superficie p-3 shadow-ui">
+          {qr.isPending ? (
+            <Skeleton className="size-full" />
+          ) : qr.isError ? (
+            <EstadoErro className="px-2 py-0" texto="Não foi possível gerar o QR." aoTentar={() => void qr.refetch()} />
+          ) : dados?.conectado ? (
+            <p className="flex items-center gap-2 text-sucesso-texto">
+              <CheckCircle2 className="size-5" aria-hidden /> Conectado
+            </p>
+          ) : src ? (
+            <img src={src} alt="QR code para conectar o WhatsApp" className="size-full object-contain" />
+          ) : (
+            <p className="flex items-center gap-2 text-[13px] text-texto-2">
+              <Spinner className="size-3.5" /> Gerando QR…
+            </p>
+          )}
+        </div>
+
         {dados?.pairingCode ? (
-          <div className="text-center">
-            <p className="text-xs text-texto-3">Código de pareamento</p>
-            <p className="font-mono text-lg font-semibold tracking-widest">{dados.pairingCode}</p>
+          <div className="flex w-full flex-col items-center gap-0.5 rounded-ui bg-superficie-2 px-3 py-2">
+            <p className="text-xs text-texto-3">Ou use o código de pareamento</p>
+            <p className="select-all font-mono text-lg font-semibold tracking-[0.2em] text-texto">{dados.pairingCode}</p>
           </div>
         ) : null}
-        <p className="flex items-center gap-1.5 text-xs text-texto-3">
-          {qr.isFetching ? <Spinner className="size-3" /> : null}
+
+        <ol className="flex w-full flex-col gap-2 text-[13px] text-texto-2">
+          {PASSOS_QR.map((p, i) => (
+            <li key={p} className="flex items-start gap-2.5">
+              <span
+                aria-hidden
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primaria-suave text-[11px] font-semibold text-primaria-texto"
+              >
+                {i + 1}
+              </span>
+              <span className="pt-px">{p}</span>
+            </li>
+          ))}
+        </ol>
+
+        <p className="flex items-center gap-1.5 text-xs text-texto-3" aria-live="polite">
+          {qr.isFetching && !qr.isPending ? <Spinner className="size-3" /> : null}
           Atualiza a cada 20 s
         </p>
       </div>
@@ -315,58 +384,95 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
   const membros = useMembros()
   const atuais = useUsuariosDaConexao(conexao.id, true)
   const salvar = useSalvarUsuariosDaConexao()
-  const [marcados, setMarcados] = useState<Set<string> | null>(null)
-  const selecionados = marcados ?? new Set(atuais.data ?? [])
+  const [editado, setEditado] = useState<Map<string, EstadoAcesso> | null>(null)
+  const acessos = editado ?? estadoInicialAcessos(atuais.data ?? [])
 
   const atendentes = (membros.data ?? []).filter((m) => m.papel === 'atendente')
   const admins = (membros.data ?? []).filter((m) => m.papel === 'admin')
 
-  function alternar(id: string, v: boolean) {
-    const novo = new Set(selecionados)
-    if (v) novo.add(id)
+  function mudar(id: string, valor: EstadoAcesso | null) {
+    const novo = new Map(acessos)
+    if (valor) novo.set(id, valor)
     else novo.delete(id)
-    setMarcados(novo)
+    setEditado(novo)
   }
 
   return (
-    <DialogContent titulo="Usuários com acesso" descricao={conexao.nome}>
+    <DialogContent titulo="Usuários com acesso" descricao={`Quem atende pelo número ${conexao.nome}`} largura="lg">
       {membros.isPending || atuais.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8" />
-          <Skeleton className="h-8" />
+        <div className="flex flex-col gap-1">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex h-11 items-center gap-3 px-2">
+              <Skeleton className="size-4" />
+              <Skeleton className="size-7 rounded-full" />
+              <Skeleton className="h-4 flex-1" />
+            </div>
+          ))}
         </div>
+      ) : membros.isError || atuais.isError ? (
+        <EstadoErro
+          aoTentar={() => {
+            void membros.refetch()
+            void atuais.refetch()
+          }}
+        />
       ) : (
-        <ul className="flex flex-col">
-          {atendentes.length === 0 ? <li className="py-2 text-[13px] text-texto-3">Nenhum atendente na conta.</li> : null}
-          {atendentes.map((m) => (
-            <li key={m.usuario_id}>
-              <label className="flex min-h-9 cursor-pointer items-center gap-3 rounded-ui px-2 hover:bg-hover">
-                <Checkbox checked={selecionados.has(m.usuario_id)} onCheckedChange={(v) => alternar(m.usuario_id, v === true)} />
-                <span className="flex-1 truncate">{m.nome}</span>
-                <span className="truncate text-xs text-texto-3">{m.email}</span>
-              </label>
-            </li>
-          ))}
-          {admins.map((m) => (
-            <li key={m.usuario_id}>
-              <div className="flex min-h-9 items-center gap-3 px-2 text-texto-3">
-                <Checkbox checked disabled aria-label={`${m.nome} (admin)`} />
-                <span className="flex-1 truncate">{m.nome}</span>
-                <span className="text-xs">Admin vê tudo</span>
+        <div className="flex flex-col gap-3">
+          <dl className="grid gap-1 rounded-ui bg-superficie-2 px-3 py-2 text-xs text-texto-2">
+            {PERFIS.map((p) => (
+              <div key={p.valor} className="flex gap-1.5">
+                <dt className="shrink-0 font-semibold text-texto">{p.rotulo}:</dt>
+                <dd>{p.descricao}</dd>
               </div>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </dl>
+          <ul className="-mx-2 flex flex-col">
+            {admins.map((m) => (
+              <li key={m.usuario_id} className="flex min-h-11 items-center gap-3 rounded-ui px-2">
+                <Checkbox checked disabled aria-label={`${m.nome}: acesso total`} />
+                <Avatar nome={m.nome} semente={m.usuario_id} className="size-7 text-[11px]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{m.nome}</span>
+                  <span className="block truncate text-xs text-texto-3">{m.email}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-xs text-texto-3">
+                  <ShieldCheck className="size-3.5" aria-hidden /> Admin · acesso total
+                </span>
+              </li>
+            ))}
+            {atendentes.length === 0 ? (
+              <li className="px-2 py-3 text-[13px] text-texto-3">
+                Nenhum atendente na conta. Convide em Configurações › Usuários.
+              </li>
+            ) : null}
+            {atendentes.map((m) => (
+              <LinhaAcesso
+                key={m.usuario_id}
+                usuarioId={m.usuario_id}
+                nome={m.nome}
+                email={m.email}
+                valor={acessos.get(m.usuario_id) ?? null}
+                aoMudar={(v) => mudar(m.usuario_id, v)}
+              />
+            ))}
+          </ul>
+        </div>
       )}
       <DialogRodape>
         <Button variant="secundaria" onClick={aoFechar}>
           Cancelar
         </Button>
         <Button
-          disabled={salvar.isPending || marcados === null}
+          disabled={editado === null}
+          carregando={salvar.isPending}
           onClick={() =>
             salvar.mutate(
-              { conexaoId: conexao.id, usuarioIds: [...selecionados] },
+              {
+                conexaoId: conexao.id,
+                usuarios: atendentes
+                  .filter((m) => acessos.has(m.usuario_id))
+                  .map((m) => ({ usuarioId: m.usuario_id, ...acessos.get(m.usuario_id)!.flags })),
+              },
               {
                 onSuccess: () => {
                   toast.success('Acessos salvos')
@@ -381,5 +487,69 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
         </Button>
       </DialogRodape>
     </DialogContent>
+  )
+}
+
+function LinhaAcesso({
+  usuarioId,
+  nome,
+  email,
+  valor,
+  aoMudar,
+}: {
+  usuarioId: string
+  nome: string
+  email: string
+  valor: EstadoAcesso | null
+  aoMudar: (v: EstadoAcesso | null) => void
+}) {
+  const idPerfil = `perfil-${usuarioId}`
+  return (
+    <li className="flex flex-col gap-2 rounded-ui px-2 py-1.5 hover:bg-hover">
+      <div className="flex min-h-9 items-center gap-3">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+          <Checkbox
+            checked={valor !== null}
+            onCheckedChange={(v) => aoMudar(v === true ? { perfil: 'atendente', flags: flagsDoPerfil('atendente') } : null)}
+            aria-label={`Acesso de ${nome}`}
+          />
+          <Avatar nome={nome} semente={usuarioId} className="size-7 text-[11px]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm">{nome}</span>
+            <span className="block truncate text-xs text-texto-3">{email}</span>
+          </span>
+        </label>
+        {valor ? (
+          <Select
+            value={valor.perfil}
+            onValueChange={(p) => aoMudar({ perfil: p as Perfil, flags: flagsDoPerfil(p as Perfil, valor.flags) })}
+          >
+            <SelectTrigger id={idPerfil} aria-label={`Perfil de ${nome}`} className="h-8 w-40 shrink-0 text-[13px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERFIS.map((p) => (
+                <SelectItem key={p.valor} value={p.valor}>
+                  {p.rotulo}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div>
+      {valor?.perfil === 'personalizado' ? (
+        <div className="ml-7 flex flex-wrap gap-x-4 gap-y-1.5 pb-1 pl-10">
+          {FLAGS.map((f) => (
+            <label key={f.chave} className="flex cursor-pointer items-center gap-2 text-[13px] text-texto-2">
+              <Checkbox
+                checked={valor.flags[f.chave]}
+                onCheckedChange={(v) => aoMudar({ perfil: 'personalizado', flags: { ...valor.flags, [f.chave]: v === true } })}
+              />
+              {f.rotulo}
+            </label>
+          ))}
+        </div>
+      ) : null}
+    </li>
   )
 }

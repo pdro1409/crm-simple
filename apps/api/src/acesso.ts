@@ -3,29 +3,77 @@ import type { Deps } from './deps.js';
 import { ok, talvez, type Linha } from './db/cliente.js';
 import { naoEncontrado } from './erros.js';
 
-/**
- * Mesma regra de `pode_ver_conversa` da RLS: admin; ou responsável é o usuário;
- * ou sem responsável e o usuário tem acesso à conexão.
- */
-export function podeVerConversa(
-  membro: Pick<Membro, 'papel' | 'usuarioId'>,
-  conversa: Pick<Linha<'conversas'>, 'responsavel_id'>,
-  temAcessoConexao: boolean,
-): boolean {
-  if (membro.papel === 'admin') return true;
-  if (conversa.responsavel_id === membro.usuarioId) return true;
-  return conversa.responsavel_id === null && temAcessoConexao;
+/** Permissões de um usuário numa conexão (a existência da linha em `usuario_conexoes` é "ver conversas"). */
+export interface PermissaoConexao {
+  conexaoId: string;
+  verTodas: boolean;
+  iniciarConversa: boolean;
+  transferir: boolean;
 }
 
-async function conexoesDoUsuario(deps: Deps, membro: Membro): Promise<Set<string>> {
+/** Membro com as linhas de `usuario_conexoes` carregadas (vazio para admin, que tem tudo). */
+export interface MembroComAcesso extends Pick<Membro, 'papel' | 'usuarioId'> {
+  conexoes: ReadonlyMap<string, PermissaoConexao>;
+}
+
+type ConversaAcesso = Pick<Linha<'conversas'>, 'responsavel_id' | 'conexao_id'>;
+
+/**
+ * Mesma regra de `pode_ver_conversa` da RLS: admin; ou responsável é o usuário; ou o usuário tem a
+ * conexão e (a conversa está sem responsável ou ele tem `ver_todas`).
+ */
+export function podeVerConversa(membro: MembroComAcesso, conversa: ConversaAcesso): boolean {
+  if (membro.papel === 'admin') return true;
+  if (conversa.responsavel_id === membro.usuarioId) return true;
+  const uc = membro.conexoes.get(conversa.conexao_id);
+  if (!uc) return false;
+  return conversa.responsavel_id === null || uc.verTodas;
+}
+
+/** Admin, ou `iniciar_conversa` na conexão. */
+export function podeIniciar(membro: MembroComAcesso, conexaoId: string): boolean {
+  if (membro.papel === 'admin') return true;
+  return membro.conexoes.get(conexaoId)?.iniciarConversa === true;
+}
+
+/** Admin, ou responsável atual, ou `transferir` na conexão da conversa. */
+export function podeTransferir(membro: MembroComAcesso, conversa: ConversaAcesso): boolean {
+  if (membro.papel === 'admin') return true;
+  if (conversa.responsavel_id === membro.usuarioId) return true;
+  return membro.conexoes.get(conversa.conexao_id)?.transferir === true;
+}
+
+/** Carrega as permissões do membro por conexão. Admin não precisa (tem tudo). */
+export async function carregarAcesso(deps: Deps, membro: Membro): Promise<MembroComAcesso> {
+  if (membro.papel === 'admin') return { papel: membro.papel, usuarioId: membro.usuarioId, conexoes: new Map() };
   const linhas = ok(
     await deps.supabase
       .from('usuario_conexoes')
-      .select('conexao_id')
+      .select('conexao_id, ver_todas, iniciar_conversa, transferir')
       .eq('conta_id', membro.contaId)
       .eq('usuario_id', membro.usuarioId),
   );
-  return new Set(linhas.map((l) => l.conexao_id));
+  return {
+    papel: membro.papel,
+    usuarioId: membro.usuarioId,
+    conexoes: new Map(
+      linhas.map((l) => [
+        l.conexao_id,
+        { conexaoId: l.conexao_id, verTodas: l.ver_todas, iniciarConversa: l.iniciar_conversa, transferir: l.transferir },
+      ]),
+    ),
+  };
+}
+
+/** Permissões efetivas do membro em cada conexão da conta (admin: todas, com tudo liberado). */
+export async function permissoesDoMembro(deps: Deps, membro: Membro): Promise<PermissaoConexao[]> {
+  if (membro.papel === 'admin') {
+    const conexoes = ok(
+      await deps.supabase.from('conexoes').select('id').eq('conta_id', membro.contaId).order('criado_em'),
+    );
+    return conexoes.map((c) => ({ conexaoId: c.id, verTodas: true, iniciarConversa: true, transferir: true }));
+  }
+  return [...(await carregarAcesso(deps, membro)).conexoes.values()];
 }
 
 /** Carrega a conversa da conta do membro; 404 se não existe ou não é visível para ele. */
@@ -34,13 +82,9 @@ export async function conversaVisivel(deps: Deps, membro: Membro, conversaId: st
     await deps.supabase.from('conversas').select('*').eq('id', conversaId).eq('conta_id', membro.contaId).maybeSingle(),
   );
   if (!conversa) throw naoEncontrado('Conversa não encontrada.');
-  if (membro.papel !== 'admin' && conversa.responsavel_id === null) {
-    const acesso = await conexoesDoUsuario(deps, membro);
-    if (podeVerConversa(membro, conversa, acesso.has(conversa.conexao_id))) return conversa;
-    throw naoEncontrado('Conversa não encontrada.');
-  }
-  if (!podeVerConversa(membro, conversa, false)) throw naoEncontrado('Conversa não encontrada.');
-  return conversa;
+  if (membro.papel === 'admin' || conversa.responsavel_id === membro.usuarioId) return conversa;
+  if (podeVerConversa(await carregarAcesso(deps, membro), conversa)) return conversa;
+  throw naoEncontrado('Conversa não encontrada.');
 }
 
 /** Lead visível = admin, ou ao menos uma conversa do lead visível. 404 caso contrário. */
@@ -57,7 +101,7 @@ export async function leadVisivel(deps: Deps, membro: Membro, leadId: string): P
       .eq('lead_id', lead.id)
       .eq('conta_id', membro.contaId),
   );
-  const acesso = await conexoesDoUsuario(deps, membro);
-  if (conversas.some((c) => podeVerConversa(membro, c, acesso.has(c.conexao_id)))) return lead;
+  const acesso = await carregarAcesso(deps, membro);
+  if (conversas.some((c) => podeVerConversa(acesso, c))) return lead;
   throw naoEncontrado('Lead não encontrado.');
 }

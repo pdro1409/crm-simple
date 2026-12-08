@@ -10,6 +10,7 @@ export function ConfirmarDialog({
   rotuloConfirmar = 'Confirmar',
   destrutivo = false,
   carregando = false,
+  desabilitado = false,
   aoConfirmar,
   children,
 }: {
@@ -20,15 +21,16 @@ export function ConfirmarDialog({
   rotuloConfirmar?: string
   destrutivo?: boolean
   carregando?: boolean
+  desabilitado?: boolean
   aoConfirmar: () => void
   children?: ReactNode
 }) {
   return (
     <A.Root open={aberto} onOpenChange={aoMudar}>
       <A.Portal>
-        <A.Overlay className="fixed inset-0 z-50 bg-zinc-950/40" />
-        <A.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-ui border border-borda bg-superficie p-5 shadow-flutuante focus:outline-none">
-          <A.Title className="text-[15px] font-semibold">{titulo}</A.Title>
+        <A.Overlay className="fixed inset-0 z-50 bg-sobreposicao data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <A.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-cartao border border-borda bg-superficie p-5 shadow-flutuante focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97]">
+          <A.Title className="text-base font-semibold">{titulo}</A.Title>
           {descricao ? (
             <A.Description className="mt-1.5 text-[13px] text-texto-2">{descricao}</A.Description>
           ) : (
@@ -41,7 +43,8 @@ export function ConfirmarDialog({
             </A.Cancel>
             <Button
               variant={destrutivo ? 'perigo' : 'primaria'}
-              disabled={carregando}
+              disabled={desabilitado}
+              carregando={carregando}
               onClick={(e) => {
                 e.preventDefault()
                 aoConfirmar()

@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { Conexao, Tag } from '@/lib/tipos'
+import { cn } from '@/lib/utils'
 import { ROTULO_ABA, type Aba, type FiltrosInbox as Filtros } from './filtros'
 
 const TODAS = '__todas__'
@@ -17,8 +18,30 @@ export function FiltrosInbox({
   conexoes: Pick<Conexao, 'id' | 'nome'>[]
   tags: Pick<Tag, 'id' | 'nome'>[]
 }) {
+  const classeSelect = 'h-8 rounded-full border-transparent bg-hover px-3 text-[13px] shadow-none hover:border-transparent'
   return (
-    <div className="flex flex-col gap-2 border-b border-borda p-3">
+    <div className="flex flex-col gap-2.5 px-3 pb-2.5 pt-1">
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
+        <input
+          type="search"
+          value={filtros.busca}
+          onChange={(e) => aoMudar({ ...filtros, busca: e.target.value })}
+          placeholder="Pesquisar nome ou telefone"
+          aria-label="Buscar por nome ou telefone"
+          className="h-9 w-full rounded-ui border border-transparent bg-hover pl-9 pr-9 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {filtros.busca ? (
+          <button
+            type="button"
+            aria-label="Limpar busca"
+            onClick={() => aoMudar({ ...filtros, busca: '' })}
+            className="absolute right-1 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-texto-3 hover:bg-selecionado hover:text-texto pointer-coarse:size-10"
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
+      </div>
       <Tabs value={filtros.aba} onValueChange={(v) => aoMudar({ ...filtros, aba: v as Aba })}>
         <TabsList className="w-full">
           {(Object.keys(ROTULO_ABA) as Aba[]).map((a) => (
@@ -28,33 +51,15 @@ export function FiltrosInbox({
           ))}
         </TabsList>
       </Tabs>
-      <div className="relative">
-        <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
-        <input
-          type="search"
-          value={filtros.busca}
-          onChange={(e) => aoMudar({ ...filtros, busca: e.target.value })}
-          placeholder="Nome ou telefone"
-          aria-label="Buscar por nome ou telefone"
-          className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
-        />
-        {filtros.busca ? (
-          <button
-            type="button"
-            aria-label="Limpar busca"
-            onClick={() => aoMudar({ ...filtros, busca: '' })}
-            className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-texto-3 hover:bg-hover"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
       <div className="grid grid-cols-2 gap-2">
         <Select
           value={filtros.conexaoId ?? TODAS}
           onValueChange={(v) => aoMudar({ ...filtros, conexaoId: v === TODAS ? null : v })}
         >
-          <SelectTrigger className="h-8 text-[13px]" aria-label="Filtrar por conexão">
+          <SelectTrigger
+            className={cn(classeSelect, filtros.conexaoId && 'bg-primaria-suave text-primaria-texto')}
+            aria-label="Filtrar por conexão"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -67,7 +72,10 @@ export function FiltrosInbox({
           </SelectContent>
         </Select>
         <Select value={filtros.tagId ?? TODAS} onValueChange={(v) => aoMudar({ ...filtros, tagId: v === TODAS ? null : v })}>
-          <SelectTrigger className="h-8 text-[13px]" aria-label="Filtrar por tag">
+          <SelectTrigger
+            className={cn(classeSelect, filtros.tagId && 'bg-primaria-suave text-primaria-texto')}
+            aria-label="Filtrar por tag"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

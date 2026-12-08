@@ -15,10 +15,12 @@ import { toast } from 'sonner'
 import { ConfirmarDialog } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { Campo, Input } from '@/components/ui/input'
+import { AvisoErro, Campo, Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { mensagemDeErro } from '@/lib/api'
 import type { Etapa, EtapaTipo } from '@/lib/tipos'
+import { cn } from '@/lib/utils'
 import {
   contarLeadsNaEtapa,
   useCriarEtapa,
@@ -30,10 +32,15 @@ import {
   useReordenarEtapas,
   type FunilComEtapas,
 } from './hooks-funis'
+import { corDaEtapa, corTransparente } from './cores-etapa'
+import { COR_TIPO, ROTULO_TIPO } from './etapa-tipo'
 
-const ROTULO_TIPO: Record<EtapaTipo, string> = { normal: 'Normal', ganho: 'Ganho', perdido: 'Perdido' }
+function PontoTipo({ tipo }: { tipo: EtapaTipo }) {
+  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', COR_TIPO[tipo])} />
+}
 
-export function EditarFunilDialog({
+/** Painel lateral (direita) de edição do funil. Só admin. */
+export function EditarFunilPainel({
   funil,
   aberto,
   aoMudar,
@@ -45,18 +52,29 @@ export function EditarFunilDialog({
   aoExcluido?: () => void
 }) {
   return (
-    <Dialog open={aberto && Boolean(funil)} onOpenChange={aoMudar}>
+    <Sheet open={aberto && Boolean(funil)} onOpenChange={aoMudar}>
       {funil ? (
-        <DialogContent titulo="Editar funil" largura="lg">
-          <EditorFunil key={funil.id} funil={funil} aoExcluido={() => {
-            aoMudar(false)
-            aoExcluido?.()
-          }} />
-        </DialogContent>
+        <SheetContent side="right" className="w-full gap-0 sm:max-w-[440px]">
+          <SheetHeader className="border-b border-borda px-5 py-4 pr-14">
+            <SheetTitle className="text-base">Editar funil</SheetTitle>
+            <SheetDescription className="text-[13px] text-texto-2">Nome, etapas e ordem das colunas.</SheetDescription>
+          </SheetHeader>
+          <EditorFunil
+            key={funil.id}
+            funil={funil}
+            aoExcluido={() => {
+              aoMudar(false)
+              aoExcluido?.()
+            }}
+          />
+        </SheetContent>
       ) : null}
-    </Dialog>
+    </Sheet>
   )
 }
+
+/** Nome mantido: usado também em Configurações. */
+export const EditarFunilDialog = EditarFunilPainel
 
 function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido: () => void }) {
   const [nome, setNome] = useState(funil.nome)
@@ -66,6 +84,7 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
   const excluirFunil = useExcluirFunil()
   const [novaEtapa, setNovaEtapa] = useState('')
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null)
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -73,7 +92,8 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
 
   function salvarNome() {
     const limpo = nome.trim()
-    if (limpo && limpo !== funil.nome) renomear.mutate({ id: funil.id, nome: limpo }, { onSuccess: () => toast.success('Funil renomeado') })
+    if (!limpo) return setNome(funil.nome)
+    if (limpo !== funil.nome) renomear.mutate({ id: funil.id, nome: limpo }, { onSuccess: () => toast.success('Funil renomeado') })
   }
 
   function aoSoltar(e: DragEndEvent) {
@@ -92,73 +112,99 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <Campo rotulo="Nome do funil" htmlFor="funil-nome">
-        <Input
-          id="funil-nome"
-          value={nome}
-          maxLength={80}
-          onChange={(e) => setNome(e.target.value)}
-          onBlur={salvarNome}
-          onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.blur())}
-        />
-      </Campo>
-
-      <div>
-        <p className="mb-1.5 text-[13px] font-medium">Etapas</p>
-        <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={aoSoltar}>
-          <SortableContext items={funil.etapas.map((e) => e.id)} strategy={verticalListSortingStrategy}>
-            <ul className="flex flex-col gap-1.5">
-              {funil.etapas.map((e) => (
-                <LinhaEtapa key={e.id} etapa={e} outras={funil.etapas.filter((x) => x.id !== e.id)} unica={funil.etapas.length === 1} />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
-        <p className="mt-1.5 text-xs text-texto-3">A primeira etapa recebe os leads novos e precisa ser Normal.</p>
-        <form onSubmit={adicionar} className="mt-3 flex gap-2">
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+        <Campo rotulo="Nome do funil" htmlFor="funil-nome">
           <Input
-            aria-label="Nome da nova etapa"
-            placeholder="Nova etapa"
-            maxLength={60}
-            value={novaEtapa}
-            onChange={(e) => setNovaEtapa(e.target.value)}
+            id="funil-nome"
+            value={nome}
+            maxLength={80}
+            onChange={(e) => setNome(e.target.value)}
+            onBlur={salvarNome}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
-          <Button type="submit" variant="secundaria" disabled={!novaEtapa.trim() || criarEtapa.isPending}>
-            <Plus /> Adicionar
-          </Button>
-        </form>
+        </Campo>
+
+        <section aria-labelledby="funil-etapas">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <h3 id="funil-etapas" className="text-[13px] font-medium">
+              Etapas
+            </h3>
+            <span className="text-xs tabular-nums text-texto-3">{funil.etapas.length}</span>
+          </div>
+          <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={aoSoltar}>
+            <SortableContext items={funil.etapas.map((e) => e.id)} strategy={verticalListSortingStrategy}>
+              <ul className="flex flex-col gap-1.5">
+                {funil.etapas.map((e, i) => (
+                  <LinhaEtapa
+                    key={e.id}
+                    etapa={e}
+                    cor={corDaEtapa(e.tipo, i)}
+                    outras={funil.etapas.filter((x) => x.id !== e.id)}
+                    unica={funil.etapas.length === 1}
+                  />
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
+          <p className="mt-2 text-xs text-texto-3">Arraste para reordenar. A cor da coluna segue a posição; Ganho fica verde e Perdido, vermelho. A primeira etapa recebe os leads novos e precisa ser Normal.</p>
+          <form onSubmit={adicionar} className="mt-3 flex gap-2">
+            <Input
+              aria-label="Nome da nova etapa"
+              placeholder="Nova etapa"
+              maxLength={60}
+              value={novaEtapa}
+              onChange={(e) => setNovaEtapa(e.target.value)}
+            />
+            <Button type="submit" variant="secundaria" disabled={!novaEtapa.trim()} carregando={criarEtapa.isPending}>
+              <Plus /> Adicionar
+            </Button>
+          </form>
+        </section>
       </div>
 
-      <div className="-mx-5 -mb-4 flex justify-between border-t border-borda px-5 py-3">
-        <Button variant="perigo-fantasma" onClick={() => setConfirmarExclusao(true)}>
-          <Trash2 /> Excluir funil
-        </Button>
+      <div className="flex shrink-0 flex-col gap-1 border-t border-borda px-5 py-4">
+        <div>
+          <Button
+            variant="perigo-fantasma"
+            onClick={() => {
+              setErroExclusao(null)
+              setConfirmarExclusao(true)
+            }}
+          >
+            <Trash2 /> Excluir funil
+          </Button>
+        </div>
+        <p className="text-xs text-texto-3">Só funil sem leads e que não é entrada de uma conexão.</p>
       </div>
 
       <ConfirmarDialog
         aberto={confirmarExclusao}
         aoMudar={setConfirmarExclusao}
         titulo={`Excluir ${funil.nome}?`}
-        descricao="As etapas serão removidas. Essa ação não pode ser desfeita."
+        descricao="As etapas serão removidas. Não dá para desfazer."
         rotuloConfirmar="Excluir funil"
         destrutivo
         carregando={excluirFunil.isPending}
-        aoConfirmar={() =>
+        aoConfirmar={() => {
+          setErroExclusao(null)
           excluirFunil.mutate(funil.id, {
             onSuccess: () => {
+              setConfirmarExclusao(false)
               toast.success('Funil excluído')
               aoExcluido()
             },
-            onSettled: () => setConfirmarExclusao(false),
+            onError: (e) => setErroExclusao(mensagemDeErro(e)),
           })
-        }
-      />
-    </div>
+        }}
+      >
+        {erroExclusao ? <AvisoErro texto={erroExclusao} /> : null}
+      </ConfirmarDialog>
+    </>
   )
 }
 
-function LinhaEtapa({ etapa, outras, unica }: { etapa: Etapa; outras: Etapa[]; unica: boolean }) {
+function LinhaEtapa({ etapa, cor, outras, unica }: { etapa: Etapa; cor: string; outras: Etapa[]; unica: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: etapa.id })
   const editar = useEditarEtapa()
   const excluir = useExcluirEtapa()
@@ -190,20 +236,29 @@ function LinhaEtapa({ etapa, outras, unica }: { etapa: Etapa; outras: Etapa[]; u
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-center gap-2 rounded-ui border border-borda bg-superficie p-1.5 ${isDragging ? 'z-10 shadow-flutuante' : ''}`}
+      className={cn(
+        'relative flex items-center gap-2 rounded-ui border border-borda bg-superficie p-1.5',
+        isDragging && 'z-10 shadow-flutuante',
+      )}
     >
       <button
         type="button"
         aria-label={`Reordenar ${etapa.nome}`}
-        className="inline-flex size-8 shrink-0 cursor-grab items-center justify-center rounded-[6px] text-texto-3 hover:bg-hover active:cursor-grabbing"
+        className="inline-flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-ui text-texto-3 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco active:cursor-grabbing pointer-coarse:size-11"
         {...attributes}
         {...listeners}
       >
         <GripVertical className="size-4" />
       </button>
+      <span
+        aria-hidden
+        title="Cor da coluna no quadro"
+        className="size-2.5 shrink-0 rounded-full"
+        style={{ backgroundColor: cor, boxShadow: `0 0 0 3px ${corTransparente(cor, 13)}` }}
+      />
       <Input
-        aria-label="Nome da etapa"
-        className="h-8"
+        aria-label={`Nome da etapa ${etapa.nome}`}
+        className="h-8 min-w-0"
         value={nome}
         maxLength={60}
         onChange={(e) => setNome(e.target.value)}
@@ -211,13 +266,16 @@ function LinhaEtapa({ etapa, outras, unica }: { etapa: Etapa; outras: Etapa[]; u
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
       <Select value={etapa.tipo} onValueChange={(v) => editar.mutate({ id: etapa.id, tipo: v as EtapaTipo })}>
-        <SelectTrigger aria-label="Tipo da etapa" className="h-8 w-32 shrink-0">
+        <SelectTrigger aria-label={`Tipo da etapa ${etapa.nome}`} className="h-8 w-28 shrink-0">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {(Object.keys(ROTULO_TIPO) as EtapaTipo[]).map((t) => (
             <SelectItem key={t} value={t}>
-              {ROTULO_TIPO[t]}
+              <span className="inline-flex items-center gap-2">
+                <PontoTipo tipo={t} />
+                {ROTULO_TIPO[t]}
+              </span>
             </SelectItem>
           ))}
         </SelectContent>
@@ -226,9 +284,10 @@ function LinhaEtapa({ etapa, outras, unica }: { etapa: Etapa; outras: Etapa[]; u
         variant="fantasma"
         tamanho="icone-sm"
         aria-label={`Excluir etapa ${etapa.nome}`}
-        disabled={unica || verificando}
+        disabled={unica}
+        carregando={verificando}
         onClick={() => void pedirExclusao()}
-        className="hover:text-perigo"
+        className="hover:text-perigo-texto"
       >
         <Trash2 />
       </Button>
@@ -244,7 +303,8 @@ function LinhaEtapa({ etapa, outras, unica }: { etapa: Etapa; outras: Etapa[]; u
         }
         rotuloConfirmar="Excluir"
         destrutivo
-        carregando={excluir.isPending || (Boolean(exclusao?.leads) && !destino)}
+        carregando={excluir.isPending}
+        desabilitado={Boolean(exclusao?.leads) && !destino}
         aoConfirmar={() =>
           excluir.mutate(
             { id: etapa.id, moverPara: exclusao && exclusao.leads > 0 ? destino : undefined },
@@ -313,7 +373,7 @@ function NovoFunilForm({ aoMudar, aoCriado }: { aoMudar: (v: boolean) => void; a
           <Button variant="secundaria" onClick={() => aoMudar(false)}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={criar.isPending}>
+          <Button type="submit" disabled={!nome.trim()} carregando={criar.isPending}>
             Criar
           </Button>
         </div>

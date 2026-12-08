@@ -63,7 +63,7 @@ const conversa: ConversaItem = {
   nao_lidas: 3,
   ultima_mensagem_em: new Date(2026, 11, 8, 9, 5).toISOString(),
   ultima_mensagem_previa: 'Oi, quero um orçamento',
-  lead: { id: 'l1', nome: null, telefone: '5511987654321', lead_tags: [] },
+  lead: { id: 'l1', nome: null, telefone: '5511987654321', foto_path: null, lead_tags: [] },
 }
 
 const tag = (id: string, nome: string): Tag => ({ id, nome, cor: 'azul', conta_id: 'x', criado_em: '' })

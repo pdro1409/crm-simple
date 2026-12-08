@@ -14,10 +14,13 @@ export function CaixaEnvio({
   aoEnviarTexto,
   aoEnviarArquivo,
   desabilitado,
+  motivoDesabilitado,
 }: {
-  aoEnviarTexto: (texto: string) => void
+  /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
+  aoEnviarTexto: (texto: string) => void | Promise<unknown>
   aoEnviarArquivo: (arquivo: File, tipo: TipoArquivo) => void
   desabilitado?: boolean
+  motivoDesabilitado?: string
 }) {
   const [texto, setTexto] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
@@ -42,8 +45,9 @@ export function CaixaEnvio({
   function enviar() {
     const limpo = texto.trim()
     if (!limpo || desabilitado) return
-    aoEnviarTexto(limpo)
+    const resultado = aoEnviarTexto(limpo)
     setTexto('')
+    if (resultado) resultado.catch(() => setTexto((atual) => (atual.trim() ? atual : limpo)))
   }
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -76,16 +80,35 @@ export function CaixaEnvio({
 
   if (gravador.estado === 'gravando') {
     return (
-      <div className="flex items-center gap-2 border-t border-borda bg-superficie px-3 py-2.5">
-        <Button variant="fantasma" tamanho="icone" aria-label="Cancelar gravação" onClick={gravador.cancelar}>
+      <div className="flex min-h-16 items-center gap-2 border-t border-borda bg-superficie-2 px-3 py-2.5">
+        <Button
+          variant="fantasma"
+          tamanho="icone"
+          aria-label="Cancelar gravação"
+          onClick={gravador.cancelar}
+          className="rounded-full text-texto-2 hover:text-perigo"
+        >
           <Trash2 />
         </Button>
-        <div className="flex flex-1 items-center gap-2" role="status" aria-live="polite">
-          <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-perigo" />
+        <div
+          className="flex h-11 flex-1 items-center gap-3 rounded-full bg-superficie px-4 shadow-ui"
+          role="status"
+          aria-live="polite"
+        >
+          <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-gravando" />
           <span className="font-medium tabular-nums">{duracao(gravador.segundos)}</span>
           <span className="text-[13px] text-texto-3">Gravando</span>
+          <span aria-hidden className="ml-auto hidden h-4 flex-1 items-center gap-[3px] overflow-hidden sm:flex">
+            {Array.from({ length: 28 }, (_, i) => (
+              <span
+                key={i}
+                className="w-[3px] shrink-0 animate-pulse rounded-full bg-borda-forte"
+                style={{ height: `${30 + ((i * 37) % 70)}%`, animationDelay: `${(i % 7) * 120}ms` }}
+              />
+            ))}
+          </span>
         </div>
-        <Button tamanho="icone" aria-label="Enviar áudio" onClick={() => void enviarAudio()}>
+        <Button tamanho="icone" aria-label="Enviar áudio" onClick={() => void enviarAudio()} className="size-11 rounded-full [&_svg]:size-5">
           <SendHorizontal />
         </Button>
       </div>
@@ -95,7 +118,7 @@ export function CaixaEnvio({
   const temTexto = texto.trim().length > 0
 
   return (
-    <div className="flex items-end gap-1.5 border-t border-borda bg-superficie px-3 py-2.5">
+    <div className="flex min-h-16 items-end gap-1.5 border-t border-borda bg-superficie-2 px-3 py-2.5">
       <input
         ref={inputArquivo}
         type="file"
@@ -110,6 +133,7 @@ export function CaixaEnvio({
         aria-label="Anexar arquivo"
         disabled={desabilitado}
         onClick={() => inputArquivo.current?.click()}
+        className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
       >
         <Paperclip />
       </Button>
@@ -120,14 +144,14 @@ export function CaixaEnvio({
         disabled={desabilitado}
         onChange={(e) => setTexto(e.target.value)}
         onKeyDown={aoTeclar}
-        placeholder="Mensagem"
+        placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : 'Digite uma mensagem'}
         aria-label="Mensagem"
         className={cn(
-          'max-h-40 min-h-9 flex-1 resize-none rounded-ui border border-borda bg-superficie-2 px-3 py-[7px] text-sm leading-5 placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/20',
+          'max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-transparent bg-superficie px-4 py-[11px] text-[15px] leading-5 shadow-ui placeholder:text-texto-3 focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:opacity-70',
         )}
       />
       {temTexto ? (
-        <Button tamanho="icone" aria-label="Enviar" onClick={enviar} disabled={desabilitado}>
+        <Button tamanho="icone" aria-label="Enviar" onClick={enviar} disabled={desabilitado} className="size-11 rounded-full [&_svg]:size-5">
           <SendHorizontal />
         </Button>
       ) : (
@@ -137,6 +161,7 @@ export function CaixaEnvio({
           aria-label="Gravar áudio"
           disabled={desabilitado || gravador.estado === 'pedindo'}
           onClick={() => void gravador.iniciar()}
+          className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
         >
           <Mic />
         </Button>

@@ -1,57 +1,45 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { MessageSquare } from 'lucide-react'
+import { Clock3, LogOut, MailCheck } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Campo, Input } from '@/components/ui/input'
+import { AvisoErro, Campo, Input, InputSenha } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { api, mensagemDeErro } from '@/lib/api'
+import { linkAuthAtual, varianteDefinirSenha } from '@/lib/link-auth'
 import { supabase } from '@/lib/supabase'
-import { sair, useSessao } from './sessao'
+import {
+  MENSAGEM_LOGIN,
+  mensagemErroNovaSenha,
+  motivoErroLogin,
+  resultadoEsqueciSenha,
+  SENHA_MINIMA,
+  validarSenhas,
+  type ErrosSenha,
+  type MotivoErroLogin,
+} from './erros'
+import { MolduraAuth } from './MolduraAuth'
+import { sair, useNomeConta, useSessao } from './sessao'
 
-function Moldura({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape?: ReactNode }) {
+const classeLink = 'font-medium text-primaria-texto underline-offset-4 hover:underline'
+
+function Aviso({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center gap-2">
-          <span className="inline-flex size-8 items-center justify-center rounded-ui bg-primaria text-sobre-primaria">
-            <MessageSquare className="size-4" aria-hidden />
-          </span>
-          <span className="text-[15px] font-semibold">CRM</span>
-        </div>
-        <div className="rounded-ui border border-borda bg-superficie p-6 shadow-ui">
-          <h1 className="mb-5 text-lg font-semibold">{titulo}</h1>
-          {children}
-        </div>
-        {rodape ? <p className="mt-4 text-center text-[13px] text-texto-2">{rodape}</p> : null}
-      </div>
-    </main>
+    <div role="status" className="mb-5 flex items-start gap-2 rounded-ui border border-aviso-borda bg-aviso-suave px-3 py-2.5 text-[13px] text-aviso-texto">
+      <Clock3 className="mt-px size-4 shrink-0" aria-hidden />
+      {children}
+    </div>
   )
-}
-
-function Erro({ texto }: { texto: string | null }) {
-  if (!texto) return null
-  return (
-    <p role="alert" className="rounded-ui bg-perigo-suave px-3 py-2 text-[13px] text-perigo-texto">
-      {texto}
-    </p>
-  )
-}
-
-function traduzirErroAuth(msg: string): string {
-  const m = msg.toLowerCase()
-  if (m.includes('invalid login')) return 'E-mail ou senha incorretos.'
-  if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.'
-  if (m.includes('already registered')) return 'Este e-mail já tem cadastro. Entre.'
-  if (m.includes('password should be')) return 'A senha precisa ter ao menos 6 caracteres.'
-  return msg
 }
 
 export function EntrarPagina() {
+  const { expirou, limparExpirou } = useSessao()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
+  const [erro, setErro] = useState<MotivoErroLogin | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [reenviando, setReenviando] = useState(false)
+  const campoSenha = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const local = useLocation()
   const de = (local.state as { de?: string } | null)?.de
@@ -62,223 +50,288 @@ export function EntrarPagina() {
     setEnviando(true)
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha })
     setEnviando(false)
-    if (error) return setErro(traduzirErroAuth(error.message))
+    if (error) {
+      const motivo = motivoErroLogin(error)
+      setErro(motivo)
+      if (motivo === 'credenciais') {
+        setSenha('')
+        campoSenha.current?.focus()
+      }
+      return
+    }
+    limparExpirou()
     navigate(de && de !== '/entrar' ? de : '/mensagens', { replace: true })
   }
 
+  async function reenviarConfirmacao() {
+    setReenviando(true)
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() })
+    setReenviando(false)
+    if (error) toast.error(motivoErroLogin(error) === 'muitas_tentativas' ? MENSAGEM_LOGIN.muitas_tentativas : 'Não foi possível reenviar.')
+    else toast.success('E-mail reenviado. Confira sua caixa de entrada.')
+  }
+
   return (
-    <Moldura
-      titulo="Entrar"
-      rodape={
-        <>
-          Sem conta?{' '}
-          <Link className="font-medium text-primaria-texto hover:underline" to="/criar-conta">
-            Criar conta
-          </Link>
-        </>
-      }
-    >
+    <MolduraAuth titulo="Entrar" descricao="Use o e-mail e a senha do seu acesso.">
+      {expirou ? <Aviso>Sua sessão expirou. Entre de novo.</Aviso> : null}
       <form className="flex flex-col gap-4" onSubmit={enviar}>
         <Campo rotulo="E-mail" htmlFor="email">
-          <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Campo>
-        <Campo rotulo="Senha" htmlFor="senha">
           <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            required
+            autoFocus
+            disabled={enviando}
+            placeholder="voce@empresa.com.br"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Campo>
+        <Campo
+          rotulo="Senha"
+          htmlFor="senha"
+          extra={
+            <Link to="/esqueci-senha" className={`text-[13px] ${classeLink}`}>
+              Esqueci minha senha
+            </Link>
+          }
+        >
+          <InputSenha
+            ref={campoSenha}
             id="senha"
-            type="password"
             autoComplete="current-password"
             required
+            disabled={enviando}
+            aria-invalid={erro === 'credenciais' || undefined}
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
           />
         </Campo>
-        <Erro texto={erro} />
-        <Button type="submit" disabled={enviando}>
-          {enviando ? <Spinner className="text-white" /> : null}
+        {erro ? (
+          <AvisoErro texto={MENSAGEM_LOGIN[erro]}>
+            {erro === 'email_nao_confirmado' ? (
+              <Button
+                variant="link"
+                className="ml-1 text-[13px] text-perigo-texto"
+                onClick={() => void reenviarConfirmacao()}
+                disabled={reenviando || !email.trim()}
+              >
+                {reenviando ? 'Reenviando…' : 'Reenviar e-mail'}
+              </Button>
+            ) : null}
+          </AvisoErro>
+        ) : null}
+        <Button type="submit" tamanho="lg" className="mt-1 w-full" carregando={enviando} textoCarregando="Entrando…">
           Entrar
         </Button>
       </form>
-    </Moldura>
+    </MolduraAuth>
   )
 }
 
-export function CriarContaPagina() {
-  const { sessao, carregandoSessao } = useSessao()
-  const [nome, setNome] = useState('')
-  const [nomeConta, setNomeConta] = useState('')
+export function EsqueciSenhaPagina() {
   const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
+  const [estado, setEstado] = useState<'form' | 'enviando' | 'enviado'>('form')
   const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
-  const [confirmarEmail, setConfirmarEmail] = useState(false)
-  const navigate = useNavigate()
-  const qc = useQueryClient()
-
-  if (carregandoSessao) return null
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setErro(null)
-    setEnviando(true)
-    try {
-      if (!sessao) {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password: senha })
-        if (error) throw new Error(traduzirErroAuth(error.message))
-        if (!data.session) {
-          setConfirmarEmail(true)
-          return
-        }
-      }
-      await api.post('/api/contas', { nomeConta: nomeConta.trim(), nome: nome.trim() })
-      await qc.invalidateQueries({ queryKey: ['eu'] })
-      navigate('/mensagens', { replace: true })
-    } catch (e) {
-      setErro(mensagemDeErro(e))
-    } finally {
-      setEnviando(false)
-    }
+    setEstado('enviando')
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/definir-senha`,
+    })
+    const resultado = resultadoEsqueciSenha(error)
+    if (resultado === 'enviado') return setEstado('enviado')
+    setEstado('form')
+    setErro(resultado === 'muitas_tentativas' ? MENSAGEM_LOGIN.muitas_tentativas : MENSAGEM_LOGIN.rede)
   }
 
-  if (confirmarEmail) {
+  const voltar = (
+    <Link to="/entrar" className={classeLink}>
+      Voltar para o login
+    </Link>
+  )
+
+  if (estado === 'enviado') {
     return (
-      <Moldura titulo="Confirme seu e-mail">
-        <p className="text-[13px] text-texto-2">
-          Enviamos um link para <strong className="text-texto">{email}</strong>. Depois de confirmar, entre para terminar o
-          cadastro.
-        </p>
-        <Button asChild className="mt-5 w-full">
-          <Link to="/entrar">Ir para entrar</Link>
-        </Button>
-      </Moldura>
+      <MolduraAuth titulo="Confira seu e-mail" rodape={voltar}>
+        <div role="status" className="flex items-start gap-3 rounded-ui border border-sucesso-borda bg-sucesso-suave px-3.5 py-3 text-[13px] text-sucesso-texto">
+          <MailCheck className="mt-px size-4 shrink-0" aria-hidden />
+          <p>Se esse e-mail tiver acesso, você vai receber um link em alguns minutos.</p>
+        </div>
+        <p className="mt-4 text-[13px] text-texto-2">Não chegou? Olhe a caixa de spam ou peça de novo daqui a pouco.</p>
+      </MolduraAuth>
     )
   }
 
   return (
-    <Moldura
-      titulo={sessao ? 'Criar sua conta' : 'Criar conta'}
-      rodape={
-        sessao ? (
-          <>
-            Entrou com {sessao.user.email}.{' '}
-            <button type="button" className="font-medium text-primaria-texto hover:underline" onClick={() => void sair()}>
-              Sair
-            </button>
-          </>
-        ) : (
-          <>
-            Já tem conta?{' '}
-            <Link className="font-medium text-primaria-texto hover:underline" to="/entrar">
-              Entrar
-            </Link>
-          </>
-        )
-      }
-    >
+    <MolduraAuth titulo="Esqueci minha senha" descricao="Enviamos um link para você criar uma senha nova." rodape={voltar}>
       <form className="flex flex-col gap-4" onSubmit={enviar}>
-        <Campo rotulo="Seu nome" htmlFor="nome">
-          <Input id="nome" autoComplete="name" required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} />
+        <Campo rotulo="E-mail" htmlFor="email">
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            required
+            autoFocus
+            disabled={estado === 'enviando'}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </Campo>
-        <Campo rotulo="Nome da empresa" htmlFor="nomeConta">
-          <Input id="nomeConta" required maxLength={120} value={nomeConta} onChange={(e) => setNomeConta(e.target.value)} />
-        </Campo>
-        {!sessao ? (
-          <>
-            <Campo rotulo="E-mail" htmlFor="email">
-              <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </Campo>
-            <Campo rotulo="Senha" htmlFor="senha" dica="Mínimo de 6 caracteres">
-              <Input
-                id="senha"
-                type="password"
-                autoComplete="new-password"
-                minLength={6}
-                required
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-              />
-            </Campo>
-          </>
-        ) : null}
-        <Erro texto={erro} />
-        <Button type="submit" disabled={enviando}>
-          {enviando ? <Spinner className="text-white" /> : null}
-          Criar conta
+        <AvisoErro texto={erro} />
+        <Button type="submit" tamanho="lg" className="mt-1 w-full" carregando={estado === 'enviando'} textoCarregando="Enviando…">
+          Enviar link
         </Button>
       </form>
-    </Moldura>
+    </MolduraAuth>
   )
 }
 
 export function DefinirSenhaPagina() {
   const { sessao, carregandoSessao } = useSessao()
-  const [senha, setSenha] = useState('')
-  const [confirmacao, setConfirmacao] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState(false)
-  const navigate = useNavigate()
+  const variante = varianteDefinirSenha(linkAuthAtual(), Boolean(sessao))
+  const nomeConta = useNomeConta(!carregandoSessao && variante === 'convite')
 
   if (carregandoSessao) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Spinner className="size-6" />
-      </div>
+      <MolduraAuth titulo="Definir senha">
+        <div className="flex justify-center py-10">
+          <Spinner className="size-6" rotulo="Carregando" />
+        </div>
+      </MolduraAuth>
     )
   }
 
-  if (!sessao) {
+  if (variante === 'expirado') {
     return (
-      <Moldura titulo="Link inválido">
-        <p className="text-[13px] text-texto-2">O link expirou ou já foi usado. Peça um novo convite ao administrador.</p>
-        <Button asChild variant="secundaria" className="mt-5 w-full">
-          <Link to="/entrar">Ir para entrar</Link>
-        </Button>
-      </Moldura>
+      <MolduraAuth titulo="Link expirado">
+        <AvisoErro texto="Este link expirou. Peça um novo ao administrador ou use 'Esqueci minha senha'." />
+        <div className="mt-5 flex flex-col gap-2">
+          <Button asChild tamanho="lg" className="w-full">
+            <Link to="/esqueci-senha">Esqueci minha senha</Link>
+          </Button>
+          <Button asChild variant="secundaria" tamanho="lg" className="w-full">
+            <Link to="/entrar">Voltar para o login</Link>
+          </Button>
+        </div>
+      </MolduraAuth>
     )
   }
+
+  const convite = variante === 'convite'
+  return (
+    <MolduraAuth
+      titulo={convite ? 'Crie sua senha' : 'Nova senha'}
+      descricao={
+        <>
+          {convite && nomeConta.data ? (
+            <>
+              Acesso à <strong className="font-semibold text-texto">{nomeConta.data}</strong>
+              <br />
+            </>
+          ) : null}
+          <span className="text-texto-3">{sessao?.user.email}</span>
+        </>
+      }
+    >
+      <FormNovaSenha rotuloBotao={convite ? 'Salvar e entrar' : 'Salvar nova senha'} />
+    </MolduraAuth>
+  )
+}
+
+function FormNovaSenha({ rotuloBotao }: { rotuloBotao: string }) {
+  const [senha, setSenha] = useState('')
+  const [confirmacao, setConfirmacao] = useState('')
+  const [erros, setErros] = useState<ErrosSenha>({})
+  const [erroGeral, setErroGeral] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const navigate = useNavigate()
+  const qc = useQueryClient()
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
-    setErro(null)
-    if (senha !== confirmacao) return setErro('As senhas não conferem.')
+    setErroGeral(null)
+    const v = validarSenhas(senha, confirmacao)
+    setErros(v)
+    if (v.senha || v.confirmacao) return
     setEnviando(true)
     const { error } = await supabase.auth.updateUser({ password: senha })
     setEnviando(false)
-    if (error) return setErro(traduzirErroAuth(error.message))
+    if (error) return setErroGeral(mensagemErroNovaSenha(error))
+    await qc.invalidateQueries({ queryKey: ['eu'] })
     navigate('/mensagens', { replace: true })
   }
 
   return (
-    <Moldura titulo="Definir senha">
-      <p className="-mt-3 mb-4 text-[13px] text-texto-2">{sessao.user.email}</p>
-      <form className="flex flex-col gap-4" onSubmit={enviar}>
-        <Campo rotulo="Nova senha" htmlFor="senha" dica="Mínimo de 6 caracteres">
-          <Input
-            id="senha"
-            type="password"
-            autoComplete="new-password"
-            minLength={6}
-            required
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-          />
-        </Campo>
-        <Campo rotulo="Repita a senha" htmlFor="confirmacao">
-          <Input
-            id="confirmacao"
-            type="password"
-            autoComplete="new-password"
-            minLength={6}
-            required
-            value={confirmacao}
-            onChange={(e) => setConfirmacao(e.target.value)}
-          />
-        </Campo>
-        <Erro texto={erro} />
-        <Button type="submit" disabled={enviando}>
-          {enviando ? <Spinner className="text-white" /> : null}
-          Salvar e entrar
-        </Button>
-      </form>
-    </Moldura>
+    <form className="flex flex-col gap-4" onSubmit={enviar} noValidate>
+      <Campo rotulo="Senha" htmlFor="senha" erro={erros.senha} dica={`Mínimo de ${SENHA_MINIMA} caracteres`}>
+        <InputSenha
+          id="senha"
+          autoComplete="new-password"
+          autoFocus
+          disabled={enviando}
+          aria-invalid={Boolean(erros.senha) || undefined}
+          aria-describedby={erros.senha ? 'senha-erro' : 'senha-dica'}
+          value={senha}
+          onChange={(e) => {
+            setSenha(e.target.value)
+            if (erros.senha && e.target.value.length >= SENHA_MINIMA) setErros((x) => ({ ...x, senha: undefined }))
+          }}
+        />
+      </Campo>
+      <Campo rotulo="Confirmar senha" htmlFor="confirmacao" erro={erros.confirmacao}>
+        <InputSenha
+          id="confirmacao"
+          autoComplete="new-password"
+          disabled={enviando}
+          aria-invalid={Boolean(erros.confirmacao) || undefined}
+          aria-describedby={erros.confirmacao ? 'confirmacao-erro' : undefined}
+          value={confirmacao}
+          onChange={(e) => {
+            setConfirmacao(e.target.value)
+            if (erros.confirmacao && e.target.value === senha) setErros((x) => ({ ...x, confirmacao: undefined }))
+          }}
+        />
+      </Campo>
+      <AvisoErro texto={erroGeral} />
+      <Button type="submit" tamanho="lg" className="mt-1 w-full" carregando={enviando} textoCarregando="Salvando…">
+        {rotuloBotao}
+      </Button>
+    </form>
+  )
+}
+
+/** Usuário logado sem conta vinculada (`/api/eu` responde 403). */
+export function SemAcessoPagina() {
+  const { sessao } = useSessao()
+  const [saindo, setSaindo] = useState(false)
+  return (
+    <MolduraAuth titulo="Acesso pendente">
+      <div role="status" className="rounded-ui border border-aviso-borda bg-aviso-suave px-3.5 py-3 text-[13px] text-aviso-texto">
+        Seu acesso ainda não foi liberado. Fale com o administrador da sua empresa.
+      </div>
+      {sessao?.user.email ? (
+        <p className="mt-4 text-[13px] text-texto-2">
+          Você entrou como <span className="font-medium text-texto">{sessao.user.email}</span>.
+        </p>
+      ) : null}
+      <Button
+        variant="secundaria"
+        tamanho="lg"
+        className="mt-5 w-full"
+        carregando={saindo}
+        onClick={() => {
+          setSaindo(true)
+          void sair().finally(() => setSaindo(false))
+        }}
+      >
+        <LogOut /> Sair
+      </Button>
+    </MolduraAuth>
   )
 }

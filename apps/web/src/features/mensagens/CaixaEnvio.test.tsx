@@ -42,6 +42,22 @@ beforeEach(() => {
 })
 
 describe('CaixaEnvio', () => {
+  it('se o envio devolve promessa rejeitada, o texto volta para a caixa', async () => {
+    const aoEnviarTexto = vi.fn().mockRejectedValue(new Error('409'))
+    render(<CaixaEnvio aoEnviarTexto={aoEnviarTexto} aoEnviarArquivo={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Mensagem'), 'Texto importante{Enter}')
+    expect(aoEnviarTexto).toHaveBeenCalledWith('Texto importante')
+    await screen.findByDisplayValue('Texto importante')
+  })
+
+  it('promessa resolvida: a caixa fica limpa', async () => {
+    const aoEnviarTexto = vi.fn().mockResolvedValue('ok')
+    render(<CaixaEnvio aoEnviarTexto={aoEnviarTexto} aoEnviarArquivo={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Mensagem'), 'Oi{Enter}')
+    await act(async () => {})
+    expect(screen.getByLabelText('Mensagem')).toHaveValue('')
+  })
+
   it('Enter envia e limpa; Shift+Enter quebra linha', async () => {
     const aoEnviarTexto = vi.fn()
     render(<CaixaEnvio aoEnviarTexto={aoEnviarTexto} aoEnviarArquivo={vi.fn()} />)

@@ -7,6 +7,7 @@ import {
   nomeOuTelefone,
   previaMensagem,
   rotuloDia,
+  tempoCurto,
   tempoRelativo,
 } from './formato'
 
@@ -116,5 +117,41 @@ describe('duracao', () => {
   it('m:ss', () => {
     expect(duracao(0)).toBe('0:00')
     expect(duracao(65)).toBe('1:05')
+  })
+})
+
+describe('tempoCurto (último contato no card)', () => {
+  // Horário local, como a tela mostra.
+  const agora = new Date(2026, 11, 8, 14, 30)
+  const antes = (ms: number) => new Date(agora.getTime() - ms)
+
+  it('agora, minutos e horas', () => {
+    expect(tempoCurto(antes(20_000), agora)).toBe('agora')
+    expect(tempoCurto(antes(12 * 60_000), agora)).toBe('12m')
+    expect(tempoCurto(antes(59 * 60_000 + 59_000), agora)).toBe('59m')
+    expect(tempoCurto(antes(3 * 3_600_000), agora)).toBe('3h')
+  })
+
+  it('menos de 24 h ainda é hora, mesmo que tenha sido ontem', () => {
+    const madrugada = new Date(2026, 11, 8, 1, 0)
+    expect(tempoCurto(new Date(2026, 11, 7, 22, 0), madrugada)).toBe('3h')
+  })
+
+  it('ontem e dias', () => {
+    expect(tempoCurto(new Date(2026, 11, 7, 9, 0), agora)).toBe('ontem')
+    expect(tempoCurto(new Date(2026, 11, 3, 18, 0), agora)).toBe('5d')
+    expect(tempoCurto(new Date(2026, 11, 2, 18, 0), agora)).toBe('6d')
+  })
+
+  it('uma semana ou mais: dia e mês; outro ano leva o ano', () => {
+    expect(tempoCurto(new Date(2026, 11, 1, 10, 0), agora)).toBe('1 dez')
+    expect(tempoCurto(new Date(2026, 2, 15, 10, 0), agora)).toBe('15 mar')
+    expect(tempoCurto(new Date(2025, 11, 8, 10, 0), agora)).toBe('8 dez 25')
+  })
+
+  it('vazio, inválido ou no futuro', () => {
+    expect(tempoCurto(null, agora)).toBe('')
+    expect(tempoCurto('não é data', agora)).toBe('')
+    expect(tempoCurto(new Date(agora.getTime() + 60_000), agora)).toBe('agora')
   })
 })

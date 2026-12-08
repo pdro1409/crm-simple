@@ -29,7 +29,11 @@ export interface OpcoesUrlSegura {
 }
 
 export class ErroUrlInsegura extends Error {
-  constructor(mensagem: string) {
+  /** true quando o DNS falhou (pode ser passageiro); false quando a URL ou o IP são proibidos. */
+  constructor(
+    mensagem: string,
+    readonly dnsFalhou = false,
+  ) {
     super(mensagem);
     this.name = 'ErroUrlInsegura';
   }
@@ -91,8 +95,13 @@ export function ipProibido(ip: string): boolean {
   return true;
 }
 
+export interface FormatoUrl {
+  /** Aceita query string (URL de foto do CDN do WhatsApp, que vem assinada na query). Fragmento nunca. */
+  permitirQuery?: boolean;
+}
+
 /** Confere o formato da URL. Não faz I/O. */
-export function conferirFormatoUrl(bruta: string): URL {
+export function conferirFormatoUrl(bruta: string, formato: FormatoUrl = {}): URL {
   let url: URL;
   try {
     url = new URL(bruta);
@@ -103,7 +112,8 @@ export function conferirFormatoUrl(bruta: string): URL {
     throw new ErroUrlInsegura('A URL precisa usar http ou https.');
   }
   if (url.username || url.password) throw new ErroUrlInsegura('A URL não pode ter usuário ou senha.');
-  if (url.search || url.hash || bruta.includes('?') || bruta.includes('#')) {
+  if (url.hash || bruta.includes('#')) throw new ErroUrlInsegura('A URL não pode ter fragmento.');
+  if (!formato.permitirQuery && (url.search || bruta.includes('?'))) {
     throw new ErroUrlInsegura('A URL não pode ter query string nem fragmento.');
   }
   if (!url.hostname) throw new ErroUrlInsegura('URL sem host.');
@@ -127,8 +137,9 @@ function hostSemColchetes(url: URL): string {
 export async function resolverUrlSegura(
   bruta: string,
   opcoes: OpcoesUrlSegura = {},
+  formato: FormatoUrl = {},
 ): Promise<{ url: URL; endereco: EnderecoResolvido }> {
-  const url = conferirFormatoUrl(bruta);
+  const url = conferirFormatoUrl(bruta, formato);
   const host = hostSemColchetes(url);
   const literal = isIP(host);
   let enderecos: EnderecoResolvido[];
@@ -138,10 +149,10 @@ export async function resolverUrlSegura(
     try {
       enderecos = await (opcoes.resolver ?? resolverPadrao)(host);
     } catch {
-      throw new ErroUrlInsegura('Não foi possível resolver o endereço da URL.');
+      throw new ErroUrlInsegura('Não foi possível resolver o endereço da URL.', true);
     }
   }
-  if (enderecos.length === 0) throw new ErroUrlInsegura('Não foi possível resolver o endereço da URL.');
+  if (enderecos.length === 0) throw new ErroUrlInsegura('Não foi possível resolver o endereço da URL.', true);
   if (!opcoes.permitirPrivada && enderecos.some((e) => ipProibido(e.address))) {
     throw new ErroUrlInsegura('A URL aponta para um endereço de rede interna, que não é permitido.');
   }

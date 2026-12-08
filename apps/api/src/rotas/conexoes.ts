@@ -10,7 +10,7 @@ import { descreverErro } from '../log.js';
 import { escaparLike } from './contas.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 import { conexaoDaConta, provedorDaConexao, urlWebhook } from '../whatsapp/conexao.js';
-import type { DadosConexaoProvedor, EstadoConexao } from '../whatsapp/provedor.js';
+import { ErroProvedor, type DadosConexaoProvedor, type EstadoConexao } from '../whatsapp/provedor.js';
 import { ErroUrlInsegura, resolverUrlSegura } from '../whatsapp/url-segura.js';
 
 const MSG_INSTANCIA_EM_USO = 'Esta instância já está ligada a outra conexão.';
@@ -22,10 +22,37 @@ function mapearDuplicada(e: unknown): unknown {
   return e;
 }
 
+/**
+ * URL base da Evolution. Quem cola a URL do painel (`https://evo.exemplo.com/manager/...`)
+ * recebe a base da API: a Evolution v2 responde 404 nesse caminho. Query continua recusada adiante.
+ */
+export function normalizarUrlEvolution(u: string): string {
+  const url = new URL(u);
+  const i = url.pathname.search(/\/manager(\/|$)/i);
+  if (i >= 0) url.pathname = url.pathname.slice(0, i);
+  return url.toString().replace(/\/+(?=$|[?#])/, '');
+}
+
 const urlEvolution = z
   .url({ protocol: /^https?$/ })
   .max(500)
-  .transform((u) => u.replace(/\/+$/, ''));
+  .transform(normalizarUrlEvolution);
+
+/** Traduz a falha do teste da Evolution numa mensagem que diz o que conferir. */
+export function erroTesteEvolution(e: unknown, instancia: string) {
+  if (e instanceof ErroProvedor && e.tipo === 'http') {
+    if (e.status === 401 || e.status === 403)
+      return invalido('token_recusado', 'A Evolution recusou o token. Use o token da instância (ou a API key global da Evolution).');
+    if (e.status === 404)
+      return invalido(
+        'instancia_nao_encontrada',
+        `A instância "${instancia}" não foi encontrada nessa Evolution. Confira o nome exatamente como aparece no painel (maiúsculas contam) e se a URL é a base da API, sem /manager.`,
+      );
+  }
+  if (e instanceof ErroProvedor && (e.tipo === 'rede' || e.tipo === 'timeout' || e.tipo === 'url_bloqueada'))
+    return invalido('evolution_inacessivel', 'Não foi possível acessar a Evolution nessa URL. Confira o endereço e se o servidor está no ar.');
+  return invalido('evolution_inacessivel', 'Não foi possível acessar a instância na Evolution. Confira a URL, a instância e o token.');
+}
 
 const corpoCriar = z.object({
   nome: texto(80),
@@ -43,7 +70,33 @@ const corpoEditar = z.object({
   funilEntradaId: esquemaUuid.optional(),
 });
 
-const corpoUsuarios = z.object({ usuarioIds: z.array(esquemaUuid).max(1000) });
+const corpoUsuarios = z.union([
+  z.object({
+    usuarios: z
+      .array(
+        z.object({
+          usuarioId: esquemaUuid,
+          verTodas: z.boolean(),
+          iniciarConversa: z.boolean(),
+          transferir: z.boolean(),
+        }),
+      )
+      .max(1000),
+  }),
+  // Formato antigo: só a lista de ids, todos com o perfil Atendente (só ver).
+  z.object({ usuarioIds: z.array(esquemaUuid).max(1000) }),
+]);
+
+type AcessoUsuario = { usuarioId: string; verTodas: boolean; iniciarConversa: boolean; transferir: boolean };
+
+/** Normaliza o corpo (novo ou antigo) numa lista sem usuário repetido (vale o último). */
+function acessosDoCorpo(corpo: z.infer<typeof corpoUsuarios>): AcessoUsuario[] {
+  const lista: AcessoUsuario[] =
+    'usuarios' in corpo
+      ? corpo.usuarios
+      : corpo.usuarioIds.map((usuarioId) => ({ usuarioId, verTodas: false, iniciarConversa: false, transferir: false }));
+  return [...new Map(lista.map((u) => [u.usuarioId, u])).values()];
+}
 
 export function rotasConexoes(deps: Deps): Router {
   const r = Router();
@@ -82,7 +135,7 @@ export function rotasConexoes(deps: Deps): Router {
       estado = await provedor.estado();
     } catch (e) {
       deps.log.warn('teste da Evolution falhou', { conexaoId, ...descreverErro(e) });
-      throw invalido('evolution_inacessivel', 'Não foi possível acessar a instância na Evolution. Confira a URL, a instância e o token.');
+      throw erroTesteEvolution(e, dados.instancia);
     }
     try {
       await provedor.configurarWebhook(urlWebhook(deps.config.apiUrl, conexaoId, tokenWebhook), tokenWebhook);
@@ -265,10 +318,12 @@ export function rotasConexoes(deps: Deps): Router {
     res.json(await salvarEstado(deps, conexao.id, membro.contaId, estado));
   });
 
+  /** Substitui as linhas de acesso da conexão. Só admin (o router inteiro exige admin). */
   r.put('/conexoes/:id/usuarios', async (req, res) => {
     const membro = membroDe(res);
     const conexao = await conexaoDaConta(deps, membro.contaId, idDe(req));
-    const ids = [...new Set(validar(corpoUsuarios, req.body).usuarioIds)];
+    const acessos = acessosDoCorpo(validar(corpoUsuarios, req.body));
+    const ids = acessos.map((a) => a.usuarioId);
     if (ids.length > 0) {
       const membros = ok(
         await deps.supabase.from('membros').select('usuario_id').eq('conta_id', membro.contaId).in('usuario_id', ids),
@@ -282,14 +337,21 @@ export function rotasConexoes(deps: Deps): Router {
         .eq('conexao_id', conexao.id)
         .eq('conta_id', membro.contaId),
     );
-    if (ids.length > 0) {
+    if (acessos.length > 0) {
       ok(
-        await deps.supabase
-          .from('usuario_conexoes')
-          .insert(ids.map((u) => ({ conta_id: membro.contaId, usuario_id: u, conexao_id: conexao.id }))),
+        await deps.supabase.from('usuario_conexoes').insert(
+          acessos.map((a) => ({
+            conta_id: membro.contaId,
+            usuario_id: a.usuarioId,
+            conexao_id: conexao.id,
+            ver_todas: a.verTodas,
+            iniciar_conversa: a.iniciarConversa,
+            transferir: a.transferir,
+          })),
+        ),
       );
     }
-    res.json({ usuarioIds: ids });
+    res.json({ usuarios: acessos });
   });
 
   return r;
