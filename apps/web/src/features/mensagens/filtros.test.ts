@@ -47,8 +47,8 @@ describe('aplicarFiltrosConversas', () => {
   })
 
   it('busca por e-mail e pelo lead achado pelo CPF (o id e, como para qualquer texto de 11 dígitos, o telefone)', () => {
-    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: 'ana@x.com' }, 'u1')
-    expect(q.chamadas).toEqual([['or', 'nome.ilike.*ana@x com*,email.ilike.*ana@x_com*', { referencedTable: 'lead' }]])
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: 'ana@example.test' }, 'u1')
+    expect(q.chamadas).toEqual([['or', 'nome.ilike.*ana@example test*,email.ilike.*ana@example_test*', { referencedTable: 'lead' }]])
     const id = '00000000-0000-0000-0000-000000000001'
     const doc = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '38471926555' }, 'u1', id)
     expect(doc.chamadas).toEqual([['or', `id.eq.${id},telefone.like.*38471926555*`, { referencedTable: 'lead' }]])

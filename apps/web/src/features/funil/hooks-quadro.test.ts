@@ -122,7 +122,7 @@ describe('filtroBuscaLeads', () => {
   })
 
   it('acha por e-mail (o ponto vira o curinga "_") e pelo id do lead achado pelo CPF', () => {
-    expect(filtroBuscaLeads('maria@loja.com')).toBe('nome.ilike.*maria@loja com*,email.ilike.*maria@loja_com*')
+    expect(filtroBuscaLeads('maria@example.test')).toBe('nome.ilike.*maria@example test*,email.ilike.*maria@example_test*')
     const id = '00000000-0000-0000-0000-000000000001'
     // Texto que é CPF/CNPJ não vira filtro de nome: o id do lead achado pela API e o telefone com os dígitos.
     expect(filtroBuscaLeads('384.719.265-55', id)).toBe(`id.eq.${id},telefone.like.*38471926555*`)
