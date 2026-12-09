@@ -767,6 +767,58 @@ isOneToOne: false
       referencedColumns: ["id","conta_id"]
     }
                   ]
+                },"respostas_fora_horario": {
+                  Row: {
+                    "ativo": boolean,"atualizado_em": string,"atualizado_por": string | null,"conta_id": string,"mensagem": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ativo"?: boolean,"atualizado_em"?: string,"atualizado_por"?: string | null,"conta_id": string,"mensagem"?: string
+                  }
+                  Update: {
+                    "ativo"?: boolean,"atualizado_em"?: string,"atualizado_por"?: string | null,"conta_id"?: string,"mensagem"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "respostas_fora_horario_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: true
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"respostas_fora_horario_envios": {
+                  Row: {
+                    "conta_id": string,"conversa_id": string,"criado_em": string,"mensagem_id": string | null,"mensagem_recebida_id": string | null,"periodo_inicio": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"conversa_id": string,"criado_em"?: string,"mensagem_id"?: string | null,"mensagem_recebida_id"?: string | null,"periodo_inicio": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"mensagem_id"?: string | null,"mensagem_recebida_id"?: string | null,"periodo_inicio"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "respostas_fora_horario_envios_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "respostas_fora_horario_envios_mensagem_id_conta_id_fkey"
+      columns: ["mensagem_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "respostas_fora_horario_envios_mensagem_recebida_id_conta_i_fkey"
+      columns: ["mensagem_recebida_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
                 },"tags": {
                   Row: {
                     "conta_id": string,"cor": string,"criado_em": string,"id": string,"nome": string
@@ -996,6 +1048,11 @@ isOneToOne: false
 "confirmar_envio":
 { Args: { "p_conta_id": string,"p_externo_id": string,"p_mensagem_id": string }; Returns: undefined
                            },
+"contexto_resposta_fora_horario":
+{ Args: { "p_agora"?: string,"p_conta_id": string,"p_conversa_id": string,"p_mensagem_id": string }; Returns: {
+              "lead_nome": string,"mensagem": string,"periodo_inicio": string,"proxima_abertura": string
+            }[]
+                           },
 "criar_cargos_padrao":
 { Args: { "p_conta_id": string }; Returns: string
                            },
@@ -1074,6 +1131,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"periodo_resposta_fora_horario":
+{ Args: { "p_agora"?: string,"p_conta_id": string,"p_conversa_id": string,"p_mensagem_id": string }; Returns: string
+                           },
 "pode_ver_conversa":
 { Args: { "p_conversa_id": string }; Returns: boolean
                            },
@@ -1132,6 +1192,9 @@ isOneToOne: false
 "registrar_reacao":
 { Args: { "p_alvo_externo_id": string,"p_conexao_id": string,"p_emoji": string,"p_from_me": boolean,"p_telefone": string }; Returns: string
                            },
+"registrar_resposta_fora_horario":
+{ Args: { "p_agora"?: string,"p_conta_id": string,"p_conversa_id": string,"p_mensagem_id": string,"p_periodo_inicio": string,"p_texto": string }; Returns: string
+                           },
 "remover_telefone_lead":
 { Args: { "p_conta_id": string,"p_telefone_id": string,"p_usuario_id": string }; Returns: undefined
                            },
@@ -1188,12 +1251,15 @@ isOneToOne: false
 "travar_lead":
 { Args: { "p_conta_id": string,"p_telefone": string }; Returns: undefined
                            },
+"ultimo_fechamento":
+{ Args: { "p_conta_id": string,"p_instante"?: string }; Returns: string
+                           },
 "validar_funil":
 { Args: { "p_funil_id": string }; Returns: undefined
                            }
           }
           Enums: {
-            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","reacao_autor": "lead"|"usuario"
+            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao"|"fora_horario","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","reacao_autor": "lead"|"usuario"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1313,7 +1379,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"reacao_autor": ["lead", "usuario"]
+            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao", "fora_horario"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"reacao_autor": ["lead", "usuario"]
           }
         }
 } as const

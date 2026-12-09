@@ -22,6 +22,8 @@ vi.mock('@/lib/supabase', () => {
   }
   return { supabase: { from: () => consulta } }
 })
+// A resposta fora do horário tem teste próprio (RespostaForaHorario.test.tsx).
+vi.mock('./RespostaForaHorario', () => ({ RespostaForaHorario: () => null }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: h.sucesso } }))
 vi.mock('@/lib/api', async (original) => {
   const real = await original<typeof import('@/lib/api')>()

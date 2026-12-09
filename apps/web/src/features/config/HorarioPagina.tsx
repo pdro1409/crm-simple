@@ -31,6 +31,7 @@ import {
   type LinhaHorario,
 } from './horario'
 import { Cartao, TituloSecao } from './partes'
+import { RespostaForaHorario } from './RespostaForaHorario'
 
 const CHAVE = ['horario-comercial']
 
@@ -62,7 +63,7 @@ export function HorarioPagina() {
 
   return (
     <div className="flex flex-col gap-4">
-      <TituloSecao titulo="Horário comercial" descricao="Usado pelas automações para enviar e esperar só no horário de atendimento.">
+      <TituloSecao titulo="Horário comercial" descricao="Usado pelas automações e pela resposta automática fora do horário.">
         <span className="text-xs text-texto-3">Horário de Brasília</span>
       </TituloSecao>
       {horario.isPending ? (
@@ -82,7 +83,10 @@ export function HorarioPagina() {
           <EstadoErro texto="Não foi possível carregar o horário." aoTentar={() => void horario.refetch()} />
         </Cartao>
       ) : (
-        <Formulario linhas={horario.data} />
+        <>
+          <Formulario linhas={horario.data} />
+          <RespostaForaHorario temFaixas={horario.data.length > 0} />
+        </>
       )}
     </div>
   )

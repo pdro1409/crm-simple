@@ -6,6 +6,7 @@ import { ehTemporaria } from './reconciliar-mensagens'
  * (preenchido por `registrar_mensagem_enviada` com quem enviou, ou com quem agendou no envio agendado).
  *  - `crm`: o atendente (`enviado_por`). Assinada, o nome já aparece na assinatura e não se repete.
  *  - `automacao`: "Automação".
+ *  - `fora_horario`: resposta automática fora do horário comercial, "⏰ Fora do horário".
  *  - `celular`: eco do WhatsApp sem correspondência no CRM, "Pelo celular".
  */
 
@@ -18,7 +19,9 @@ export type ContextoAutoria = {
   membrosCarregados: boolean
 }
 
-export type RotuloAutor = { tipo: 'membro' | 'ex' | 'automacao' | 'celular'; texto: string }
+export type RotuloAutor = { tipo: 'membro' | 'ex' | 'automacao' | 'fora_horario' | 'celular'; texto: string }
+
+export const TEXTO_FORA_HORARIO = '⏰ Fora do horário'
 
 export const TEXTO_EX_ATENDENTE = 'Ex-atendente'
 
@@ -38,6 +41,7 @@ export function chaveAutor(m: MensagemAutoria, euId: string): string {
 export function rotuloAutor(m: MensagemAutoria, ctx: ContextoAutoria): RotuloAutor | null {
   if (m.direcao !== 'saida') return null
   if (m.origem === 'automacao') return { tipo: 'automacao', texto: 'Automação' }
+  if (m.origem === 'fora_horario') return { tipo: 'fora_horario', texto: TEXTO_FORA_HORARIO }
   if (m.origem === 'celular') return { tipo: 'celular', texto: 'Pelo celular' }
   if (m.origem !== 'crm' || m.assinatura) return null
   const usuarioId = quemEnviou(m, ctx.euId)
