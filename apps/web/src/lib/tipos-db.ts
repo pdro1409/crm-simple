@@ -399,14 +399,14 @@ isOneToOne: false
                   ]
                 },"conversas": {
                   Row: {
-                    "conexao_id": string,"conta_id": string,"criado_em": string,"id": string,"lead_id": string,"nao_lidas": number,"responsavel_id": string | null,"ultima_mensagem_em": string | null,"ultima_mensagem_previa": string | null
+                    "conexao_id": string,"conta_id": string,"criado_em": string,"id": string,"lead_id": string,"nao_lidas": number,"responsavel_id": string | null,"ultima_mensagem_em": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "conexao_id": string,"conta_id": string,"criado_em"?: string,"id"?: string,"lead_id": string,"nao_lidas"?: number,"responsavel_id"?: string | null,"ultima_mensagem_em"?: string | null,"ultima_mensagem_previa"?: string | null
+                    "conexao_id": string,"conta_id": string,"criado_em"?: string,"id"?: string,"lead_id": string,"nao_lidas"?: number,"responsavel_id"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Update: {
-                    "conexao_id"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"lead_id"?: string,"nao_lidas"?: number,"responsavel_id"?: string | null,"ultima_mensagem_em"?: string | null,"ultima_mensagem_previa"?: string | null
+                    "conexao_id"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"lead_id"?: string,"nao_lidas"?: number,"responsavel_id"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Relationships: [
                     {
@@ -659,14 +659,14 @@ isOneToOne: false
                   ]
                 },"membros": {
                   Row: {
-                    "cargo_id": string,"conta_id": string,"criado_em": string,"email": string,"nome": string,"nome_assinatura": string | null,"papel": Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em": string,"email": string,"nome": string,"nome_assinatura": string | null,"usuario_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cargo_id": string,"conta_id": string,"criado_em"?: string,"email": string,"nome": string,"nome_assinatura"?: string | null,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em"?: string,"email": string,"nome": string,"nome_assinatura"?: string | null,"usuario_id": string
                   }
                   Update: {
-                    "cargo_id"?: string,"conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"nome_assinatura"?: string | null,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id"?: string
+                    "cargo_id"?: string,"conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"nome_assinatura"?: string | null,"usuario_id"?: string
                   }
                   Relationships: [
                     {
@@ -789,14 +789,14 @@ isOneToOne: false
                   ]
                 },"usuario_conexoes": {
                   Row: {
-                    "conexao_id": string,"conta_id": string,"iniciar_conversa": boolean,"transferir": boolean,"usuario_id": string,"ver_todas": boolean
+                    "conexao_id": string,"conta_id": string,"usuario_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "conexao_id": string,"conta_id": string,"iniciar_conversa"?: boolean,"transferir"?: boolean,"usuario_id": string,"ver_todas"?: boolean
+                    "conexao_id": string,"conta_id": string,"usuario_id": string
                   }
                   Update: {
-                    "conexao_id"?: string,"conta_id"?: string,"iniciar_conversa"?: boolean,"transferir"?: boolean,"usuario_id"?: string,"ver_todas"?: boolean
+                    "conexao_id"?: string,"conta_id"?: string,"usuario_id"?: string
                   }
                   Relationships: [
                     {
@@ -1193,7 +1193,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","papel_membro": "admin"|"atendente","reacao_autor": "lead"|"usuario"
+            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","reacao_autor": "lead"|"usuario"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1313,7 +1313,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"papel_membro": ["admin", "atendente"],"reacao_autor": ["lead", "usuario"]
+            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"reacao_autor": ["lead", "usuario"]
           }
         }
 } as const

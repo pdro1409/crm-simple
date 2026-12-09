@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(148);
+select plan(144);
 
 -- ---------------------------------------------------------------------------
 -- Setup
@@ -133,8 +133,6 @@ select public.publicar_automacao(:'conta', :'A_ativa', :'grafo'::jsonb, 'manual'
 
 select is((select previa from public.conversa_previas where conversa_id = :'conv_livre'), 'oi',
   'registrar_mensagem_recebida grava a prévia em conversa_previas');
-select is((select ultima_mensagem_previa from public.conversas where id = :'conv_livre'), null,
-  'e deixa a coluna antiga de conversas vazia');
 select public.registrar_mensagem_enviada(:'conta', :'conv_outro', :'a1', 'texto', 'resposta do admin');
 select is((select previa from public.conversa_previas where conversa_id = :'conv_outro'), 'resposta do admin',
   'registrar_mensagem_enviada troca a prévia');
@@ -142,47 +140,16 @@ select public.registrar_mensagem_recebida(:'vendas', '5511966660002', 'Outro', '
   p_criado_em => now() - interval '1 day');
 select is((select previa from public.conversa_previas where conversa_id = :'conv_outro'), 'resposta do admin',
   'mensagem mais antiga (histórico) não troca a prévia');
-select is((select ultima_mensagem_previa from public.conversas where id = :'conv_outro'), null,
-  'registrar_mensagem_enviada também deixa a coluna antiga vazia');
 
--- Compatibilidade da janela de deploy: a API antiga insere membro com papel e sem cargo_id.
-select is((select papel::text from public.membros where usuario_id = :'a1'), 'admin',
-  'criar_conta grava papel admin (API antiga)');
-insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-0000000002d1', 'velho.at@example.test'),
-  ('00000000-0000-0000-0000-0000000002d2', 'velho.ad@example.test'),
-  ('00000000-0000-0000-0000-0000000002d3', 'velho.x@example.test');
-insert into public.membros (conta_id, usuario_id, papel, nome, email)
-  values (:'conta', '00000000-0000-0000-0000-0000000002d1', 'atendente', 'Velho At', 'velho.at@example.test');
-select is((select cargo_id from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d1'), :'g_atendente'::uuid,
-  'insert sem cargo_id com papel atendente cai no cargo Atendente da conta');
-insert into public.membros (conta_id, usuario_id, papel, nome, email)
-  values (:'conta', '00000000-0000-0000-0000-0000000002d2', 'admin', 'Velho Ad', 'velho.ad@example.test');
-select is((select cargo_id from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d2'), :'g_admin'::uuid,
-  'insert sem cargo_id com papel admin cai no cargo de sistema da conta');
-insert into public.membros (conta_id, usuario_id, cargo_id, papel, nome, email)
-  values (:'conta', '00000000-0000-0000-0000-0000000002d3', :'g_msg', 'admin', 'Novo', 'velho.x@example.test');
-select is((select cargo_id from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d3'), :'g_msg'::uuid,
-  'com cargo_id informado, o papel não escolhe o cargo');
-select is((select papel::text from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d3'), 'atendente',
-  'e o papel acompanha o cargo (não é de sistema → atendente)');
-update public.membros set cargo_id = :'g_admin' where usuario_id = '00000000-0000-0000-0000-0000000002d3';
-select is((select papel::text from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d3'), 'admin',
-  'promovido ao Administrador: papel vira admin');
-update public.membros set cargo_id = :'g_atendente' where usuario_id = '00000000-0000-0000-0000-0000000002d2';
-select is((select papel::text from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d2'), 'atendente',
-  'rebaixado: papel vira atendente (rollback da API antiga não devolve admin)');
-update public.membros set nome = 'Outro nome', papel = 'admin' where usuario_id = '00000000-0000-0000-0000-0000000002d1';
-select is((select papel::text from public.membros where usuario_id = '00000000-0000-0000-0000-0000000002d1'), 'admin',
-  'update sem trocar cargo_id não passa pelo trigger (só a API antiga grava papel assim)');
-update public.cargos set nome = 'Atendente renomeado' where id = :'g_atendente_b';
-select throws_ok(
-  format('insert into public.membros (conta_id, usuario_id, papel, nome, email) values (%L, %L, %L, %L, %L)',
-    :'conta_b', '00000000-0000-0000-0000-0000000002d1', 'atendente', 'X', 'x@example.test'),
-  'P0002', 'cargo_padrao_inexistente', 'sem o cargo Atendente na conta: erro claro');
-update public.cargos set nome = 'Atendente' where id = :'g_atendente_b';
-delete from public.membros where usuario_id in ('00000000-0000-0000-0000-0000000002d1', '00000000-0000-0000-0000-0000000002d2',
-  '00000000-0000-0000-0000-0000000002d3');
+-- Contração (20261209091921_cargos_contracao.sql): as colunas da época do papel saíram.
+select hasnt_column('public', 'membros', 'papel', 'membros.papel saiu');
+select hasnt_column('public', 'usuario_conexoes', 'ver_todas', 'usuario_conexoes.ver_todas saiu');
+select hasnt_column('public', 'conversas', 'ultima_mensagem_previa', 'conversas.ultima_mensagem_previa saiu');
+select hasnt_column('public', 'usuario_conexoes', 'iniciar_conversa', 'usuario_conexoes.iniciar_conversa saiu');
+select hasnt_column('public', 'usuario_conexoes', 'transferir', 'usuario_conexoes.transferir saiu');
+select hasnt_type('public', 'papel_membro', 'o tipo papel_membro saiu');
+select hasnt_trigger('public', 'membros', 'membros_cargo_por_papel', 'o trigger de compatibilidade saiu');
+select hasnt_function('public', 'membros_cargo_por_papel', 'e a função dele também');
 
 -- ---------------------------------------------------------------------------
 -- 2. salvar_cargo
@@ -433,8 +400,6 @@ select is((select count(*)::int from public.leads), 1, 'funil.ver: vê o lead de
 select is(public.pode_ver_lead(:'lead_livre'), true, 'pode_ver_lead: true com funil.ver');
 select is((select count(*)::int from public.mensagens), 0, 'sem mensagens.ver: não lê mensagens');
 select is((select count(*)::int from public.conversa_previas), 0, 'sem mensagens.ver: não lê a prévia da conversa que vê');
-select is((select count(*)::int from public.conversas where ultima_mensagem_previa is not null), 0,
-  'e a coluna antiga em conversas não entrega a prévia');
 select is((select count(*)::int from storage.objects where bucket_id = 'midias'), 0, 'sem mensagens.ver: não lê mídias');
 
 -- u_nada: tem o número, mas o cargo não tem nenhum "ver".
