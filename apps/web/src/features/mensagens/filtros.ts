@@ -1,3 +1,5 @@
+import { EMBED_PREVIA } from '@/lib/previas'
+
 export type Aba = 'minhas' | 'sem_responsavel' | 'todas'
 
 export type FiltrosInbox = {
@@ -35,11 +37,46 @@ export function termoEmail(texto: string): string {
   return limpo.replace(/[^\p{L}\p{N}]/gu, '').length >= 2 ? limpo : ''
 }
 
+/** Dígito verificador de CPF/CNPJ: soma ponderada módulo 11. */
+function digitoVerificador(digitos: string, pesos: number[]): number {
+  const soma = pesos.reduce((acc, peso, i) => acc + Number(digitos[i]) * peso, 0)
+  const resto = soma % 11
+  return resto < 2 ? 0 : 11 - resto
+}
+
+function documentoValido(d: string): boolean {
+  if (/^(\d)\1+$/.test(d)) return false
+  if (d.length === 11) {
+    const p1 = [10, 9, 8, 7, 6, 5, 4, 3, 2]
+    const p2 = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]
+    return digitoVerificador(d, p1) === Number(d[9]) && digitoVerificador(d, p2) === Number(d[10])
+  }
+  const p1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+  const p2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+  return digitoVerificador(d, p1) === Number(d[12]) && digitoVerificador(d, p2) === Number(d[13])
+}
+
 /**
- * Partes do filtro `or` da busca de leads: nome, e-mail, telefone (com 2 dígitos ou mais) e, quando o
- * texto é um CPF/CNPJ que a API achou, o id do lead (a busca por documento nunca vai para o PostgREST).
+ * Dígitos do texto de busca quando ele é um CPF (11) ou CNPJ (14) válido; senão, null. O dígito verificador
+ * evita tratar como documento um celular digitado sem parênteses (11 dígitos também).
+ */
+export function documentoDaBusca(busca: string): string | null {
+  const d = busca.replace(/\D/g, '')
+  if (d.length !== 11 && d.length !== 14) return null
+  // Só dígitos e separadores de máscara: "Maria 12345678909" não é busca por documento.
+  if (!/^[\d\s./-]+$/.test(busca.trim())) return null
+  return documentoValido(d) ? d : null
+}
+
+/**
+ * Partes do filtro `or` da busca de leads: nome, e-mail e telefone (com 2 dígitos ou mais).
+ * Texto que é um CPF/CNPJ não vai para o PostgREST de jeito nenhum (nem como nome ou telefone): só o id do
+ * lead que a API achou; sem lead achado, `id.is.null`, que não casa com nada.
  */
 export function partesBuscaLead(busca: string, documentoLeadId?: string | null): string[] {
+  if (documentoDaBusca(busca)) {
+    return [documentoLeadId && /^[0-9a-f-]{36}$/i.test(documentoLeadId) ? `id.eq.${documentoLeadId}` : 'id.is.null']
+  }
   const termo = sanitizarBusca(busca)
   const partes: string[] = []
   if (termo) partes.push(`nome.ilike.*${termo}*`)
@@ -47,7 +84,6 @@ export function partesBuscaLead(busca: string, documentoLeadId?: string | null):
   if (email) partes.push(`email.ilike.*${email}*`)
   const digitos = termo.replace(/\D/g, '')
   if (digitos.length >= 2) partes.push(`telefone.like.*${digitos}*`)
-  if (documentoLeadId && /^[0-9a-f-]{36}$/i.test(documentoLeadId)) partes.push(`id.eq.${documentoLeadId}`)
   return partes
 }
 
@@ -76,10 +112,10 @@ export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
   return q
 }
 
-/** Select das conversas; o embed `filtro` só existe quando há filtro por tag. */
+/** Select das conversas (com a prévia de `conversa_previas`); o embed `filtro` só existe quando há filtro por tag. */
 export function selectConversas(comFiltroTag: boolean): string {
   const lead = `id, nome, telefone, foto_path, aniversario_dia, aniversario_mes, lead_tags(tag_id)${comFiltroTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
-  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ultima_mensagem_previa, lead:leads!inner(${lead})`
+  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ${EMBED_PREVIA}, lead:leads!inner(${lead})`
 }
 
 export function filtrosAtivos(f: FiltrosInbox): boolean {

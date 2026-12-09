@@ -82,7 +82,7 @@ describe('useConvidar', () => {
     const { invalidar, wrapper } = montar()
     const { result } = renderHook(() => useConvidar(), { wrapper })
     await act(async () => {
-      await result.current.mutateAsync({ email: 'contato@example.test', nome: 'Ana', papel: 'atendente' })
+      await result.current.mutateAsync({ email: 'contato@example.test', nome: 'Ana', cargoId: 'cg-at' })
     })
     expect(chaves(invalidar)).toContain('["membros"]')
   })

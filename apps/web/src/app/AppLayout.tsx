@@ -8,7 +8,8 @@ import { Dica } from '@/components/ui/tooltip'
 import { horaCurta } from '@/lib/formato'
 import { useOfflineHaMais } from '@/lib/online'
 import { cn } from '@/lib/utils'
-import { sair, useEuObrigatorio, useNomeConta, useSessao, type Eu } from '@/features/auth/sessao'
+import { pode } from '@/lib/permissoes'
+import { sair, useEuObrigatorio, useEuTempoReal, useNomeConta, useSessao, type Eu } from '@/features/auth/sessao'
 import { useConexoes, useConexoesTempoReal } from '@/features/conexoes/hooks'
 import { CAMINHO_PERFIL } from '@/features/config/secoes'
 import { useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
@@ -20,10 +21,10 @@ type Item = ItemNavegacao
 
 export function AppLayout() {
   const eu = useEuObrigatorio()
-  const admin = eu.papel === 'admin'
-  const itens = itensPrincipais(eu.papel)
+  useEuTempoReal(eu)
+  const itens = itensPrincipais(eu)
   const naoLidas = useTotalNaoLidas()
-  const conexaoCaida = useAlgumaConexaoCaida(admin)
+  const conexaoCaida = useAlgumaConexaoCaida(pode(eu, 'conexoes.gerenciar'))
   // No celular, a conversa aberta ocupa a tela inteira (como no WhatsApp).
   const emConversa = useMatch('/mensagens/:conversaId')
   useTituloNaoLidas(naoLidas)
@@ -39,7 +40,7 @@ export function AppLayout() {
         aria-label="Principal"
         className="hidden w-[84px] shrink-0 flex-col items-center border-r border-borda bg-superficie py-3 md:flex"
       >
-        <NavLink to="/mensagens" aria-label="Atendy CRM, ir para Mensagens" className="mb-4 rounded-ui">
+        <NavLink to="/" aria-label="Atendy CRM, ir para o início" className="mb-4 rounded-ui">
           <Logo texto="nenhum" classeMonograma="size-9" />
         </NavLink>
         <ul className="flex w-full flex-col gap-1 px-2">
@@ -79,11 +80,11 @@ export function AppLayout() {
   )
 }
 
-/** Admin: alguma conexão não está `conectado` (o atendente não vê Conexões). O ponto fica em Configurações. */
-function useAlgumaConexaoCaida(admin: boolean): boolean {
+/** Quem gerencia Conexões: alguma conexão não está `conectado`. O ponto fica em Configurações. */
+function useAlgumaConexaoCaida(ativo: boolean): boolean {
   const { data } = useConexoes()
   useConexoesTempoReal()
-  return admin && (data ?? []).some((c) => c.status !== 'conectado')
+  return ativo && (data ?? []).some((c) => c.status !== 'conectado')
 }
 
 const ROTULO_CURTO: Record<string, string> = { Configurações: 'Config.' }
@@ -185,8 +186,8 @@ function MenuConta({
         <MenuLabel className="flex items-center gap-2 text-xs font-normal text-texto-2">
           <Building2 className="size-4 shrink-0 text-texto-3" aria-hidden />
           <span className="min-w-0 flex-1 truncate">{conta.data ?? 'Empresa'}</span>
-          <span className="shrink-0 rounded-full bg-hover px-1.5 py-0.5 text-[11px] font-medium text-texto-2">
-            {eu.papel === 'admin' ? 'Admin' : 'Atendente'}
+          <span className="max-w-28 shrink-0 truncate rounded-full bg-hover px-1.5 py-0.5 text-[11px] font-medium text-texto-2" title={eu.cargo.nome}>
+            {eu.cargo.nome}
           </span>
         </MenuLabel>
         <MenuSeparator />

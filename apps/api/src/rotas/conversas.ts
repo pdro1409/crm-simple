@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { carregarAcesso, conversaVisivel, podeTransferir } from '../acesso.js';
+import { carregarAcesso, conversaVisivel, podeAtender, podeTransferir } from '../acesso.js';
 import { resolverAssinatura } from '../assinatura.js';
-import { membroDe } from '../auth.js';
+import { carregarMembro, exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
@@ -48,7 +48,7 @@ export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSi
 export function rotasConversas(deps: Deps): Router {
   const r = Router();
 
-  r.post('/conversas/:id/mensagens', async (req, res) => {
+  r.post('/conversas/:id/mensagens', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     const { texto, assinar, respondeA } = validar(corpoTexto, req.body);
@@ -67,12 +67,12 @@ export function rotasConversas(deps: Deps): Router {
     res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId));
   });
 
-  r.post('/conversas/:id/midia', upload.single('arquivo'), async (req, res) => {
+  r.post('/conversas/:id/midia', exigir('mensagens.enviar'), upload.single('arquivo'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     const corpo = validar(corpoMidia, req.body);
     const arquivo = req.file;
-    if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie o arquivo no campo "arquivo".');
+    if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie um arquivo.');
 
     const mime = conferirMime(corpo.tipo, arquivo.mimetype);
     if (corpo.respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, corpo.respondeA);
@@ -99,7 +99,7 @@ export function rotasConversas(deps: Deps): Router {
     res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId, arquivo.buffer));
   });
 
-  r.post('/mensagens/:id/reenviar', async (req, res) => {
+  r.post('/mensagens/:id/reenviar', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const msg = talvez(
       await deps.supabase
@@ -139,7 +139,7 @@ export function rotasConversas(deps: Deps): Router {
    * Reage a uma mensagem pelo número da conexão. Emoji vazio remove. O WhatsApp guarda uma reação por
    * número: a do CRM é uma só por mensagem (a última, com quem reagiu em usuario_id).
    */
-  r.post('/mensagens/:id/reacao', async (req, res) => {
+  r.post('/mensagens/:id/reacao', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const msg = talvez(
       await deps.supabase
@@ -201,7 +201,7 @@ export function rotasConversas(deps: Deps): Router {
     res.json({ reacao });
   });
 
-  r.post('/conversas/:id/lida', async (req, res) => {
+  r.post('/conversas/:id/lida', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     ok(
@@ -210,7 +210,7 @@ export function rotasConversas(deps: Deps): Router {
     res.status(204).end();
   });
 
-  r.post('/conversas/:id/assumir', async (req, res) => {
+  r.post('/conversas/:id/assumir', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     if (conversa.responsavel_id) throw conflito('conversa_com_responsavel', 'A conversa já tem responsável.');
@@ -227,33 +227,18 @@ export function rotasConversas(deps: Deps): Router {
     res.json(linhas[0]);
   });
 
-  r.post('/conversas/:id/transferir', async (req, res) => {
+  r.post('/conversas/:id/transferir', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     if (!podeTransferir(await carregarAcesso(deps, membro), conversa)) {
       throw proibido('Você não tem permissão para transferir conversas deste número.');
     }
     const { usuarioId } = validar(corpoTransferir, req.body);
-    const destino = talvez(
-      await deps.supabase
-        .from('membros')
-        .select('usuario_id, papel')
-        .eq('conta_id', membro.contaId)
-        .eq('usuario_id', usuarioId)
-        .maybeSingle(),
-    );
+    // Destino: acesso total, ou o número da conversa e mensagens.ver (mesma regra do rodízio).
+    const destino = await carregarMembro(deps, usuarioId, membro.contaId);
     if (!destino) throw invalido('usuario_invalido', 'O usuário de destino não é membro desta conta.');
-    if (destino.papel !== 'admin') {
-      const acesso = talvez(
-        await deps.supabase
-          .from('usuario_conexoes')
-          .select('usuario_id')
-          .eq('conta_id', membro.contaId)
-          .eq('usuario_id', usuarioId)
-          .eq('conexao_id', conversa.conexao_id)
-          .maybeSingle(),
-      );
-      if (!acesso) throw invalido('usuario_sem_acesso', 'O usuário de destino não tem acesso a esta conexão.');
+    if (!podeAtender(await carregarAcesso(deps, destino), conversa.conexao_id)) {
+      throw invalido('usuario_sem_acesso', 'O usuário de destino não atende este número ou o cargo dele não dá acesso a Mensagens.');
     }
     const atualizada = ok(
       await deps.supabase

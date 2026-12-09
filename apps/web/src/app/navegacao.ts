@@ -1,19 +1,27 @@
 import { KanbanSquare, MessageSquare, Settings, Users, type LucideIcon } from 'lucide-react'
-import type { Papel } from '@/lib/tipos'
-import { secoesDoPapel } from '@/features/config/secoes'
+import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
+import { secoesPermitidas } from '@/features/config/secoes'
 
 export type ItemNavegacao = { to: string; rotulo: string; icone: LucideIcon }
 
-const ITENS: ItemNavegacao[] = [
-  { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare },
-  { to: '/funil', rotulo: 'Funil', icone: KanbanSquare },
-  { to: '/leads', rotulo: 'Leads', icone: Users },
-  { to: '/configuracoes', rotulo: 'Configurações', icone: Settings },
+/** `chave: null` = Configurações, que aparece se alguma seção dela é permitida. */
+const ITENS: (ItemNavegacao & { chave: Chave | null })[] = [
+  { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare, chave: 'mensagens.ver' },
+  { to: '/funil', rotulo: 'Funil', icone: KanbanSquare, chave: 'funil.ver' },
+  { to: '/leads', rotulo: 'Leads', icone: Users, chave: 'leads.ver' },
+  { to: '/configuracoes', rotulo: 'Configurações', icone: Settings, chave: null },
 ]
 
-/** Itens da barra principal. Configurações só aparece se o papel vê ao menos uma seção dela. */
-export function itensPrincipais(papel: Papel): ItemNavegacao[] {
-  return ITENS.filter((i) => i.to !== '/configuracoes' || secoesDoPapel(papel).length > 0)
+/** Itens da barra principal que o cargo libera. */
+export function itensPrincipais(eu: ComPermissoes): ItemNavegacao[] {
+  return ITENS.filter((i) => (i.chave ? pode(eu, i.chave) : secoesPermitidas(eu).length > 0)).map(
+    ({ to, rotulo, icone }) => ({ to, rotulo, icone }),
+  )
+}
+
+/** Primeira tela que o cargo libera (`null` = nenhuma). */
+export function primeiraTela(eu: ComPermissoes): string | null {
+  return itensPrincipais(eu)[0]?.to ?? null
 }
 
 /** Nome acessível do item, com o contador e o alerta (os marcadores visuais ficam ocultos do leitor de tela). */

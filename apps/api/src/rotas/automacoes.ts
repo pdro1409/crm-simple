@@ -3,7 +3,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { conversaVisivel, conversasVisiveisDoLead, leadVisivel } from '../acesso.js';
-import { exigirAdmin, membroDe } from '../auth.js';
+import { exigir, membroDe } from '../auth.js';
 import {
   REENTRADAS,
   TIPOS_GATILHO,
@@ -62,6 +62,7 @@ const COLUNAS_EXECUCAO =
 
 export function rotasAutomacoes(deps: Deps): Router {
   const r = Router();
+  const editar = exigir('automacoes.editar');
 
   async function automacaoDaConta(contaId: string, id: string): Promise<Linha<'automacoes'>> {
     const a = talvez(
@@ -90,7 +91,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     return rasc;
   }
 
-  r.post('/automacoes', exigirAdmin, async (req, res) => {
+  r.post('/automacoes', editar, async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoCriar, req.body);
     const grafo: Grafo = {
@@ -119,11 +120,11 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(201).json({ ...automacao, rascunho: ok(rasc) });
   });
 
-  r.post('/automacoes/midia', exigirAdmin, upload.single('arquivo'), async (req, res) => {
+  r.post('/automacoes/midia', editar, upload.single('arquivo'), async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoMidia, req.body);
     const arquivo = req.file;
-    if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie o arquivo no campo "arquivo".');
+    if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie um arquivo.');
     // Lista fechada (como no chat): fora dela vira application/octet-stream (.bin); extensão sempre do mime.
     const mime = mimeAceito(arquivo.mimetype);
     if (corpo.tipo === 'imagem' && !MIMES_IMAGEM.has(mime)) {
@@ -134,7 +135,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(201).json({ path: caminho, mime, nome: nomeOriginal(arquivo.originalname) });
   });
 
-  r.patch('/automacoes/:id', exigirAdmin, async (req, res) => {
+  r.patch('/automacoes/:id', editar, async (req, res) => {
     const membro = membroDe(res);
     const automacao = await automacaoDaConta(membro.contaId, idDe(req));
     const corpo = validar(corpoEditar, req.body);
@@ -184,7 +185,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.json({ ...atual, rascunho });
   });
 
-  r.post('/automacoes/:id/publicar', exigirAdmin, async (req, res) => {
+  r.post('/automacoes/:id/publicar', editar, async (req, res) => {
     const membro = membroDe(res);
     const automacao = await automacaoDaConta(membro.contaId, idDe(req));
     const rascunho = await rascunhoDe(membro.contaId, automacao.id);
@@ -213,7 +214,7 @@ export function rotasAutomacoes(deps: Deps): Router {
   });
 
   // Pausar e ativar mudam o fluxo e as execuções dele (tira/põe na fila do worker) numa transação só.
-  r.post('/automacoes/:id/pausar', exigirAdmin, async (req, res) => {
+  r.post('/automacoes/:id/pausar', editar, async (req, res) => {
     const membro = membroDe(res);
     res.json(
       ok(await deps.supabase.rpc('pausar_automacao', { p_conta_id: membro.contaId, p_automacao_id: idDe(req) }), {
@@ -223,7 +224,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     );
   });
 
-  r.post('/automacoes/:id/ativar', exigirAdmin, async (req, res) => {
+  r.post('/automacoes/:id/ativar', editar, async (req, res) => {
     const membro = membroDe(res);
     res.json(
       ok(await deps.supabase.rpc('ativar_automacao', { p_conta_id: membro.contaId, p_automacao_id: idDe(req) }), {
@@ -233,7 +234,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     );
   });
 
-  r.post('/automacoes/:id/duplicar', exigirAdmin, async (req, res) => {
+  r.post('/automacoes/:id/duplicar', editar, async (req, res) => {
     const membro = membroDe(res);
     const automacao = await automacaoDaConta(membro.contaId, idDe(req));
     const rascunho = await rascunhoDe(membro.contaId, automacao.id);
@@ -257,7 +258,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(201).json({ id: nova.id });
   });
 
-  r.delete('/automacoes/:id', exigirAdmin, async (req, res) => {
+  r.delete('/automacoes/:id', editar, async (req, res) => {
     const membro = membroDe(res);
     ok(
       await deps.supabase.rpc('excluir_automacao', { p_conta_id: membro.contaId, p_automacao_id: idDe(req) }),
@@ -266,7 +267,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(204).end();
   });
 
-  r.post('/leads/:id/automacoes/:automacaoId/disparar', async (req, res) => {
+  r.post('/leads/:id/automacoes/:automacaoId/disparar', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const automacaoId = idDe(req, 'automacaoId');
@@ -274,7 +275,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     if (conversaId) {
       const conversa = await conversaVisivel(deps, membro, conversaId);
       if (conversa.lead_id !== lead.id) throw invalido('conversa_invalida', 'A conversa não é deste lead.');
-    } else if (membro.papel !== 'admin') {
+    } else if (!membro.acessoTotal) {
       // Sem conversa informada, o atendente dispara pela conversa mais recente que ele vê
       // (nunca por uma conversa de outro atendente).
       conversaId = (await conversasVisiveisDoLead(deps, membro, lead.id))[0]?.id;
@@ -325,7 +326,7 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.json(atual);
   });
 
-  r.put('/horario-comercial', exigirAdmin, async (req, res) => {
+  r.put('/horario-comercial', editar, async (req, res) => {
     const membro = membroDe(res);
     const { faixas } = validar(corpoHorario, req.body);
     ok(await deps.supabase.rpc('salvar_horario_comercial', { p_conta_id: membro.contaId, p_faixas: faixas as NonNullable<Json> }));

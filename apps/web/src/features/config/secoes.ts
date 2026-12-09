@@ -1,38 +1,52 @@
-import { Building2, KanbanSquare, Smartphone, Tag, UserRound, Users, type LucideIcon } from 'lucide-react'
-import type { Papel } from '@/lib/tipos'
+import { Building2, IdCard, KanbanSquare, Smartphone, Tag, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
 
 /** Endereço da seção Conexões (a antiga `/conexoes` redireciona para cá). */
 export const CAMINHO_CONEXOES = '/configuracoes/conexoes'
+
+export const CAMINHO_PERFIL = '/configuracoes/perfil'
 
 export type SecaoConfig = {
   /** Segmento depois de `/configuracoes/`. */
   caminho: string
   rotulo: string
   icone: LucideIcon
-  papeis: readonly Papel[]
+  /**
+   * Chave que libera a seção; `acessoTotal` = só o Administrador (Usuários, Cargos e Empresa);
+   * `todos` = qualquer membro (Meu perfil).
+   */
+  exige: Chave | 'acessoTotal' | 'todos'
 }
 
-export const CAMINHO_PERFIL = '/configuracoes/perfil'
-
-/** Seções de Configurações, na ordem da coluna. "Meu perfil" vale para todos; o resto, só admin. */
+/** Seções de Configurações, na ordem da coluna. */
 export const SECOES: readonly SecaoConfig[] = [
-  { caminho: 'perfil', rotulo: 'Meu perfil', icone: UserRound, papeis: ['admin', 'atendente'] },
-  { caminho: 'conexoes', rotulo: 'Conexões', icone: Smartphone, papeis: ['admin'] },
-  { caminho: 'usuarios', rotulo: 'Usuários', icone: Users, papeis: ['admin'] },
-  { caminho: 'funis', rotulo: 'Funis', icone: KanbanSquare, papeis: ['admin'] },
-  { caminho: 'tags', rotulo: 'Tags', icone: Tag, papeis: ['admin'] },
-  { caminho: 'empresa', rotulo: 'Empresa', icone: Building2, papeis: ['admin'] },
+  { caminho: 'perfil', rotulo: 'Meu perfil', icone: UserRound, exige: 'todos' },
+  { caminho: 'conexoes', rotulo: 'Conexões', icone: Smartphone, exige: 'conexoes.gerenciar' },
+  { caminho: 'usuarios', rotulo: 'Usuários', icone: Users, exige: 'acessoTotal' },
+  { caminho: 'cargos', rotulo: 'Cargos', icone: IdCard, exige: 'acessoTotal' },
+  { caminho: 'funis', rotulo: 'Funis', icone: KanbanSquare, exige: 'funis.gerenciar' },
+  { caminho: 'tags', rotulo: 'Tags', icone: Tag, exige: 'tags.gerenciar' },
+  { caminho: 'empresa', rotulo: 'Empresa', icone: Building2, exige: 'acessoTotal' },
 ]
 
-export function secoesDoPapel(papel: Papel): SecaoConfig[] {
-  return SECOES.filter((s) => s.papeis.includes(papel))
+export function podeSecao(eu: ComPermissoes, secao: SecaoConfig): boolean {
+  if (secao.exige === 'todos') return true
+  return secao.exige === 'acessoTotal' ? eu.cargo.acessoTotal : pode(eu, secao.exige)
+}
+
+export function secoesPermitidas(eu: ComPermissoes): SecaoConfig[] {
+  return SECOES.filter((s) => podeSecao(eu, s))
+}
+
+/** Seções que o cargo libera, sem as de todo membro (Meu perfil). */
+export function secoesDoCargo(eu: ComPermissoes): SecaoConfig[] {
+  return SECOES.filter((s) => s.exige !== 'todos' && podeSecao(eu, s))
 }
 
 /**
- * Seção que `/configuracoes` abre no desktop. Admin cai em Conexões (o que ele mais usa ali), mesmo
- * com "Meu perfil" no topo da coluna; o atendente só tem "Meu perfil".
+ * Seção que `/configuracoes` abre no desktop: a primeira que o cargo libera (Conexões, para o admin), mesmo
+ * com "Meu perfil" no topo da coluna; sem nenhuma, "Meu perfil".
  */
-export function secaoInicial(papel: Papel): SecaoConfig | undefined {
-  const secoes = secoesDoPapel(papel)
-  return secoes.find((s) => s.caminho === 'conexoes') ?? secoes[0]
+export function secaoInicial(eu: ComPermissoes): SecaoConfig | undefined {
+  return secoesDoCargo(eu)[0] ?? secoesPermitidas(eu)[0]
 }

@@ -26,7 +26,7 @@ const card = (id: string, etapa: string): CardLead => ({
 const conversa = (id: string, previa: string | null, em: string | null, responsavel: string | null = null) => ({
   id,
   conexao_id: null,
-  ultima_mensagem_previa: previa,
+  previa,
   ultima_mensagem_em: em,
   responsavel_id: responsavel,
 })
@@ -82,14 +82,15 @@ describe('conversaMaisRecente', () => {
 
 describe('chaveColuna', () => {
   it('a busca entra na chave, saneada, junto com os filtros e a ordem', () => {
-    expect(chaveColuna('e1', SEM_FILTROS)).toEqual(['funil-leads', 'e1', '', null, null, null, null, 'recentes'])
+    expect(chaveColuna('e1', SEM_FILTROS)).toEqual(['funil-leads', 'e1', '', null, null, null, null, 'recentes', true])
     expect(
       chaveColuna(
         'e1',
         { ...SEM_FILTROS, tagId: 't1', busca: '  Maria   Aparecida ', responsavel: 'u1', conexaoId: 'c1', semInteracaoDias: 7 },
         'antigos',
+        false,
       ),
-    ).toEqual(['funil-leads', 'e1', 'Maria Aparecida', 'u1', 't1', 'c1', 7, 'antigos'])
+    ).toEqual(['funil-leads', 'e1', 'Maria Aparecida', 'u1', 't1', 'c1', 7, 'antigos', false])
   })
 
   it('buscas diferentes geram chaves diferentes; a etapa filtrada não entra (só esconde colunas)', () => {

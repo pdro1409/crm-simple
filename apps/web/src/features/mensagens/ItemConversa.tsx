@@ -55,7 +55,7 @@ export const ItemConversa = memo(function ItemConversa({
           <div className="mt-0.5 flex min-h-5 items-center justify-between gap-2">
             <span className={cn('truncate text-[13px]', naoLidas ? 'text-texto-2' : 'text-texto-3')}>
               {numero ? <span className="font-medium text-texto-3">{numero} · </span> : null}
-              {textoSemMarcadores(c.ultima_mensagem_previa) || ' '}
+              {textoSemMarcadores(c.previa) || ' '}
             </span>
             <Contador valor={c.nao_lidas} />
           </div>

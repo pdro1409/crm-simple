@@ -1,7 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Deps } from './deps.js';
-import { talvez, type Enum } from './db/cliente.js';
+import { talvez } from './db/cliente.js';
 import { ErroApi, proibido } from './erros.js';
+import { CHAVES, ehChave, type Chave } from './permissoes.js';
 
 export interface Usuario {
   id: string;
@@ -11,8 +12,13 @@ export interface Usuario {
 export interface Membro {
   usuarioId: string;
   contaId: string;
-  papel: Enum<'papel_membro'>;
   nome: string;
+  cargoId: string;
+  cargoNome: string;
+  /** Cargo de sistema (Administrador): passa em toda checagem, sem depender de `permissoes`. */
+  acessoTotal: boolean;
+  /** Chaves do cargo. Com acesso total, todas as do catálogo. */
+  permissoes: ReadonlySet<Chave>;
 }
 
 declare global {
@@ -27,7 +33,35 @@ declare global {
 
 const naoAutenticado = () => new ErroApi(401, 'nao_autenticado', 'Sessão inválida ou expirada.');
 
-/** Valida o Bearer JWT do Supabase e carrega o membro (null se o usuário ainda não tem conta). */
+const TODAS: ReadonlySet<Chave> = new Set(CHAVES);
+
+/** Membro + cargo + chaves numa consulta. `contaId` restringe à conta (ex.: destino de uma transferência). */
+export async function carregarMembro(deps: Deps, usuarioId: string, contaId?: string): Promise<Membro | null> {
+  let q = deps.supabase
+    .from('membros')
+    .select('conta_id, usuario_id, nome, cargo:cargos!membros_cargo_fk(id, nome, acesso_total, cargo_permissoes(chave))')
+    .eq('usuario_id', usuarioId);
+  if (contaId) q = q.eq('conta_id', contaId);
+  const linha = talvez(await q.maybeSingle());
+  if (!linha) return null;
+  const cargo = linha.cargo;
+  return {
+    usuarioId: linha.usuario_id,
+    contaId: linha.conta_id,
+    nome: linha.nome,
+    cargoId: cargo.id,
+    cargoNome: cargo.nome,
+    acessoTotal: cargo.acesso_total,
+    permissoes: cargo.acesso_total
+      ? TODAS
+      : new Set(cargo.cargo_permissoes.map((p) => p.chave).filter(ehChave)),
+  };
+}
+
+/**
+ * Valida o Bearer JWT do Supabase e carrega o membro com o cargo (null se o usuário ainda não tem conta).
+ * Sem cache: troca de cargo ou de chaves vale na próxima requisição.
+ */
 export function autenticar(deps: Deps) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const cab = req.header('authorization') ?? '';
@@ -36,17 +70,8 @@ export function autenticar(deps: Deps) {
     const { data, error } = await deps.supabase.auth.getUser(m[1]!.trim());
     if (error || !data.user) throw naoAutenticado();
 
-    const linha = talvez(
-      await deps.supabase
-        .from('membros')
-        .select('conta_id, usuario_id, papel, nome')
-        .eq('usuario_id', data.user.id)
-        .maybeSingle(),
-    );
     res.locals.usuario = { id: data.user.id, email: data.user.email ?? '' };
-    res.locals.membro = linha
-      ? { usuarioId: linha.usuario_id, contaId: linha.conta_id, papel: linha.papel, nome: linha.nome }
-      : null;
+    res.locals.membro = await carregarMembro(deps, data.user.id);
     next();
   };
 }
@@ -62,12 +87,27 @@ export function membroDe(res: Response): Membro {
   return m;
 }
 
+/** O cargo do membro tem a chave (ou acesso total)? */
+export function pode(membro: Pick<Membro, 'acessoTotal' | 'permissoes'>, chave: Chave): boolean {
+  return membro.acessoTotal || membro.permissoes.has(chave);
+}
+
 export function exigirMembro(_req: Request, res: Response, next: NextFunction) {
   membroDe(res);
   next();
 }
 
+/** Exige ao menos uma das chaves (acesso total sempre passa). */
+export function exigir(...chaves: [Chave, ...Chave[]]) {
+  return (_req: Request, res: Response, next: NextFunction) => {
+    const membro = membroDe(res);
+    if (!chaves.some((c) => pode(membro, c))) throw proibido('Seu cargo não permite esta ação.');
+    next();
+  };
+}
+
+/** Só o Administrador (cargo com acesso total): gestão de cargos e usuários. */
 export function exigirAdmin(_req: Request, res: Response, next: NextFunction) {
-  if (membroDe(res).papel !== 'admin') throw proibido('Apenas administradores podem fazer isso.');
+  if (!membroDe(res).acessoTotal) throw proibido('Apenas administradores podem fazer isso.');
   next();
 }

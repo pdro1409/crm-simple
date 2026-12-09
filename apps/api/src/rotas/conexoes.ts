@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { exigirAdmin, membroDe } from '../auth.js';
+import { exigir, membroDe } from '../auth.js';
 import { gerarTokenWebhook, sha256 } from '../cripto.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao } from '../db/cliente.js';
@@ -70,37 +70,12 @@ const corpoEditar = z.object({
   funilEntradaId: esquemaUuid.optional(),
 });
 
-const corpoUsuarios = z.union([
-  z.object({
-    usuarios: z
-      .array(
-        z.object({
-          usuarioId: esquemaUuid,
-          verTodas: z.boolean(),
-          iniciarConversa: z.boolean(),
-          transferir: z.boolean(),
-        }),
-      )
-      .max(1000),
-  }),
-  // Formato antigo: só a lista de ids, todos com o perfil Atendente (só ver).
-  z.object({ usuarioIds: z.array(esquemaUuid).max(1000) }),
-]);
-
-type AcessoUsuario = { usuarioId: string; verTodas: boolean; iniciarConversa: boolean; transferir: boolean };
-
-/** Normaliza o corpo (novo ou antigo) numa lista sem usuário repetido (vale o último). */
-function acessosDoCorpo(corpo: z.infer<typeof corpoUsuarios>): AcessoUsuario[] {
-  const lista: AcessoUsuario[] =
-    'usuarios' in corpo
-      ? corpo.usuarios
-      : corpo.usuarioIds.map((usuarioId) => ({ usuarioId, verTodas: false, iniciarConversa: false, transferir: false }));
-  return [...new Map(lista.map((u) => [u.usuarioId, u])).values()];
-}
+/** Quem atende o número. O que cada um pode fazer nele vem do cargo. */
+const corpoUsuarios = z.object({ usuarioIds: z.array(esquemaUuid).max(1000) });
 
 export function rotasConexoes(deps: Deps): Router {
   const r = Router();
-  r.use('/conexoes', exigirAdmin);
+  r.use('/conexoes', exigir('conexoes.gerenciar'));
 
   async function garantirFunil(contaId: string, funilId: string) {
     const f = talvez(await deps.supabase.from('funis').select('id').eq('id', funilId).eq('conta_id', contaId).maybeSingle());
@@ -210,27 +185,23 @@ export function rotasConexoes(deps: Deps): Router {
     const corpo = validar(corpoEditar, req.body);
     if (corpo.funilEntradaId) await garantirFunil(membro.contaId, corpo.funilEntradaId);
 
-    const mudouAcesso =
+    const mudouDestino =
       (corpo.evolutionUrl !== undefined && corpo.evolutionUrl !== atual.evolution_url) ||
-      (corpo.instancia !== undefined && corpo.instancia !== atual.instancia) ||
-      corpo.token !== undefined;
+      (corpo.instancia !== undefined && corpo.instancia !== atual.instancia);
+    // O token guardado nunca vai para um destino novo: quem troca URL ou instância informa o token de novo.
+    if (mudouDestino && corpo.token === undefined) {
+      throw invalido('token_obrigatorio', 'Informe o token para trocar a URL ou a instância.');
+    }
 
     const mudancas: Atualizacao<'conexoes'> = {};
     if (corpo.nome !== undefined) mudancas.nome = corpo.nome;
     if (corpo.funilEntradaId !== undefined) mudancas.funil_entrada_id = corpo.funilEntradaId;
 
-    if (mudouAcesso) {
-      const segredo = ok(
-        await deps.supabase.from('conexao_segredos')
-          .select('token_cifrado')
-          .eq('conexao_id', atual.id)
-          .eq('conta_id', membro.contaId)
-          .single(),
-      );
+    if (corpo.token !== undefined) {
       const dados: DadosConexaoProvedor = {
         evolutionUrl: corpo.evolutionUrl ?? atual.evolution_url,
         instancia: corpo.instancia ?? atual.instancia,
-        token: corpo.token ?? deps.cripto.decifrar(segredo.token_cifrado),
+        token: corpo.token,
       };
       const tokenWebhook = gerarTokenWebhook();
       const estado = await testarEConfigurar(dados, atual.id, tokenWebhook);
@@ -318,12 +289,11 @@ export function rotasConexoes(deps: Deps): Router {
     res.json(await salvarEstado(deps, conexao.id, membro.contaId, estado));
   });
 
-  /** Substitui as linhas de acesso da conexão. Só admin (o router inteiro exige admin). */
+  /** Substitui quem atende o número (o router inteiro exige conexoes.gerenciar). */
   r.put('/conexoes/:id/usuarios', async (req, res) => {
     const membro = membroDe(res);
     const conexao = await conexaoDaConta(deps, membro.contaId, idDe(req));
-    const acessos = acessosDoCorpo(validar(corpoUsuarios, req.body));
-    const ids = acessos.map((a) => a.usuarioId);
+    const ids = [...new Set(validar(corpoUsuarios, req.body).usuarioIds)];
     if (ids.length > 0) {
       const membros = ok(
         await deps.supabase.from('membros').select('usuario_id').eq('conta_id', membro.contaId).in('usuario_id', ids),
@@ -337,21 +307,14 @@ export function rotasConexoes(deps: Deps): Router {
         .eq('conexao_id', conexao.id)
         .eq('conta_id', membro.contaId),
     );
-    if (acessos.length > 0) {
+    if (ids.length > 0) {
       ok(
-        await deps.supabase.from('usuario_conexoes').insert(
-          acessos.map((a) => ({
-            conta_id: membro.contaId,
-            usuario_id: a.usuarioId,
-            conexao_id: conexao.id,
-            ver_todas: a.verTodas,
-            iniciar_conversa: a.iniciarConversa,
-            transferir: a.transferir,
-          })),
-        ),
+        await deps.supabase
+          .from('usuario_conexoes')
+          .insert(ids.map((usuarioId) => ({ conta_id: membro.contaId, usuario_id: usuarioId, conexao_id: conexao.id }))),
       );
     }
-    res.json({ usuarios: acessos });
+    res.json({ usuarioIds: ids });
   });
 
   return r;

@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatarTelefone } from '@/lib/formato'
 import { useEuObrigatorio } from '../auth/sessao'
+import { useMapaCargosConta } from '../cargos/hooks'
 import { useMapaMembros, useMembros } from '../config/hooks'
 import { useMapaConexoes } from '../conexoes/hooks'
 import { PontoStatus, SeloStatus } from '../conexoes/status'
 import { FichaLead } from '../ficha/FichaLead'
 import { useMapaPermissoes } from '../permissoes/hooks'
-import { acoesResponsavel } from '../permissoes/perfis'
+import { acoesResponsavel, podeReceberConversa } from '../permissoes/acoes'
 import { BlocoRecolhivel } from './BlocoRecolhivel'
 import { useAssumir, useTransferir, type ConversaDetalhe } from './hooks-conversas'
 import { useConversasDoLead } from './hooks-iniciar'
@@ -72,6 +73,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
   const eu = useEuObrigatorio()
   const mapa = useMapaMembros()
   const { data: membros = [] } = useMembros()
+  const cargos = useMapaCargosConta()
   const acesso = useAcessoConexao(conversa.conexao_id)
   const assumir = useAssumir()
   const transferir = useTransferir()
@@ -83,7 +85,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
   const candidatos = membros.filter(
     (m) =>
       m.usuario_id !== conversa.responsavel_id &&
-      (m.papel === 'admin' || (acesso.data ?? []).includes(m.usuario_id)),
+      podeReceberConversa(cargos.get(m.cargo_id), (acesso.data ?? []).includes(m.usuario_id)),
   )
 
   return (
@@ -132,7 +134,6 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
                 candidatos.map((m) => (
                   <SelectItem key={m.usuario_id} value={m.usuario_id}>
                     {m.nome}
-                    {m.papel === 'admin' ? ' · admin' : ''}
                   </SelectItem>
                 ))
               )}

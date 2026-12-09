@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+import { previaDoEmbed } from '@/lib/previas'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Lead } from '@/lib/tipos'
@@ -23,7 +24,8 @@ export const TAMANHO_COLUNA = 50
 export type ConversaCard = {
   id: string
   conexao_id: string | null
-  ultima_mensagem_previa: string | null
+  /** Prévia da última mensagem (`conversa_previas`); `null` sem `mensagens.ver` ou antes da 1ª mensagem. */
+  previa: string | null
   ultima_mensagem_em: string | null
   responsavel_id: string | null
   conexoes?: { nome: string } | null
@@ -47,12 +49,12 @@ export const PREFIXO_COLUNAS = 'funil-leads'
 export const PREFIXO_CONTAGENS = 'funil-contagens'
 
 /** A busca entra saneada na chave, para que "Ana" e " Ana " sejam a mesma consulta. */
-export const chaveColuna = (etapaId: string, filtros: FiltrosQuadro, ordem: OrdemColuna = 'recentes'): QueryKey => [
-  PREFIXO_COLUNAS,
-  etapaId,
-  ...chaveFiltros(filtros),
-  ordem,
-]
+export const chaveColuna = (
+  etapaId: string,
+  filtros: FiltrosQuadro,
+  ordem: OrdemColuna = 'recentes',
+  comPrevia = true,
+): QueryKey => [PREFIXO_COLUNAS, etapaId, ...chaveFiltros(filtros), ordem, comPrevia]
 
 export type EstadoQuadro = 'carregando' | 'com-leads' | 'funil-vazio' | 'nada-encontrado'
 
@@ -75,16 +77,16 @@ export function conversaMaisRecente<C extends Pick<ConversaCard, 'ultima_mensage
   return melhor
 }
 
-export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemColuna = 'recentes') {
+export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemColuna = 'recentes', comPrevia = true) {
   const qc = useQueryClient()
   return useInfiniteQuery({
-    queryKey: chaveColuna(etapaId, filtros, ordem),
+    queryKey: chaveColuna(etapaId, filtros, ordem, comPrevia),
     placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaColuna> => {
       const base = supabase
         .from('leads')
-        .select(selectCards(filtros), { count: pageParam === 0 ? 'exact' : undefined })
+        .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
         .eq('etapa_id', etapaId)
         .abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
@@ -93,9 +95,15 @@ export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemC
         .order('id')
         .range(pageParam, pageParam + TAMANHO_COLUNA - 1)
       if (error) throw error
-      const itens = (data as unknown as (CardLead & { filtro_tag?: unknown; filtro_conversa?: unknown })[]).map(
-        ({ filtro_tag: _t, filtro_conversa: _c, ...l }) => l,
-      )
+      type Linha = Omit<CardLead, 'conversas'> & {
+        filtro_tag?: unknown
+        filtro_conversa?: unknown
+        conversas: (Omit<ConversaCard, 'previa'> & { previas?: Parameters<typeof previaDoEmbed>[0] })[]
+      }
+      const itens = (data as unknown as Linha[]).map(({ filtro_tag: _t, filtro_conversa: _c, conversas, ...l }) => ({
+        ...l,
+        conversas: conversas.map(({ previas, ...c }) => ({ ...c, previa: previaDoEmbed(previas) })),
+      }))
       return { itens, total: count ?? null }
     },
     getNextPageParam: (ultima, todas) =>
@@ -142,7 +150,7 @@ const INDICE_TAG_NA_CHAVE = 4
  * Enquanto um card está sendo movido, a recarga espera: refazer a consulta antes da API responder traria
  * o card de volta para a coluna de origem.
  */
-export function useQuadroTempoReal() {
+export function useQuadroTempoReal(comPrevia = false) {
   const qc = useQueryClient()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pendente = useRef<{ tudo: boolean; tags: Set<string> }>({ tudo: false, tags: new Set() })
@@ -188,6 +196,18 @@ export function useQuadroTempoReal() {
       agendarTudo()
     },
     { aoReconectar: agendarTudo },
+  )
+  const conversaConhecida = (id: unknown) =>
+    qc
+      .getQueriesData<Dados>({ queryKey: [PREFIXO_COLUNAS] })
+      .some(([, d]) => d?.pages.some((p) => p.itens.some((l) => l.conversas.some((c) => c.id === id))))
+  // Prévia nova de uma conversa na tela: recarrega (só com `mensagens.ver`; sem ela, nem assina).
+  useRealtime(
+    'conversa_previas',
+    (p) => {
+      if (conversaConhecida((p.new as { conversa_id?: string }).conversa_id)) agendarTudo()
+    },
+    { ativo: comPrevia, eventos: ['INSERT', 'UPDATE'] },
   )
   useRealtime('lead_tags', (p) => {
     const linha = (p.eventType === 'DELETE' ? p.old : p.new) as { lead_id?: string; tag_id?: string }

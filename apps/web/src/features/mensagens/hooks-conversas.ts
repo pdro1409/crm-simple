@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query'
 import { api, ApiError, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
+import { previaDoEmbed } from '@/lib/previas'
 import { supabase } from '@/lib/supabase'
 import type { Conversa } from '@/lib/tipos'
 import { leadIdPorDocumento } from '../ficha/hooks'
@@ -28,8 +29,12 @@ export type LeadResumo = {
 
 export type ConversaItem = Pick<
   Conversa,
-  'id' | 'lead_id' | 'conexao_id' | 'responsavel_id' | 'nao_lidas' | 'ultima_mensagem_em' | 'ultima_mensagem_previa'
-> & { lead: LeadResumo }
+  'id' | 'lead_id' | 'conexao_id' | 'responsavel_id' | 'nao_lidas' | 'ultima_mensagem_em'
+> & {
+  lead: LeadResumo
+  /** Prévia da última mensagem (`conversa_previas`; `null` antes da 1ª mensagem). */
+  previa: string | null
+}
 
 export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
   const qc = useQueryClient()
@@ -47,9 +52,15 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
         .order('id')
         .range(pageParam, pageParam + TAMANHO_PAGINA_CONVERSAS - 1)
       if (error) throw error
-      return (data as unknown as (ConversaItem & { lead: LeadResumo & { filtro?: unknown } })[]).map(
-        ({ lead: { filtro: _f, ...lead }, ...c }) => ({ ...c, lead }),
-      )
+      type Linha = Omit<ConversaItem, 'previa'> & {
+        lead: LeadResumo & { filtro?: unknown }
+        previas?: Parameters<typeof previaDoEmbed>[0]
+      }
+      return (data as unknown as Linha[]).map(({ lead: { filtro: _f, ...lead }, previas, ...c }) => ({
+        ...c,
+        lead,
+        previa: previaDoEmbed(previas),
+      }))
     },
     getNextPageParam: (ultima, todas) =>
       ultima.length === TAMANHO_PAGINA_CONVERSAS ? todas.length * TAMANHO_PAGINA_CONVERSAS : undefined,
@@ -83,6 +94,14 @@ export function useConversasTempoReal() {
       agendar()
     },
     { aoReconectar: ressincronizar },
+  )
+  // A prévia mora em `conversa_previas` (sem DELETE próprio: sai junto com a conversa).
+  useRealtime(
+    'conversa_previas',
+    (p) => {
+      if (conhecida('id', (p.new as { conversa_id?: string }).conversa_id)) agendar()
+    },
+    { eventos: ['INSERT', 'UPDATE'] },
   )
   useRealtime('leads', (p) => {
     const id = p.eventType === 'DELETE' ? (p.old as { id?: string }).id : (p.new as { id?: string }).id

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { criarConta } from '../src/criar-conta.js';
 import { Ambiente } from './ambiente.js';
+import { CHAVES } from '../src/permissoes.js';
 
 const opcoes = { webOrigin: 'http://web.example.test' };
 const emailNovo = (p: string) => `${p}-${randomUUID().slice(0, 8)}@example.test`;
@@ -30,7 +31,20 @@ describe('comando interno criar-conta', () => {
 
     const jwt = await amb.login(email.toLowerCase(), senha);
     const eu = await amb.api({ id: r.usuarioId, email, jwt }).get('/api/eu');
-    expect(eu.body).toEqual({ usuarioId: r.usuarioId, contaId: r.contaId, papel: 'admin', nome: 'Dona' });
+    expect(eu.body).toEqual({
+      usuarioId: r.usuarioId,
+      contaId: r.contaId,
+      nome: 'Dona',
+      cargo: { id: expect.any(String), nome: 'Administrador', acessoTotal: true },
+      permissoes: [...CHAVES],
+    });
+    // Cargos padrão criados com a conta.
+    const { data: cargos } = await amb.admin.from('cargos').select('nome, sistema').eq('conta_id', r.contaId).order('nome');
+    expect(cargos).toEqual([
+      { nome: 'Administrador', sistema: true },
+      { nome: 'Atendente', sistema: false },
+      { nome: 'Supervisor', sistema: false },
+    ]);
   });
 
   it('sem --senha: envia convite e o admin aparece como pendente', async () => {

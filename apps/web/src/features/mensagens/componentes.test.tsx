@@ -62,7 +62,7 @@ const conversa: ConversaItem = {
   responsavel_id: null,
   nao_lidas: 3,
   ultima_mensagem_em: new Date(2026, 11, 8, 9, 5).toISOString(),
-  ultima_mensagem_previa: 'Oi, quero um orçamento',
+  previa: 'Oi, quero um orçamento',
   lead: { id: 'l1', nome: null, telefone: '5511987654321', foto_path: null, lead_tags: [] },
 }
 

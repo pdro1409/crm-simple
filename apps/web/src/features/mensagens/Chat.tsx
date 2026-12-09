@@ -8,6 +8,7 @@ import {
   PanelRight,
   PanelRightClose,
   UserRoundCheck,
+  Lock,
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
@@ -21,7 +22,7 @@ import { useFotoLead } from '@/lib/fotos-leads'
 import { useRede } from '@/lib/online'
 import type { Conexao } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { useEuObrigatorio } from '../auth/sessao'
+import { pode, useEuObrigatorio } from '../auth/sessao'
 import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useMapaMembros } from '../config/hooks'
 import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
@@ -69,7 +70,7 @@ export function Chat({
   aoAlternarPainel: () => void
 }) {
   const eu = useEuObrigatorio()
-  const admin = eu.papel === 'admin'
+  const admin = eu.cargo.acessoTotal
   const navegar = useNavigate()
   const { data: conexoes = [] } = useConexoes()
   const mapaConexoes = useMapaConexoes()
@@ -81,7 +82,7 @@ export function Chat({
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
   const foto = useFotoLead(conversa.lead.foto_path)
   const desconectada = conexao && conexao.status !== 'conectado'
-  // Bloqueia só quando o usuário deixa de enxergar a conversa (não é admin, não tem ver_todas no número
+  // Bloqueia só quando o usuário deixa de enxergar a conversa (sem acesso total, sem ver_todas no número
   // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
   const { nome: assumidaPor, bloqueada } = useAssumidaPorOutro(conversa, { usuarioId: eu.usuarioId, admin }, permissoes)
 
@@ -156,7 +157,7 @@ export function Chat({
           <span className="flex-1">
             O número <strong className="font-semibold">{conexao.nome}</strong> está desconectado. As mensagens não serão entregues.
           </span>
-          {admin ? (
+          {pode(eu, 'conexoes.gerenciar') ? (
             <Button asChild variant="secundaria" tamanho="sm">
               <Link to={CAMINHO_CONEXOES}>Reconectar</Link>
             </Button>
@@ -178,6 +179,7 @@ export function Chat({
             key={conversa.id}
             conversaId={conversa.id}
             bloqueada={bloqueada}
+            podeEnviar={pode(eu, 'mensagens.enviar')}
             leadId={conversa.lead_id}
             nomeLead={nome}
             euId={eu.usuarioId}
@@ -271,6 +273,7 @@ const DESTAQUE_MS = 1600
 export function Historico({
   conversaId,
   bloqueada,
+  podeEnviar,
   leadId,
   nomeLead,
   euId,
@@ -278,6 +281,8 @@ export function Historico({
 }: {
   conversaId: string
   bloqueada: boolean
+  /** `mensagens.enviar`: sem ela, nada de responder, reagir nem reenviar (a caixa vira um aviso). */
+  podeEnviar: boolean
   leadId: string
   nomeLead: string
   euId: string
@@ -462,13 +467,13 @@ export function Historico({
                   ) : null}
                   <Bolha
                     mensagem={m}
-                    aoReenviar={aoReenviar}
+                    aoReenviar={podeEnviar ? aoReenviar : undefined}
                     primeiraDoGrupo={primeiraDoGrupo}
                     autor={autor}
                     autoria={primeiraDoGrupo ? rotuloAutor(m, contextoAutoria) : null}
                     reacoes={reacoes.get(m.id)}
-                    aoReagir={bloqueada ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
-                    aoResponder={bloqueada || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
+                    aoReagir={bloqueada || !podeEnviar ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
+                    aoResponder={bloqueada || !podeEnviar || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
                   />
                 </Fragment>
               )
@@ -476,31 +481,48 @@ export function Historico({
           </div>
         )}
       </div>
-      <CaixaEnvio
-        desabilitado={Boolean(motivoBloqueio)}
-        motivoDesabilitado={motivoBloqueio}
-        assinatura={assinatura}
-        respondendo={respondendo}
-        aoCancelarResposta={() => setRespondendoA(null)}
-        aoEnviarTexto={(texto) =>
-          enviarEDescer(() =>
-            enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome, ...citarNoEnvio() }),
-          )
-        }
-        aoEnviarArquivo={(arquivo, tipo, legenda) =>
-          enviarEDescer(() =>
-            enviar({
-              tipo,
-              arquivo,
-              legenda,
-              assinar: tipo !== 'audio' && assinatura.ligado,
-              assinatura: assinatura.nome,
-              ...citarNoEnvio(),
-            }),
-          )
-        }
-        aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
-      />
+      {podeEnviar ? (
+        <CaixaEnvio
+          desabilitado={Boolean(motivoBloqueio)}
+          motivoDesabilitado={motivoBloqueio}
+          assinatura={assinatura}
+          respondendo={respondendo}
+          aoCancelarResposta={() => setRespondendoA(null)}
+          aoEnviarTexto={(texto) =>
+            enviarEDescer(() =>
+              enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome, ...citarNoEnvio() }),
+            )
+          }
+          aoEnviarArquivo={(arquivo, tipo, legenda) =>
+            enviarEDescer(() =>
+              enviar({
+                tipo,
+                arquivo,
+                legenda,
+                assinar: tipo !== 'audio' && assinatura.ligado,
+                assinatura: assinatura.nome,
+                ...citarNoEnvio(),
+              }),
+            )
+          }
+          aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
+        />
+      ) : (
+        <SemEnvio />
+      )}
     </ProvedorCitacao>
+  )
+}
+
+/** No lugar da caixa de envio, para cargo sem `mensagens.enviar`. */
+export function SemEnvio() {
+  return (
+    <div
+      role="status"
+      className="flex min-h-14 shrink-0 items-center justify-center gap-2 border-t border-borda bg-superficie-2 px-4 pb-[env(safe-area-inset-bottom)] text-[13px] text-texto-3"
+    >
+      <Lock className="size-4 shrink-0" aria-hidden />
+      Seu cargo não permite responder.
+    </div>
   )
 }

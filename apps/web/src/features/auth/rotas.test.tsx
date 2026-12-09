@@ -27,6 +27,7 @@ function montar(caminho: string) {
           <Route path="/entrar" element={<p>Tela de login</p>} />
         </Route>
         <Route element={<RotaProtegida />}>
+          <Route path="/" element={<p>Início</p>} />
           <Route path="/mensagens" element={<p>Inbox</p>} />
           <Route path="/funil" element={<p>Funil</p>} />
         </Route>
@@ -68,10 +69,16 @@ describe('redirecionamentos', () => {
     expect(screen.getByText('Tela de login')).toBeInTheDocument()
   })
 
-  it('já logado com conta sai do login para Mensagens', () => {
+  it('já logado com conta sai do login para o início (a primeira tela do cargo)', () => {
     h.sessao.sessao = sessaoFalsa
-    h.eu.data = { usuarioId: 'u1', contaId: 'c1', papel: 'admin', nome: 'Fernanda' }
+    h.eu.data = {
+      usuarioId: 'u1',
+      contaId: 'c1',
+      nome: 'Fernanda',
+      cargo: { id: 'cg', nome: 'Administrador', acessoTotal: true },
+      permissoes: [],
+    }
     montar('/entrar')
-    expect(screen.getByText('Inbox')).toBeInTheDocument()
+    expect(screen.getByText('Início')).toBeInTheDocument()
   })
 })

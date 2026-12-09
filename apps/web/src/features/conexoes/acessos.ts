@@ -1,15 +1,15 @@
-import { perfilDasFlags, type FlagsAcesso, type Perfil } from '../permissoes/perfis'
-import type { AcessoUsuario } from './hooks'
+import type { Membro } from '@/lib/tipos'
 
-export type EstadoAcesso = { perfil: Perfil; flags: FlagsAcesso }
-
-/** Estado inicial do dialog a partir das linhas salvas: o perfil vem das flags. */
-export function estadoInicialAcessos(atuais: AcessoUsuario[]): Map<string, EstadoAcesso> {
-  return new Map(
-    atuais.map((a) => {
-      const flags = { verTodas: a.verTodas, iniciarConversa: a.iniciarConversa, transferir: a.transferir }
-      return [a.usuarioId, { perfil: perfilDasFlags(flags), flags }]
-    }),
-  )
+/**
+ * Separa os membros para "Usuários com acesso": quem tem cargo com acesso total vê todos os números
+ * (aparece travado); os demais escolhem-se por número.
+ */
+export function separarPorAcesso<M extends Pick<Membro, 'cargo_id'>>(
+  membros: readonly M[],
+  cargos: ReadonlyMap<string, { acessoTotal: boolean }>,
+): { acessoTotal: M[]; porNumero: M[] } {
+  const acessoTotal: M[] = []
+  const porNumero: M[] = []
+  for (const m of membros) (cargos.get(m.cargo_id)?.acessoTotal ? acessoTotal : porNumero).push(m)
+  return { acessoTotal, porNumero }
 }
-

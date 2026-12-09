@@ -84,3 +84,20 @@ describe('mídia com URL assinada', () => {
     clique.mockRestore()
   })
 })
+
+describe('Reenviar por permissão', () => {
+  const falha = msg({ direcao: 'saida', origem: 'crm', tipo: 'texto', texto: 'Olá', midia_path: null, midia_mime: null, status: 'falhou' })
+
+  it('com mensagens.enviar (aoReenviar passado), mostra "Reenviar"', async () => {
+    const aoReenviar = vi.fn()
+    comQuery(<Bolha mensagem={falha} aoReenviar={aoReenviar} />)
+    await userEvent.click(screen.getByRole('button', { name: /Reenviar/ }))
+    expect(aoReenviar).toHaveBeenCalledWith(falha)
+  })
+
+  it('sem mensagens.enviar (sem aoReenviar), só o aviso de falha', () => {
+    comQuery(<Bolha mensagem={falha} />)
+    expect(screen.getByText('Não enviada')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reenviar/ })).not.toBeInTheDocument()
+  })
+})

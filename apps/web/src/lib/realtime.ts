@@ -9,6 +9,8 @@ type Tabela =
   | 'conexoes'
   | 'lead_tags'
   | 'lead_movimentos'
+  | 'cargos'
+  | 'conversa_previas'
   | 'mensagem_reacoes'
   | 'mensagens_agendadas'
   | 'lead_telefones'

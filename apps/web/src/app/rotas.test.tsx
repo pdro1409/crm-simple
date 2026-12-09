@@ -3,7 +3,12 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rotas } from './rotas'
 
-const h = vi.hoisted(() => ({ papel: 'admin' as 'admin' | 'atendente', conexoes: [] as { status: string }[] }))
+const h = vi.hoisted(() => ({
+  acessoTotal: true,
+  permissoes: [] as string[],
+  conexoes: [] as { status: string }[],
+  aviso: vi.fn(),
+}))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/auth/rotas', () => ({ RotaProtegida: () => <Outlet />, RotaPublica: () => <Outlet /> }))
@@ -12,8 +17,15 @@ vi.mock('@/features/auth/paginas', () => ({
   EsqueciSenhaPagina: () => null,
   DefinirSenhaPagina: () => null,
 }))
+vi.mock('sonner', () => ({ toast: { warning: h.aviso, error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/features/auth/sessao', () => ({
-  useEuObrigatorio: () => ({ usuarioId: 'u1', contaId: 'ct', papel: h.papel, nome: 'Fernanda Oliveira' }),
+  useEuObrigatorio: () => ({
+    usuarioId: 'u1',
+    contaId: 'ct',
+    nome: 'Fernanda Oliveira',
+    cargo: { id: 'cg', nome: h.acessoTotal ? 'Administrador' : 'Atendente', acessoTotal: h.acessoTotal },
+    permissoes: h.permissoes,
+  }),
 }))
 vi.mock('@/features/conexoes/hooks', () => ({ useConexoes: () => ({ data: h.conexoes }) }))
 vi.mock('./AppLayout', () => ({ AppLayout: () => <Outlet /> }))
@@ -28,6 +40,7 @@ vi.mock('@/features/perfil/PerfilPagina', () => ({
   PerfilPagina: () => <p>Página Meu perfil</p>,
   EmpresaPagina: () => <p>Página Empresa</p>,
 }))
+vi.mock('@/features/cargos/CargosPagina', () => ({ CargosPagina: () => <p>Página Cargos</p> }))
 
 /** `useMidiaQuery` lê `matchMedia`; `true` simula tela md+ (desktop). */
 function tela(desktop: boolean) {
@@ -46,9 +59,17 @@ function montar(caminho: string) {
 
 const colunaConfig = () => screen.getByRole('navigation', { name: 'Configurações' })
 
+/** Cargo sem acesso total, só com as chaves dadas. */
+function cargo(...chaves: string[]) {
+  h.acessoTotal = false
+  h.permissoes = chaves
+}
+
 beforeEach(() => {
-  h.papel = 'admin'
+  h.acessoTotal = true
+  h.permissoes = []
   h.conexoes = []
+  h.aviso.mockReset()
   tela(true)
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -61,11 +82,11 @@ describe('rotas de Configurações', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
-  it('coluna na ordem Meu perfil, Conexões, Usuários, Funis, Tags, Empresa, com o item ativo marcado', async () => {
+  it('coluna na ordem Meu perfil, Conexões, Usuários, Cargos, Funis, Tags, Empresa, com o item ativo marcado', async () => {
     montar('/configuracoes/funis')
     expect(await screen.findByText('Página Funis')).toBeInTheDocument()
     const links = within(colunaConfig()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Meu perfil', 'Conexões', 'Usuários', 'Funis', 'Tags', 'Empresa'])
+    expect(links.map((l) => l.textContent)).toEqual(['Meu perfil', 'Conexões', 'Usuários', 'Cargos', 'Funis', 'Tags', 'Empresa'])
     expect(within(colunaConfig()).getByRole('link', { name: 'Funis' })).toHaveAttribute('aria-current', 'page')
     expect(within(colunaConfig()).getByRole('link', { name: 'Usuários' })).not.toHaveAttribute('aria-current')
   })
@@ -77,18 +98,11 @@ describe('rotas de Configurações', () => {
     expect(within(colunaConfig()).getAllByRole('link')[0]).toHaveTextContent('Meu perfil')
   })
 
-  it('atendente: /configuracoes no desktop abre em Meu perfil', async () => {
-    h.papel = 'atendente'
-    const router = montar('/configuracoes')
-    expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/configuracoes/perfil')
-  })
-
   it('/configuracoes no celular mostra só a lista de seções', async () => {
     tela(false)
     const router = montar('/configuracoes')
     expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
-    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(6)
+    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(7)
     expect(router.state.location.pathname).toBe('/configuracoes')
     expect(screen.queryByText('Página Conexões')).not.toBeInTheDocument()
   })
@@ -114,20 +128,77 @@ describe('rotas de Configurações', () => {
     ).toBeInTheDocument()
   })
 
-  it('atendente vê Configurações só com "Meu perfil"', async () => {
-    h.papel = 'atendente'
+  it('cargo sem seção nenhuma vê Configurações só com "Meu perfil"', async () => {
+    cargo('mensagens.ver')
     montar('/configuracoes/perfil')
     expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
     expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Meu perfil'])
   })
 
-  it.each(['/configuracoes', '/configuracoes/conexoes', '/configuracoes/usuarios', '/configuracoes/empresa', '/conexoes'])(
-    'atendente: %s leva a Meu perfil',
+  it('/configuracoes leva a Meu perfil, sem aviso, quando o cargo não tem seção', async () => {
+    cargo('mensagens.ver')
+    const router = montar('/configuracoes')
+    expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/perfil')
+    expect(h.aviso).not.toHaveBeenCalled()
+  })
+
+  it.each(['/configuracoes/conexoes', '/configuracoes/usuarios', '/configuracoes/empresa', '/conexoes'])(
+    'cargo sem seção nenhuma: %s leva a Meu perfil, com aviso',
     async (caminho) => {
-      h.papel = 'atendente'
+      cargo('mensagens.ver')
       const router = montar(caminho)
       expect(await screen.findByText('Página Meu perfil')).toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/configuracoes/perfil')
+      expect(h.aviso).toHaveBeenCalledWith('Seu cargo não dá acesso a essa tela.', expect.anything())
     },
   )
+
+  it('seção pela chave: só Tags aparece; Usuários (só acesso total) volta com aviso', async () => {
+    cargo('tags.gerenciar')
+    const router = montar('/configuracoes/usuarios')
+    expect(await screen.findByText('Página Tags')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/tags')
+    expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Meu perfil', 'Tags'])
+    expect(h.aviso).toHaveBeenCalled()
+  })
+
+  it('Cargos só com acesso total', async () => {
+    cargo('conexoes.gerenciar', 'funis.gerenciar', 'tags.gerenciar')
+    const router = montar('/configuracoes/cargos')
+    expect(await screen.findByText('Página Conexões')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/conexoes')
+  })
+})
+
+describe('telas por permissão', () => {
+  it('/ vai para a primeira tela permitida', async () => {
+    cargo('leads.ver', 'funil.ver')
+    const router = montar('/')
+    expect(await screen.findByText('Página Funil')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/funil')
+    expect(h.aviso).not.toHaveBeenCalled()
+  })
+
+  it('tela sem a chave ver redireciona para a primeira permitida, com aviso', async () => {
+    cargo('leads.ver')
+    const router = montar('/mensagens/c1')
+    expect(await screen.findByText('Página Leads')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/leads')
+    expect(h.aviso).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['/funil', '/leads'])('com a chave, %s abre', async (caminho) => {
+    cargo('funil.ver', 'leads.ver')
+    montar(caminho)
+    expect(await screen.findByText(caminho === '/funil' ? 'Página Funil' : 'Página Leads')).toBeInTheDocument()
+  })
+
+  it.each(['/', '/mensagens', '/qualquer'])('nenhuma tela permitida: %s mostra o aviso fixo', async (caminho) => {
+    cargo('funil.mover')
+    montar(caminho)
+    expect(await screen.findByText('Seu cargo não dá acesso a nenhuma tela.')).toBeInTheDocument()
+    expect(screen.getByText('Fale com o administrador.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Página/)).not.toBeInTheDocument()
+  })
 })

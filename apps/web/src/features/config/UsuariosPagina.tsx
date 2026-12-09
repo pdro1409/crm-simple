@@ -4,6 +4,7 @@ import { Send, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { EstadoErro } from '@/components/estado'
 import { Avatar } from '@/components/ui/avatar'
+import { ConfirmarDialog } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
@@ -11,19 +12,44 @@ import { AvisoErro, Campo, Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError, mensagemDeErro } from '@/lib/api'
-import type { Papel } from '@/lib/tipos'
 import { useEuObrigatorio } from '../auth/sessao'
-import { useConvidar, useMembrosAdmin, useReenviarConvite, type MembroAdmin } from './hooks'
+import { cargoPadraoConvite, useCargos, type Cargo } from '../cargos/hooks'
+import { useConvidar, useMembrosAdmin, useReenviarConvite, useTrocarCargo, type MembroAdmin } from './hooks'
 import { Cartao, TituloSecao } from './partes'
 
-const ROTULO_PAPEL: Record<Papel, string> = { admin: 'Admin', atendente: 'Atendente' }
+export const AVISO_SEM_ADMINISTRADOR = 'A conta precisa de pelo menos um Administrador.'
 
 export function UsuariosPagina() {
   const membros = useMembrosAdmin()
   const eu = useEuObrigatorio()
   const qc = useQueryClient()
   const reenviar = useReenviarConvite()
+  const cargos = useCargos()
+  const trocar = useTrocarCargo()
   const [convidando, setConvidando] = useState(false)
+  /** Troca do próprio cargo esperando confirmação. */
+  const [minhaTroca, setMinhaTroca] = useState<{ membro: MembroAdmin; cargoId: string } | null>(null)
+
+  function aoEscolherCargo(m: MembroAdmin, cargoId: string) {
+    if (cargoId === m.cargo.id) return
+    if (m.usuarioId === eu.usuarioId) setMinhaTroca({ membro: m, cargoId })
+    else trocarCargo(m, cargoId)
+  }
+
+  function trocarCargo(m: MembroAdmin, cargoId: string) {
+    trocar.mutate(
+      { usuarioId: m.usuarioId, cargoId },
+      {
+        onSuccess: (r) => toast.success('Cargo alterado', { description: `${m.nome} · ${r?.cargo.nome ?? ''}` }),
+        onError: (e) =>
+          toast.error(e instanceof ApiError && e.codigo === 'conta_sem_administrador' ? AVISO_SEM_ADMINISTRADOR : mensagemDeErro(e)),
+        onSettled: () => setMinhaTroca(null),
+      },
+    )
+  }
+
+  const novoCargo = minhaTroca ? cargos.data?.find((c) => c.id === minhaTroca.cargoId) : undefined
+  const perdeAdmin = Boolean(minhaTroca?.membro.cargo.acessoTotal && !novoCargo?.acessoTotal)
 
   function aoReenviar(m: MembroAdmin) {
     reenviar.mutate(m.usuarioId, {
@@ -37,6 +63,7 @@ export function UsuariosPagina() {
   }
 
   const lista = membros.data ?? []
+  const administradores = lista.filter((m) => m.cargo.acessoTotal).length
 
   return (
     <div className="flex flex-col gap-4">
@@ -69,6 +96,10 @@ export function UsuariosPagina() {
                   key={m.usuarioId}
                   membro={m}
                   souEu={m.usuarioId === eu.usuarioId}
+                  cargos={cargos.data ?? [m.cargo]}
+                  ultimoAdministrador={m.cargo.acessoTotal && administradores <= 1}
+                  trocandoCargo={trocar.isPending && trocar.variables?.usuarioId === m.usuarioId}
+                  aoTrocarCargo={(cargoId) => aoEscolherCargo(m, cargoId)}
                   reenviando={reenviar.isPending && reenviar.variables === m.usuarioId}
                   aoReenviar={() => aoReenviar(m)}
                 />
@@ -88,7 +119,17 @@ export function UsuariosPagina() {
           </>
         )}
       </Cartao>
-      <ConviteDialog aberto={convidando} aoMudar={setConvidando} />
+      <ConfirmarDialog
+        aberto={minhaTroca !== null}
+        aoMudar={(v) => !v && !trocar.isPending && setMinhaTroca(null)}
+        titulo={`Trocar seu cargo para ${novoCargo?.nome ?? ''}?`}
+        descricao={perdeAdmin ? 'Você vai perder acesso a Cargos e Usuários.' : 'Suas permissões mudam na hora.'}
+        rotuloConfirmar="Trocar cargo"
+        destrutivo={perdeAdmin}
+        carregando={trocar.isPending}
+        aoConfirmar={() => minhaTroca && trocarCargo(minhaTroca.membro, minhaTroca.cargoId)}
+      />
+      <ConviteDialog aberto={convidando} aoMudar={setConvidando} cargos={cargos.data ?? []} />
     </div>
   )
 }
@@ -96,11 +137,20 @@ export function UsuariosPagina() {
 export function LinhaMembro({
   membro: m,
   souEu,
+  cargos,
+  ultimoAdministrador,
+  trocandoCargo,
+  aoTrocarCargo,
   reenviando,
   aoReenviar,
 }: {
   membro: MembroAdmin
   souEu: boolean
+  cargos: readonly Pick<Cargo, 'id' | 'nome'>[]
+  /** Único usuário com acesso total: o cargo dele não muda. */
+  ultimoAdministrador: boolean
+  trocandoCargo: boolean
+  aoTrocarCargo: (cargoId: string) => void
   reenviando: boolean
   aoReenviar: () => void
 }) {
@@ -118,7 +168,22 @@ export function LinhaMembro({
         </p>
       </div>
       <div className="flex basis-full flex-wrap items-center gap-2 pl-12 sm:basis-auto sm:justify-end sm:pl-0">
-        <Badge tom={m.papel === 'admin' ? 'primaria' : 'contorno'}>{ROTULO_PAPEL[m.papel]}</Badge>
+        <Select value={m.cargo.id} onValueChange={aoTrocarCargo} disabled={ultimoAdministrador || trocandoCargo}>
+          <SelectTrigger
+            aria-label={`Cargo de ${m.nome}`}
+            title={ultimoAdministrador ? AVISO_SEM_ADMINISTRADOR : undefined}
+            className="h-8 w-40 text-[13px]"
+          >
+            <SelectValue>{m.cargo.nome}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {cargos.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Badge tom={pendente ? 'aviso' : 'sucesso'}>{pendente ? 'Convite pendente' : 'Ativo'}</Badge>
         {pendente ? (
           <Button variant="secundaria" tamanho="sm" carregando={reenviando} onClick={aoReenviar} aria-label={`Reenviar convite para ${m.nome}`}>
@@ -130,26 +195,36 @@ export function LinhaMembro({
   )
 }
 
-function ConviteDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: boolean) => void }) {
+function ConviteDialog({
+  aberto,
+  aoMudar,
+  cargos,
+}: {
+  aberto: boolean
+  aoMudar: (v: boolean) => void
+  cargos: readonly Cargo[]
+}) {
   const convidar = useConvidar()
   const [email, setEmail] = useState('')
   const [nome, setNome] = useState('')
-  const [papel, setPapel] = useState<Papel>('atendente')
+  const [escolhido, setEscolhido] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const cargoId = escolhido ?? cargoPadraoConvite(cargos)
 
   function limpar() {
     setEmail('')
     setNome('')
-    setPapel('atendente')
+    setEscolhido(null)
     setErro(null)
   }
 
   function enviar(e: FormEvent) {
     e.preventDefault()
+    if (!cargoId) return
     setErro(null)
     const destino = email.trim()
     convidar.mutate(
-      { email: destino, nome: nome.trim(), papel },
+      { email: destino, nome: nome.trim(), cargoId },
       {
         onSuccess: () => {
           toast.success('Convite enviado', { description: destino })
@@ -191,14 +266,17 @@ function ConviteDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: bool
               onChange={(e) => setEmail(e.target.value)}
             />
           </Campo>
-          <Campo rotulo="Papel" htmlFor="cv-papel" dica={papel === 'atendente' ? 'Recebe acesso a todas as conexões.' : 'Vê e configura tudo.'}>
-            <Select value={papel} onValueChange={(v) => setPapel(v as Papel)}>
-              <SelectTrigger id="cv-papel">
-                <SelectValue />
+          <Campo rotulo="Cargo" htmlFor="cv-cargo">
+            <Select value={cargoId ?? ''} onValueChange={setEscolhido}>
+              <SelectTrigger id="cv-cargo">
+                <SelectValue placeholder="Escolha o cargo" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="atendente">Atendente</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
+                {cargos.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.nome}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Campo>
@@ -207,7 +285,7 @@ function ConviteDialog({ aberto, aoMudar }: { aberto: boolean; aoMudar: (v: bool
             <Button variant="secundaria" disabled={convidar.isPending} onClick={() => aoMudar(false)}>
               Cancelar
             </Button>
-            <Button type="submit" carregando={convidar.isPending}>
+            <Button type="submit" carregando={convidar.isPending} disabled={!cargoId}>
               Enviar convite
             </Button>
           </DialogRodape>

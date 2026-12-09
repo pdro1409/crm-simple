@@ -2,7 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
 
--- Conta: admin, atendente 1 (só ver), atendente 2 (ver_todas), atendente 3 (responsável da conversa).
+-- Conta: admin, atendente 1 (cargo Atendente), atendente 2 (cargo com conversas.ver_todas), atendente 3 (responsável
+-- da conversa). Os três atendem Vendas; o ver_todas vem do cargo e vale só nos números da pessoa.
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000001a1', 'admin.p@example.test'),
   ('00000000-0000-0000-0000-0000000001a2', 'at1.p@example.test'),
@@ -11,18 +12,21 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000001b1', 'admin.q@example.test');
 
 select public.criar_conta('00000000-0000-0000-0000-0000000001a1', 'admin.p@example.test', 'Conta P', 'Admin P') as conta \gset
-insert into public.membros (conta_id, usuario_id, papel, nome, email) values
-  (:'conta', '00000000-0000-0000-0000-0000000001a2', 'atendente', 'At 1', 'at1.p@example.test'),
-  (:'conta', '00000000-0000-0000-0000-0000000001a3', 'atendente', 'At 2', 'at2.p@example.test'),
-  (:'conta', '00000000-0000-0000-0000-0000000001a4', 'atendente', 'At 3', 'at3.p@example.test');
+select id as cargo_atendente from public.cargos where conta_id = :'conta' and nome = 'Atendente' \gset
+insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
+  (:'conta', '00000000-0000-0000-0000-0000000001a2', :'cargo_atendente', 'At 1', 'at1.p@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000001a3', public.salvar_cargo(:'conta', null, 'Atendente + ver todas', array[
+    'mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'leads.ver', 'leads.editar', 'conversas.ver_todas']),
+   'At 2', 'at2.p@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000001a4', :'cargo_atendente', 'At 3', 'at3.p@example.test');
 select id as funil from public.funis where conta_id = :'conta' \gset
 insert into public.conexoes (id, conta_id, nome, evolution_url, instancia, funil_entrada_id) values
   ('00000000-0000-0000-0000-0000000c01a1', :'conta', 'Vendas', 'https://evo-p.example.test', 'vendas', :'funil'),
   ('00000000-0000-0000-0000-0000000c01a2', :'conta', 'Suporte', 'https://evo-p.example.test', 'suporte', :'funil');
-insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id, ver_todas) values
-  (:'conta', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000c01a1', false),
-  (:'conta', '00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000c01a1', true),
-  (:'conta', '00000000-0000-0000-0000-0000000001a4', '00000000-0000-0000-0000-0000000c01a1', false);
+insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id) values
+  (:'conta', '00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000c01a1'),
+  (:'conta', '00000000-0000-0000-0000-0000000001a3', '00000000-0000-0000-0000-0000000c01a1'),
+  (:'conta', '00000000-0000-0000-0000-0000000001a4', '00000000-0000-0000-0000-0000000c01a1');
 
 select conversa_id as conv, lead_id as lead from public.registrar_mensagem_recebida(
   '00000000-0000-0000-0000-0000000c01a1', '5511977770001', 'Lead P', 'P1', false, 'texto', 'oi') \gset

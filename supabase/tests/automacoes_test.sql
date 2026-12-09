@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(195);
+select plan(198);
 
 -- ---------------------------------------------------------------------------
 -- Setup: conta A com admin (a1), atendentes a2 e a4 (acesso à conexão Vendas) e a3 (sem acesso).
@@ -11,10 +11,11 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a3', 'at3@example.test'),
   ('00000000-0000-0000-0000-0000000000a4', 'at4@example.test');
 select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin.automacoes@example.test', 'Conta A', 'Admin A') as conta \gset
-insert into public.membros (conta_id, usuario_id, papel, nome, email) values
-  (:'conta', '00000000-0000-0000-0000-0000000000a2', 'atendente', 'At 2', 'at2@example.test'),
-  (:'conta', '00000000-0000-0000-0000-0000000000a3', 'atendente', 'At 3', 'at3@example.test'),
-  (:'conta', '00000000-0000-0000-0000-0000000000a4', 'atendente', 'At 4', 'at4@example.test');
+select id as cargo_atendente from public.cargos where conta_id = :'conta' and nome = 'Atendente' \gset
+insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
+  (:'conta', '00000000-0000-0000-0000-0000000000a2', :'cargo_atendente', 'At 2', 'at2@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000000a3', :'cargo_atendente', 'At 3', 'at3@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000000a4', :'cargo_atendente', 'At 4', 'at4@example.test');
 select id as funil from public.funis where conta_id = :'conta' \gset
 select id as novo from public.etapas where funil_id = :'funil' and posicao = 1 \gset
 select id as atendimento from public.etapas where funil_id = :'funil' and posicao = 2 \gset
@@ -516,6 +517,22 @@ select is(
   (select status::text from public.automacao_definir_responsavel(:'conta', :'exec_r', :'tok_r', 'd4', :'a2', true, 'n9')),
   'pulado', 'definir responsável com soSemResponsavel e conversa com dono: pulado');
 
+-- Elegível = acesso total, ou o número e mensagens.ver no cargo (regra da transferência manual).
+-- a4 tem o número Vendas; com um cargo sem mensagens.ver deixa de ser elegível.
+select public.salvar_cargo(:'conta', null, 'Só funil', array['funil.ver']) as cargo_so_funil \gset
+select cargo_id as cargo_a4 from public.membros where usuario_id = :'a4' \gset
+update public.membros set cargo_id = :'cargo_so_funil' where usuario_id = :'a4';
+select is(
+  (select status || ':' || detalhe from public.automacao_rodizio(:'conta', :'exec_r', :'tok_r', 'r3', array[:'a4']::uuid[], false, 'n9')),
+  'erro:nenhum_elegivel', 'rodízio pula quem tem o número mas não tem mensagens.ver');
+select is(
+  (select usuario_id from public.automacao_rodizio(:'conta', :'exec_r', :'tok_r', 'r3', array[:'a4', :'a2']::uuid[], false, 'n9')),
+  :'a2'::uuid, 'rodízio passa para o próximo com mensagens.ver');
+select is(
+  (select status || ':' || detalhe from public.automacao_definir_responsavel(:'conta', :'exec_r', :'tok_r', 'd5', :'a4', false, 'n9')),
+  'erro:sem_acesso_conexao', 'definir responsável sem mensagens.ver: sem_acesso_conexao');
+update public.membros set cargo_id = :'cargo_a4' where usuario_id = :'a4';
+
 -- ---------------------------------------------------------------------------
 -- 8. Ritmo por conexão e teto por lead
 -- ---------------------------------------------------------------------------
@@ -568,7 +585,7 @@ select * from public.registrar_mensagem_recebida(:'c1', '5511900000005', 'Eva', 
 select public.registrar_mensagem_enviada(:'conta', :'l5_conversa_id', null, 'texto', 'Olá da automação', null, null, null, 'automacao') as m_auto \gset
 select is((select responsavel_id from public.conversas where id = :'l5_conversa_id'), null, 'automação não dá a posse da conversa');
 select is((select nao_lidas from public.conversas where id = :'l5_conversa_id'), 1, 'automação não zera nao_lidas');
-select is((select ultima_mensagem_previa from public.conversas where id = :'l5_conversa_id'), 'Olá da automação', 'prévia atualizada');
+select is((select previa from public.conversa_previas where conversa_id = :'l5_conversa_id'), 'Olá da automação', 'prévia atualizada');
 select is((select origem || ':' || status || ':' || (enviado_por is null) from public.mensagens where id = :'m_auto'),
   'automacao:pendente:true', 'mensagem gravada com origem automacao, pendente e sem autor');
 select throws_ok(format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, null, null, null, %L)', :'conta', :'l5_conversa_id', 'texto', 'x', 'lead'),

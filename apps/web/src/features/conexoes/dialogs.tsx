@@ -23,8 +23,8 @@ import {
   useSalvarUsuariosDaConexao,
   useUsuariosDaConexao,
 } from './hooks'
-import { FLAGS, flagsDoPerfil, PERFIS, type Perfil } from '../permissoes/perfis'
-import { estadoInicialAcessos, type EstadoAcesso } from './acessos'
+import { useMapaCargosConta } from '../cargos/hooks'
+import { separarPorAcesso } from './acessos'
 
 function SeletorFunil({ id, valor, aoMudar }: { id?: string; valor: string; aoMudar: (v: string) => void }) {
   const { data: funis = [] } = useFunis()
@@ -209,6 +209,8 @@ function EditarConexaoForm({
   const form = { nome, funilEntradaId: funil, evolutionUrl, instancia, token }
   const corpoAtual = corpoEdicaoConexao(conexao, form)
   const testaEvolution = 'evolutionUrl' in corpoAtual || 'instancia' in corpoAtual || 'token' in corpoAtual
+  // Trocar URL ou instância exige o token (a API devolve 422 `token_obrigatorio`).
+  const exigeToken = 'evolutionUrl' in corpoAtual || 'instancia' in corpoAtual
 
   function enviar(e: FormEvent) {
     e.preventDefault()
@@ -251,9 +253,15 @@ function EditarConexaoForm({
           <Campo rotulo="Instância" htmlFor="ed-inst">
             <Input id="ed-inst" required autoCapitalize="off" spellCheck={false} value={instancia} onChange={(e) => setInstancia(e.target.value)} />
           </Campo>
-          <Campo rotulo="Token da instância" htmlFor="ed-token" dica="Deixe em branco para manter">
+          <Campo
+            rotulo="Token da instância"
+            htmlFor="ed-token"
+            dica={exigeToken ? 'Informe o token para trocar a URL ou a instância.' : 'Deixe em branco para manter'}
+          >
             <InputSenha
               id="ed-token"
+              required={exigeToken}
+              aria-describedby="ed-token-dica"
               autoComplete="off"
               placeholder={tokenMascarado(conexao.token_final4)}
               value={token}
@@ -382,17 +390,16 @@ export function UsuariosConexaoDialog({ conexao, aoFechar }: { conexao: Conexao 
 
 function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: () => void }) {
   const membros = useMembros()
+  const cargos = useMapaCargosConta()
   const atuais = useUsuariosDaConexao(conexao.id, true)
   const salvar = useSalvarUsuariosDaConexao()
-  const [editado, setEditado] = useState<Map<string, EstadoAcesso> | null>(null)
-  const acessos = editado ?? estadoInicialAcessos(atuais.data ?? [])
+  const [editado, setEditado] = useState<Set<string> | null>(null)
+  const marcados = editado ?? new Set(atuais.data ?? [])
+  const { acessoTotal, porNumero } = separarPorAcesso(membros.data ?? [], cargos)
 
-  const atendentes = (membros.data ?? []).filter((m) => m.papel === 'atendente')
-  const admins = (membros.data ?? []).filter((m) => m.papel === 'admin')
-
-  function mudar(id: string, valor: EstadoAcesso | null) {
-    const novo = new Map(acessos)
-    if (valor) novo.set(id, valor)
+  function mudar(id: string, marcado: boolean) {
+    const novo = new Set(marcados)
+    if (marcado) novo.add(id)
     else novo.delete(id)
     setEditado(novo)
   }
@@ -418,16 +425,11 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <dl className="grid gap-1 rounded-ui bg-superficie-2 px-3 py-2 text-xs text-texto-2">
-            {PERFIS.map((p) => (
-              <div key={p.valor} className="flex gap-1.5">
-                <dt className="shrink-0 font-semibold text-texto">{p.rotulo}:</dt>
-                <dd>{p.descricao}</dd>
-              </div>
-            ))}
-          </dl>
+          <p className="rounded-ui bg-superficie-2 px-3 py-2 text-xs text-texto-2">
+            O que cada pessoa pode fazer no número vem do cargo dela.
+          </p>
           <ul className="-mx-2 flex flex-col">
-            {admins.map((m) => (
+            {acessoTotal.map((m) => (
               <li key={m.usuario_id} className="flex min-h-11 items-center gap-3 rounded-ui px-2">
                 <Checkbox checked disabled aria-label={`${m.nome}: acesso total`} />
                 <Avatar nome={m.nome} semente={m.usuario_id} className="size-7 text-[11px]" />
@@ -436,24 +438,29 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
                   <span className="block truncate text-xs text-texto-3">{m.email}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs text-texto-3">
-                  <ShieldCheck className="size-3.5" aria-hidden /> Admin · acesso total
+                  <ShieldCheck className="size-3.5" aria-hidden /> Acesso total
                 </span>
               </li>
             ))}
-            {atendentes.length === 0 ? (
-              <li className="px-2 py-3 text-[13px] text-texto-3">
-                Nenhum atendente na conta. Convide em Configurações › Usuários.
-              </li>
+            {porNumero.length === 0 ? (
+              <li className="px-2 py-3 text-[13px] text-texto-3">Nenhum outro usuário. Convide em Configurações › Usuários.</li>
             ) : null}
-            {atendentes.map((m) => (
-              <LinhaAcesso
-                key={m.usuario_id}
-                usuarioId={m.usuario_id}
-                nome={m.nome}
-                email={m.email}
-                valor={acessos.get(m.usuario_id) ?? null}
-                aoMudar={(v) => mudar(m.usuario_id, v)}
-              />
+            {porNumero.map((m) => (
+              <li key={m.usuario_id} className="rounded-ui px-2 hover:bg-hover">
+                <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                  <Checkbox
+                    checked={marcados.has(m.usuario_id)}
+                    onCheckedChange={(v) => mudar(m.usuario_id, v === true)}
+                    aria-label={`Acesso de ${m.nome}`}
+                  />
+                  <Avatar nome={m.nome} semente={m.usuario_id} className="size-7 text-[11px]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{m.nome}</span>
+                    <span className="block truncate text-xs text-texto-3">{m.email}</span>
+                  </span>
+                  <span className="max-w-32 shrink-0 truncate text-xs text-texto-3">{cargos.get(m.cargo_id)?.nome}</span>
+                </label>
+              </li>
             ))}
           </ul>
         </div>
@@ -467,12 +474,7 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
           carregando={salvar.isPending}
           onClick={() =>
             salvar.mutate(
-              {
-                conexaoId: conexao.id,
-                usuarios: atendentes
-                  .filter((m) => acessos.has(m.usuario_id))
-                  .map((m) => ({ usuarioId: m.usuario_id, ...acessos.get(m.usuario_id)!.flags })),
-              },
+              { conexaoId: conexao.id, usuarioIds: porNumero.filter((m) => marcados.has(m.usuario_id)).map((m) => m.usuario_id) },
               {
                 onSuccess: () => {
                   toast.success('Acessos salvos')
@@ -487,69 +489,5 @@ function UsuariosConteudo({ conexao, aoFechar }: { conexao: Conexao; aoFechar: (
         </Button>
       </DialogRodape>
     </DialogContent>
-  )
-}
-
-function LinhaAcesso({
-  usuarioId,
-  nome,
-  email,
-  valor,
-  aoMudar,
-}: {
-  usuarioId: string
-  nome: string
-  email: string
-  valor: EstadoAcesso | null
-  aoMudar: (v: EstadoAcesso | null) => void
-}) {
-  const idPerfil = `perfil-${usuarioId}`
-  return (
-    <li className="flex flex-col gap-2 rounded-ui px-2 py-1.5 hover:bg-hover">
-      <div className="flex min-h-9 items-center gap-3">
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-          <Checkbox
-            checked={valor !== null}
-            onCheckedChange={(v) => aoMudar(v === true ? { perfil: 'atendente', flags: flagsDoPerfil('atendente') } : null)}
-            aria-label={`Acesso de ${nome}`}
-          />
-          <Avatar nome={nome} semente={usuarioId} className="size-7 text-[11px]" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm">{nome}</span>
-            <span className="block truncate text-xs text-texto-3">{email}</span>
-          </span>
-        </label>
-        {valor ? (
-          <Select
-            value={valor.perfil}
-            onValueChange={(p) => aoMudar({ perfil: p as Perfil, flags: flagsDoPerfil(p as Perfil, valor.flags) })}
-          >
-            <SelectTrigger id={idPerfil} aria-label={`Perfil de ${nome}`} className="h-8 w-40 shrink-0 text-[13px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PERFIS.map((p) => (
-                <SelectItem key={p.valor} value={p.valor}>
-                  {p.rotulo}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-      </div>
-      {valor?.perfil === 'personalizado' ? (
-        <div className="ml-7 flex flex-wrap gap-x-4 gap-y-1.5 pb-1 pl-10">
-          {FLAGS.map((f) => (
-            <label key={f.chave} className="flex cursor-pointer items-center gap-2 text-[13px] text-texto-2">
-              <Checkbox
-                checked={valor.flags[f.chave]}
-                onCheckedChange={(v) => aoMudar({ perfil: 'personalizado', flags: { ...valor.flags, [f.chave]: v === true } })}
-              />
-              {f.rotulo}
-            </label>
-          ))}
-        </div>
-      ) : null}
-    </li>
   )
 }

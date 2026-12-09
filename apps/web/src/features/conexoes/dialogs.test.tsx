@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
 import type { Conexao } from '@/lib/tipos'
-import { estadoInicialAcessos } from './acessos'
+import { separarPorAcesso } from './acessos'
 import { EditarConexaoDialog, UsuariosConexaoDialog } from './dialogs'
 
 const h = vi.hoisted(() => ({ patch: vi.fn(), put: vi.fn() }))
@@ -65,17 +65,44 @@ describe('EditarConexaoDialog', () => {
     const { aoFechar } = abrir()
     await userEvent.clear(screen.getByLabelText('Instância'))
     await userEvent.type(screen.getByLabelText('Instância'), 'vendas')
+    await userEvent.type(screen.getByLabelText('Token da instância'), 'token-de-teste')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(mensagem)
-    expect(h.patch).toHaveBeenCalledWith('/api/conexoes/cx1', { instancia: 'vendas' })
+    expect(h.patch).toHaveBeenCalledWith('/api/conexoes/cx1', { instancia: 'vendas', token: 'token-de-teste' })
     expect(aoFechar).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Instância', 'vendas'],
+    ['URL da Evolution', 'https://outra.test'],
+  ])('trocar %s exige o token', async (campo, valor) => {
+    const { aoFechar } = abrir()
+    const token = screen.getByLabelText('Token da instância')
+    expect(token).not.toBeRequired()
+    await userEvent.clear(screen.getByLabelText(campo))
+    await userEvent.type(screen.getByLabelText(campo), valor)
+    expect(token).toBeRequired()
+    expect(screen.getByText('Informe o token para trocar a URL ou a instância.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(h.patch).not.toHaveBeenCalled()
+    expect(aoFechar).not.toHaveBeenCalled()
+  })
+
+  it('mudar só o nome não exige o token', async () => {
+    h.patch.mockResolvedValueOnce({ ...conexao, nome: 'Vendas' })
+    abrir()
+    await userEvent.clear(screen.getByLabelText('Nome'))
+    await userEvent.type(screen.getByLabelText('Nome'), 'Vendas')
+    expect(screen.getByLabelText('Token da instância')).not.toBeRequired()
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(h.patch).toHaveBeenCalledWith('/api/conexoes/cx1', { nome: 'Vendas' })
   })
 })
 
-const membro = (usuario_id: string, nome: string, papel: 'admin' | 'atendente') => ({
+const membro = (usuario_id: string, nome: string, cargo_id: 'cg-adm' | 'cg-at') => ({
   usuario_id,
   nome,
-  papel,
+  cargo_id,
   email: `${usuario_id}@example.test`,
   conta_id: 'ct',
   criado_em: '',
@@ -83,14 +110,17 @@ const membro = (usuario_id: string, nome: string, papel: 'admin' | 'atendente') 
 
 function abrirAcessos() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  qc.setQueryData(['membros'], [membro('ad', 'Ana Admin', 'admin'), membro('u1', 'Bruno', 'atendente'), membro('u2', 'Carla', 'atendente'), membro('u3', 'Davi', 'atendente')])
-  qc.setQueryData(
-    ['usuario-conexoes', 'cx1', 'perfis'],
-    [
-      { usuarioId: 'u1', verTodas: false, iniciarConversa: false, transferir: false },
-      { usuarioId: 'u2', verTodas: true, iniciarConversa: false, transferir: true },
-    ],
-  )
+  qc.setQueryData(['membros'], [
+    membro('ad', 'Ana Admin', 'cg-adm'),
+    membro('u1', 'Bruno', 'cg-at'),
+    membro('u2', 'Carla', 'cg-at'),
+    membro('u3', 'Davi', 'cg-at'),
+  ])
+  qc.setQueryData(['cargos-conta'], [
+    { id: 'cg-adm', nome: 'Administrador', acesso_total: true, cargo_permissoes: [] },
+    { id: 'cg-at', nome: 'Atendente', acesso_total: false, cargo_permissoes: [{ chave: 'mensagens.ver' }] },
+  ])
+  qc.setQueryData(['usuario-conexoes', 'cx1'], ['u1', 'u2'])
   render(
     <QueryClientProvider client={qc}>
       <UsuariosConexaoDialog conexao={conexao} aoFechar={vi.fn()} />
@@ -98,35 +128,31 @@ function abrirAcessos() {
   )
 }
 
-describe('UsuariosConexaoDialog (perfis)', () => {
-  it('estado inicial: o perfil vem das flags salvas', () => {
-    const e = estadoInicialAcessos([
-      { usuarioId: 'a', verTodas: false, iniciarConversa: false, transferir: false },
-      { usuarioId: 'b', verTodas: true, iniciarConversa: true, transferir: true },
-      { usuarioId: 'c', verTodas: true, iniciarConversa: false, transferir: false },
+describe('UsuariosConexaoDialog (só acesso ao número)', () => {
+  it('separa quem tem acesso total dos demais', () => {
+    const cargos = new Map([
+      ['a', { acessoTotal: true }],
+      ['b', { acessoTotal: false }],
     ])
-    expect([...e.values()].map((v) => v.perfil)).toEqual(['atendente', 'supervisor', 'personalizado'])
+    const r = separarPorAcesso([{ cargo_id: 'a' }, { cargo_id: 'b' }, { cargo_id: 'x' }], cargos)
+    expect(r.acessoTotal).toHaveLength(1)
+    expect(r.porNumero).toHaveLength(2)
   })
 
-  it('admin aparece travado; personalizado mostra as caixas; salvar manda os perfis como flags', async () => {
-    h.put.mockResolvedValueOnce({})
+  it('acesso total travado; só checkboxes, sem perfis; salvar manda os ids', async () => {
+    h.put.mockResolvedValueOnce({ usuarioIds: ['u2', 'u3'] })
     abrirAcessos()
-    expect(screen.getByText(/Admin · acesso total/)).toBeInTheDocument()
+    expect(screen.getByText('O que cada pessoa pode fazer no número vem do cargo dela.')).toBeInTheDocument()
     expect(screen.getByLabelText('Ana Admin: acesso total')).toBeDisabled()
-    // Carla é personalizada: as três caixas aparecem.
-    expect(screen.getByRole('checkbox', { name: 'Ver todas as conversas' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Iniciar conversa' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Acesso de Bruno' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Acesso de Davi' })).not.toBeChecked()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Supervisor|Personalizado/)).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Iniciar conversa' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Acesso de Davi' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Acesso de Bruno' }))
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    expect(h.put).toHaveBeenCalledWith('/api/conexoes/cx1/usuarios', {
-      usuarios: [
-        { usuarioId: 'u2', verTodas: true, iniciarConversa: true, transferir: true },
-        { usuarioId: 'u3', verTodas: false, iniciarConversa: false, transferir: false },
-      ],
-    })
+    expect(h.put).toHaveBeenCalledWith('/api/conexoes/cx1/usuarios', { usuarioIds: ['u2', 'u3'] })
   })
 })

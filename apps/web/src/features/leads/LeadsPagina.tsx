@@ -17,7 +17,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useFotosLeads } from '@/lib/fotos-leads'
 import { useMidiaQuery } from '@/lib/midia-query'
 import { cn } from '@/lib/utils'
-import { useEhAdmin } from '../auth/sessao'
+import { useEhAdmin, usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { useMapaConexoes } from '../conexoes/hooks'
 import { useFunis, useMapaEtapas } from '../funil/hooks-funis'
@@ -38,10 +38,11 @@ import {
   type Ordem,
   type Periodo,
 } from './filtros'
+import { ExcluirLeadDialog } from './ExcluirLeadDialog'
 import { FichaLeadSheet } from './FichaLeadSheet'
 import { useLeads } from './hooks'
 import { CartoesLeads } from './CartoesLeads'
-import { TabelaLeads, type MapasLeads } from './TabelaLeads'
+import { TabelaLeads, type AcoesLinha, type MapasLeads } from './TabelaLeads'
 
 const TODOS = '__todos__'
 
@@ -52,6 +53,12 @@ export function LeadsPagina() {
   const admin = useEhAdmin()
   // Abaixo de `md`, cartões no lugar da tabela e filtros num sheet.
   const celular = useMidiaQuery('(max-width: 767px)')
+  const podeExcluir = usePode('leads.excluir')
+  const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
+  const acoes = useMemo<AcoesLinha>(
+    () => ({ aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
+    [podeExcluir],
+  )
   const [clique, setClique] = useState<'anterior' | 'proxima' | null>(null)
 
   const mapas: MapasLeads = {
@@ -132,6 +139,7 @@ export function LeadsPagina() {
         itens={dados?.itens ?? []}
         mapas={{ ...mapas, fotos }}
         carregando={primeiraCarga}
+        acoes={acoes}
         className={trocando ? 'opacity-60 transition-opacity' : undefined}
         aoAbrir={abrirFicha}
       />
@@ -197,6 +205,7 @@ export function LeadsPagina() {
         </footer>
       ) : null}
       <FichaLeadSheet leadId={leadAberto} aoFechar={() => abrirFicha(null)} />
+      <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
     </div>
   )
 }
