@@ -31,6 +31,8 @@ export interface Limites {
   disparosPorMinutoUsuario: number | null;
   /** POST /api/leads/:id/automacoes/:automacaoId/disparar, por conta. */
   disparosPorMinutoConta: number | null;
+  /** POST /api/leads/:id/documento/revelar e POST /api/leads/busca-documento, por usuário. */
+  documentoPorMinuto: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -46,6 +48,7 @@ export const LIMITES_PADRAO: Limites = {
   agendadasPorMinuto: 30,
   disparosPorMinutoUsuario: 30,
   disparosPorMinutoConta: 120,
+  documentoPorMinuto: 30,
 };
 
 export interface Deps {

@@ -8,9 +8,9 @@ import { conflito, naoEncontrado, proibido } from '../erros.js';
 import { atualizarFotoLeadUnica, conexaoMaisRecenteDoLead } from '../foto-lead.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 import { conexaoDaConta } from '../whatsapp/conexao.js';
+import { leadPublico } from './ficha-lead.js';
 import { CORES, criarOuAcharTag } from './tags.js';
 
-const corpoNome = z.object({ nome: z.string().trim().max(120).nullable() });
 const corpoMover = z.object({ etapaId: esquemaUuid });
 const corpoIniciar = z.object({ conexaoId: esquemaUuid });
 const corpoTag = z.union([
@@ -20,22 +20,6 @@ const corpoTag = z.union([
 
 export function rotasLeads(deps: Deps): Router {
   const r = Router();
-
-  r.patch('/leads/:id', async (req, res) => {
-    const membro = membroDe(res);
-    const lead = await leadVisivel(deps, membro, idDe(req));
-    const { nome } = validar(corpoNome, req.body);
-    const atualizado = ok(
-      await deps.supabase
-        .from('leads')
-        .update({ nome: nome || null })
-        .eq('id', lead.id)
-        .eq('conta_id', membro.contaId)
-        .select('*')
-        .single(),
-    );
-    res.json(atualizado);
-  });
 
   r.post('/leads/:id/mover', async (req, res) => {
     const membro = membroDe(res);
@@ -57,7 +41,7 @@ export function rotasLeads(deps: Deps): Router {
     const atualizado = ok(
       await deps.supabase.from('leads').select('*').eq('id', lead.id).eq('conta_id', membro.contaId).single(),
     );
-    res.json(atualizado);
+    res.json(leadPublico(atualizado));
   });
 
   /**

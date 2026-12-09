@@ -12,6 +12,7 @@ import { rotasAutomacoes } from './rotas/automacoes.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
+import { rotasFichaLead } from './rotas/ficha-lead.js';
 import { rotasFunis } from './rotas/funis.js';
 import { rotasLeads } from './rotas/leads.js';
 import { rotasTags } from './rotas/tags.js';
@@ -108,6 +109,10 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conversas/:id/midia', limiteMidia);
   api.post('/automacoes/midia', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
+  // Revelar o documento e buscar por documento: limite próprio, para não virar varredura de CPFs.
+  const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
+  api.post('/leads/:id/documento/revelar', limiteDocumento);
+  api.post('/leads/busca-documento', limiteDocumento);
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
   const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
@@ -124,6 +129,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
   api.use(rotasAgendadas(deps));
+  api.use(rotasFichaLead(deps));
   api.use(rotasLeads(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));

@@ -11,6 +11,8 @@ type Tabela =
   | 'lead_movimentos'
   | 'mensagem_reacoes'
   | 'mensagens_agendadas'
+  | 'lead_telefones'
+  | 'lead_anotacoes'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

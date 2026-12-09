@@ -42,7 +42,7 @@ describe('FiltrosInbox', () => {
   it('busca e limpar busca', async () => {
     const aoMudar = vi.fn()
     render(<FiltrosControlado aoMudar={aoMudar} />)
-    await userEvent.type(screen.getByLabelText('Buscar por nome ou telefone'), 'ana')
+    await userEvent.type(screen.getByLabelText('Buscar por nome, telefone, e-mail ou CPF'), 'ana')
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'ana' }))
     await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }))
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: '' }))

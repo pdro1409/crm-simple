@@ -1,11 +1,11 @@
 import type { KeyboardEvent } from 'react'
-import { useNavigate } from 'react-router'
 import { Avatar } from '@/components/ui/avatar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
 import type { Conexao, Etapa, Funil, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { SeloAniversario } from '../ficha/SeloAniversario'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, dataCadastro } from './filtros'
 import type { LinhaLeadDados } from './hooks'
@@ -41,9 +41,12 @@ export function TabelaLeads({
   carregando,
   agora,
   className,
+  aoAbrir,
 }: {
   itens: LinhaLeadDados[]
   mapas: MapasLeads
+  /** Abre a ficha do lead. */
+  aoAbrir: (leadId: string) => void
   /** Mostra 10 linhas de esqueleto no lugar dos itens. */
   carregando?: boolean
   agora?: Date
@@ -67,44 +70,45 @@ export function TabelaLeads({
       <TableBody>
         {carregando
           ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} />)
-          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} />)}
+          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} aoAbrir={aoAbrir} />)}
       </TableBody>
     </Table>
   )
 }
 
-export function LinhaLead({ lead, mapas, agora }: { lead: LinhaLeadDados; mapas: MapasLeads; agora?: Date }) {
-  const navigate = useNavigate()
+export function LinhaLead({
+  lead,
+  mapas,
+  agora,
+  aoAbrir,
+}: {
+  lead: LinhaLeadDados
+  mapas: MapasLeads
+  agora?: Date
+  aoAbrir: (leadId: string) => void
+}) {
   const conversa = conversaMaisRecente(lead.conversas)
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
   const etapa = mapas.etapas.get(lead.etapa_id)
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const responsavel = conversa?.responsavel_id ? mapas.membros.get(conversa.responsavel_id) : undefined
   const conexao = conversa ? mapas.conexoes.get(conversa.conexao_id) : undefined
-  const destino = conversa ? `/mensagens/${conversa.id}` : null
 
-  function abrir() {
-    if (destino) void navigate(destino)
-  }
   function aoTeclar(e: KeyboardEvent<HTMLTableRowElement>) {
-    if (e.key === 'Enter' && destino) {
+    if (e.key === 'Enter') {
       e.preventDefault()
-      abrir()
+      aoAbrir(lead.id)
     }
   }
 
   return (
     <TableRow
-      onClick={destino ? abrir : undefined}
-      onKeyDown={destino ? aoTeclar : undefined}
-      tabIndex={destino ? 0 : undefined}
-      aria-label={destino ? `Abrir conversa de ${nome}` : undefined}
-      data-sem-conversa={destino ? undefined : ''}
-      className={cn(
-        'h-[52px] border-borda hover:bg-hover',
-        destino &&
-          'cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria',
-      )}
+      onClick={() => aoAbrir(lead.id)}
+      onKeyDown={aoTeclar}
+      tabIndex={0}
+      aria-label={`Abrir ficha de ${nome}`}
+      data-sem-conversa={conversa ? undefined : ''}
+      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
     >
       <TableCell className="pl-5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -117,6 +121,7 @@ export function LinhaLead({ lead, mapas, agora }: { lead: LinhaLeadDados; mapas:
           <span className="truncate font-medium text-texto" title={nome}>
             {nome}
           </span>
+          <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} agora={agora} />
         </div>
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</TableCell>

@@ -75,6 +75,16 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Celular**: aplica. Tela cheia com "←" para voltar à conversa.
 - **Recolhido**: aplica. "Recolher painel" / "Expandir painel" no cabeçalho do chat; o chat ocupa o espaço. A preferência fica salva no navegador. Começa expandido.
 - **Padrão**: aplica. Cabeçalho com foto de 54 px (ou iniciais), nome editável, telefone com copiar ("Telefone copiado") e "Lead desde 08/12/2026". Blocos recolhíveis: Funil (etapa com a cor da etapa; nome do funil no título), Responsável (Assumir/Transferir conforme a permissão), Número (conexão desta conversa com status e as outras conversas do lead por outros números, como links), Tags (chips com "×" e "+ Tag") e Histórico (entrada, manual com quem moveu, reentrada automática; data e hora).
+- **Ficha (dados do lead)**: aplica. O painel e a tela de Leads usam o mesmo componente (`FichaLead`). Depois de Funil, Responsável e Número vêm os blocos "Dados de contato" (e-mail, outros telefones), "Dados pessoais" (aniversário, CPF ou CNPJ), "Empresa e endereço", Tags, "Anotações" e Histórico.
+  - **Campo vazio**: aplica ("Adicionar e-mail", "Adicionar aniversário", "Adicionar CPF ou CNPJ", "Adicionar empresa", "Adicionar endereço", "Adicionar telefone", em `texto-3`).
+  - **Editando**: aplica. Um clique vira campo de texto; Enter ou sair do campo salva; Esc cancela. **Salvando**: campo só leitura com spinner e "Salvando…". **Erro**: mensagem em vermelho abaixo do campo, valor digitado mantido (sair do campo com o mesmo texto não tenta de novo; Enter tenta). Validação local antes da API: e-mail, data (`dd/mm` ou `dd/mm/aaaa`), CPF/CNPJ com dígito verificador.
+  - **Documento**: mascarado (`***.456.789-**`; CNPJ `**.345.678/****-**`) com o olho "Revelar CPF"; revelado mostra o número inteiro e "Ocultar CPF" (registra no histórico). **CPF repetido**: "Já existe um lead com este CPF. Abrir lead" (link para `/leads?lead=<id>`).
+  - **Aniversário**: "12 de março" ou "12 de março de 1990 (36 anos)". 🎂 ao lado do nome no dia.
+  - **Endereço**: resumo em até 3 linhas ("Rua, nº · complemento", bairro, "Cidade/UF · CEP"); clique abre o dialog. **CEP**: ao completar 8 dígitos, spinner e preenchimento de rua, bairro, cidade e UF (tudo editável), foco vai para Número; "CEP não encontrado. Preencha o endereço." ou "Não foi possível consultar o CEP. Preencha o endereço." em tom de aviso.
+  - **Telefones extras**: lista com número e rótulo; clique abre o popover (número, rótulo com sugestões Trabalho, Recado, Casa, Pessoal; Remover). Telefone repetido: "Este telefone já está na ficha." Até 10.
+  - **Anotações**: campo "Adicionar anotação" (Salvar aparece ao digitar; Ctrl/⌘+Enter salva; contador a partir de 4500 de 5000). Lista da mais recente para a mais antiga com autor ("Você", nome ou "Ex-atendente"), data, "· editada". Editar só na própria; Apagar na própria ou, para o admin, em qualquer uma (confirmação). Sem anotações: só o campo.
+  - **Outra pessoa editou**: aplica (Realtime de `leads`, `lead_telefones` e `lead_anotacoes`; a ficha se atualiza sozinha).
+  - **360 px**: aplica (rótulo acima do valor, textos quebram ou truncam, sem rolagem horizontal; alvos de 44 px no toque).
 - **Lead sem nome**: aplica (o telefone aparece no lugar do nome).
 - **Sem responsável**: aplica ("Sem responsável" em tom de aviso, com "Assumir" se puder).
 - **Só um número**: aplica (sem a lista "Outras conversas").
@@ -93,7 +103,8 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Editar funil (admin)**: aplica (painel lateral). **Atendente**: não vê "Editar funil" nem "Novo funil".
 
 ## 7. Leads (nova)
-- **Padrão**: aplica. Tabela com nome, telefone, funil · etapa, tags, responsável, conexão, última mensagem e cadastrado em. Busca, filtros (funil/etapa, tag, período) e contagem "1.284 leads".
+- **Padrão**: aplica. Tabela com nome (🎂 no dia do aniversário), telefone, funil · etapa, tags, responsável, conexão, última mensagem e cadastrado em. Busca (nome, telefone, e-mail ou CPF), filtros (funil/etapa, tag, período, aniversariantes: hoje, esta semana, este mês) e contagem "1.284 leads".
+- **Abrir o lead**: aplica. Clique ou Enter na linha abre a ficha (a mesma do painel de Mensagens) numa gaveta à direita de até 420 px (tela cheia no celular), com "Abrir conversa" quando há conversa visível; `?lead=<id>` na URL. Lead sem conversa também abre a ficha.
 - **Muitos**: aplica (paginação de 50, cabeçalho fixo). **Nome longo / muitas tags**: aplica (trunca; mostra até 2 tags + "+N").
 - **Campos opcionais vazios**: aplica (sem nome → telefone; sem responsável → "—").
 - **Vazio, primeira vez**: aplica ("Nenhum lead ainda. Leads são criados quando alguém manda mensagem para uma conexão."). **Vazio por filtro**: aplica ("Nenhum lead encontrado." + "Limpar filtros").
@@ -121,4 +132,4 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 ## Em aberto
 1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.
 2. **Desativar ou remover usuário**: não existe hoje. Proposta: fica para depois.
-3. **Leads: clicar em lead sem conversa visível** (o admin pode ver um lead cuja conversa é de outro atendente). Proposta: abre a conversa mesmo assim, porque o admin vê tudo.
+3. ~~**Leads: clicar em lead sem conversa visível**~~. Resolvido em 2026-12-09: o clique abre a ficha do lead; "Abrir conversa" aparece só quando há conversa.

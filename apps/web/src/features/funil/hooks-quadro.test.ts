@@ -117,7 +117,16 @@ describe('filtroBuscaLeads', () => {
   })
 
   it('tira os caracteres que quebram o `or` do PostgREST', () => {
-    expect(filtroBuscaLeads('ana,telefone.eq.1')).toBe('nome.ilike.*ana telefone eq 1*')
+    expect(filtroBuscaLeads('ana,telefone.eq.1')).toBe('nome.ilike.*ana telefone eq 1*,email.ilike.*anatelefone_eq_1*')
+  })
+
+  it('acha por e-mail (o ponto vira o curinga "_") e pelo id do lead achado pelo CPF', () => {
+    expect(filtroBuscaLeads('maria@loja.com')).toBe('nome.ilike.*maria@loja com*,email.ilike.*maria@loja_com*')
+    const id = '00000000-0000-0000-0000-000000000001'
+    expect(filtroBuscaLeads('529.982.247-25', id)).toBe(
+      `nome.ilike.*529 982 247-25*,telefone.like.*52998224725*,id.eq.${id}`,
+    )
+    expect(filtroBuscaLeads('', 'nao-e-uuid')).toBeNull()
   })
 })
 

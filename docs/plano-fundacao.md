@@ -125,6 +125,24 @@ Migration `20261208164815_envio_avancado.sql`.
 - Quando: no webhook, em segundo plano, para mensagem do lead (não `fromMe`, não repetida) se o lead acabou de ser criado ou `foto_atualizada_em` é nula ou tem mais de 7 dias. Uma busca por lead de cada vez no processo (webhook e botão compartilham). Falha vira `warn` (sem URL nem token). Falha **permanente** (host fora da lista ou IP bloqueado, content-type inválido, tamanho excedido) grava `foto_atualizada_em = now()` com `foto_path` inalterado, para não tentar a cada mensagem. Falha passageira (rede, DNS, 5xx, timeout) não grava e tenta de novo na próxima mensagem.
 - Botão "atualizar foto": `POST /api/leads/:id/foto/atualizar`, pela conexão da conversa mais recente do lead.
 
+### Dados do lead (ficha)
+Migration `20261209120000_dados_lead.sql`.
+- **Campos em `leads`**: `email` (minúsculas, até 254), `aniversario_dia`/`aniversario_mes` (juntos) e `aniversario_ano` (opcional, 1900+, não futuro), `documento` (CPF ou CNPJ só com dígitos, 11 ou 14; dígito verificador conferido na API), `empresa`, e o endereço em colunas: `cep` (8 dígitos), `logradouro`, `numero`, `complemento`, `bairro`, `cidade`, `uf` (uma das 27). Checks no banco: tamanhos, UF, data existente (31/04 não; 29/02 com ano só em ano bissexto) e ano só com dia e mês. Cidade e UF do lead são as do endereço.
+  - Endereço em colunas e não em jsonb: cada campo tem check próprio, entra tipado nos tipos gerados e cidade/UF ficam filtráveis.
+  - Colunas geradas: `documento_mascarado` (`***.456.789-**`; CNPJ `**.345.678/****-**`) e `aniversario_md` (mês × 100 + dia, para o filtro de aniversariantes, com índice `(conta_id, aniversario_md)`).
+- **Documento único por conta**: índice único parcial `(conta_id, documento) where documento is not null`. Repetido: 409 `documento_duplicado` com o `leadId` do lead que já tem o número (a API confere antes e trata a corrida do 23505).
+- **Documento fora do alcance do front**: privilégio de coluna. `authenticated` perdeu o `select` da tabela `leads` e ganhou `select` em todas as colunas menos `documento`. `select *` e filtro por `documento` pelo PostgREST dão 42501. O Realtime respeita o privilégio de coluna (`realtime.apply_rls` marca a coluna como não selecionável e ela sai do payload), então a assinatura de `leads` continua igual. **Coluna nova em `leads` precisa entrar no `grant select (...)`** numa migration futura; o pgTAP falha se `documento` ficar legível ou se outra coluna ficar de fora sem querer.
+  - O número inteiro só sai por `POST /api/leads/:id/documento/revelar` (`revelar_documento`, que grava o evento), com `Cache-Control: no-store`. As respostas da API com o lead (`PATCH /leads/:id`, `/mover`) tiram `documento`.
+  - Busca por CPF/CNPJ: `POST /api/leads/busca-documento { documento }` (corpo, não URL, para o número não ir a log) → `{ leadId }` só se o membro vê o lead; senão `null`. O front usa o id no filtro `or` (`id.eq.<leadId>`) junto com nome, e-mail e telefone.
+- **Telefones extras**: `lead_telefones` (`conta_id`, `lead_id`, `numero` só dígitos 8–15, `rotulo` livre até 30), `unique (lead_id, numero)`, até 10 por lead. Número com DDD sem 55 (10 ou 11 dígitos) ganha o 55.
+- **Anotações**: `lead_anotacoes` (`conta_id`, `lead_id`, `autor_id` → `membros (conta_id, usuario_id)` com `on delete set null`, `texto` 1–5000, `criado_em`, `editado_em`). Só o autor edita; o autor ou um admin apaga (o admin não edita a de outro). A regra está na API e de novo nas funções SQL (42501 → 403).
+- **Histórico**: `lead_movimentos` ganhou `tipo` (`lead_evento_tipo`: `movimento`, `dado_alterado`, `documento_revelado`, `telefone_adicionado`/`_alterado`/`_removido`, `anotacao_adicionada`/`_editada`/`_apagada`) e `campo` (`nome`, `email`, `aniversario`, `cpf`, `cnpj`, `empresa`, `endereco`). `motivo` e `para_etapa_nome` passaram a ser obrigatórios só para `movimento` (check `lead_movimentos_tipo_coerente`). **O valor nunca vai para o histórico**, só o campo e quem fez ("Maria alterou o e-mail", "Maria revelou o CPF"). O trigger de automação só age com `para_etapa_id`, nulo nos eventos.
+- **Escrita** só por funções `security definer` (service role), atômicas com o evento: `atualizar_dados_lead(conta, lead, usuario, dados jsonb)` (chaves ausentes não mudam, `null` apaga; um evento por campo que mudou de fato; endereço conta como um campo), `revelar_documento`, `adicionar_/alterar_/remover_telefone_lead`, `adicionar_/editar_/apagar_anotacao`.
+- **Permissão**: quem vê a conversa do lead edita a ficha (`leadVisivel`). RLS de `select` de `lead_telefones` e `lead_anotacoes` igual à de `lead_tags`. As duas tabelas entram no Realtime.
+- **Aniversário**: data de referência em `America/Sao_Paulo`. 29/02 conta em 28/02 nos anos não bissextos (no 🎂 e no filtro). 🎂 ao lado do nome na lista de conversas, no cabeçalho do chat, na ficha e na tabela de Leads. Filtro "Aniversariantes" em Leads: hoje, esta semana (domingo a sábado) e este mês, por `aniversario_md`.
+- **Busca**: Mensagens, Funil e Leads acham também por e-mail (`email.ilike`, só quando o texto não tem espaço; o ponto vira o curinga `_`, porque o `or` do PostgREST não aceita ponto no valor) e por CPF/CNPJ quando o texto tem 11 ou 14 dígitos (via API, acima).
+- **CEP**: o navegador consulta o ViaCEP (`https://viacep.com.br/ws/<8 dígitos>/json/`, timeout de 5 s) ao completar 8 dígitos. Não há CSP `connect-src` no `vercel.json` nem no `index.html`, então nada a liberar.
+
 ### Tags
 - Pertencem ao lead. Catálogo por conta (`tags`: nome único sem diferenciar maiúsculas, `cor` de uma paleta fixa) e `lead_tags`.
 - Qualquer membro cria e aplica uma tag. Renomear, mudar a cor e excluir é só do admin.
@@ -173,7 +191,15 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` |
 | POST | `/api/conversas/:id/assumir` | quem vê | só se não tem responsável |
 | POST | `/api/conversas/:id/transferir` | admin, responsável ou `transferir` na conexão (403 sem) | `{ usuarioId }` (o destino precisa ter acesso à conexão, ou ser admin) |
-| PATCH | `/api/leads/:id` | quem vê | `{ nome }` |
+| PATCH | `/api/leads/:id` | quem vê | campos parciais `{ nome?, email?, aniversario?: { dia, mes, ano? } \| null, documento?, empresa?, cep?, logradouro?, numero?, complemento?, bairro?, cidade?, uf? }` (`""` ou `null` apaga) → o lead sem `documento`. 422 com campo inválido (CPF/CNPJ sem dígito verificador, data inexistente, UF), 409 `documento_duplicado` com `leadId` |
+| POST | `/api/leads/:id/documento/revelar` | quem vê | → `{ documento }` (só dígitos) e evento "revelou o CPF". 404 sem documento |
+| POST | `/api/leads/busca-documento` | membro | `{ documento }` (11 ou 14 dígitos) → `{ leadId }` (`null` se não existe ou não é visível) |
+| POST | `/api/leads/:id/telefones` | quem vê | `{ numero, rotulo? }` → 201 com a linha. 409 se o número já está na ficha |
+| PATCH | `/api/leads/:id/telefones/:telefoneId` | quem vê | `{ numero?, rotulo? }` → a linha |
+| DELETE | `/api/leads/:id/telefones/:telefoneId` | quem vê | 204 |
+| POST | `/api/leads/:id/anotacoes` | quem vê | `{ texto }` (1–5000) → 201 com a linha |
+| PATCH | `/api/leads/:id/anotacoes/:anotacaoId` | só o autor | `{ texto }` → a linha. 403 para outro membro, admin inclusive |
+| DELETE | `/api/leads/:id/anotacoes/:anotacaoId` | autor ou admin | 204. 403 para os outros |
 | POST | `/api/leads/:id/mover` | quem vê | `{ etapaId }` |
 | POST | `/api/leads/:id/tags` | quem vê | `{ tagId }` ou `{ nome, cor }` (cria a tag e aplica) |
 | DELETE | `/api/leads/:id/tags/:tagId` | quem vê | |
@@ -204,6 +230,7 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `POST /api/leads/:id/conversas` | 30/min | usuário |
 | `POST /api/mensagens/:id/reacao` | 60/min | usuário |
 | `POST /api/conversas/:id/agendadas` e `POST /api/agendadas/:id/enviar-agora` | 30/min (somados) | usuário |
+| `POST /api/leads/:id/documento/revelar` e `POST /api/leads/busca-documento` | 30/min (somados) | usuário |
 
 Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais de um dyno, o limite efetivo multiplica.
 
@@ -221,7 +248,7 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 
 ## Limitações conhecidas
 
-- Realtime: eventos DELETE não passam pela RLS e chegam a qualquer assinante só com a chave primária. Não vaza conteúdo, e o front ignora ids que não conhece. Vale também para `mensagem_reacoes` (reação removida chega só com o `id` da reação: o front precisa mapear `id` → mensagem) e `mensagens_agendadas` (que na prática não sofre DELETE: cancelar é UPDATE).
+- Realtime: eventos DELETE não passam pela RLS e chegam a qualquer assinante só com a chave primária. Não vaza conteúdo, e o front ignora ids que não conhece. Vale também para `lead_telefones` e `lead_anotacoes` (a ficha remove o item só se o `id` está na lista aberta), `mensagem_reacoes` (reação removida chega só com o `id` da reação: o front precisa mapear `id` → mensagem) e `mensagens_agendadas` (que na prática não sofre DELETE: cancelar é UPDATE).
 - Agendador no processo web: com o dyno dormindo ou reiniciando, o envio atrasa até o próximo ciclo. Com mais de um dyno, todos rodam o loop sem enviar em dobro (`skip locked`); `AGENDADAS_INTERVALO_MS=0` desliga num deles se quiser.
 - O payload de `reactionMessage` e o `sendReaction` seguem a Evolution v2 (`reactionMessage.key.id` e `.text`; `{ key, reaction }`). Validar com uma instância real.
 - O rate limit fica em memória, por processo. Com mais de um dyno, cada um conta separado. Se precisar escalar, mover para Redis.
@@ -232,4 +259,4 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 
 ## Fora da v1
 
-API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa com telefone que ainda não é lead, respostas rápidas, notas internas, citar mensagem, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.
+API oficial da Meta, criação de instância pelo CRM, status de conversa, iniciar conversa com telefone que ainda não é lead, respostas rápidas, citar mensagem, tags automáticas, tempo mínimo de reentrada, várias contas por usuário, criação manual de lead.

@@ -163,3 +163,16 @@ describe('dataCompleta', () => {
     expect(dataCompleta('não é data')).toBe('')
   })
 })
+
+describe('descreverMovimento (eventos da ficha)', () => {
+  const base = { motivo: null, para_etapa_nome: null, usuario_id: 'u' }
+  it('dado alterado, documento revelado, telefones e anotações, sem valores', () => {
+    expect(descreverMovimento({ ...base, tipo: 'dado_alterado', campo: 'email' }, 'Maria')).toBe('Maria alterou o e-mail')
+    expect(descreverMovimento({ ...base, tipo: 'documento_revelado', campo: 'cpf' }, 'Maria')).toBe('Maria revelou o CPF')
+    expect(descreverMovimento({ ...base, tipo: 'documento_revelado', campo: 'cnpj' }, 'Maria')).toBe('Maria revelou o CNPJ')
+    expect(descreverMovimento({ ...base, tipo: 'anotacao_adicionada', campo: null }, 'Maria')).toBe(
+      'Maria adicionou uma anotação',
+    )
+    expect(descreverMovimento({ ...base, tipo: 'telefone_removido', campo: null }, null)).toBe('Alguém removeu um telefone')
+  })
+})

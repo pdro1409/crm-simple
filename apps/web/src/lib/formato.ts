@@ -1,4 +1,4 @@
-import type { LeadMovimento, MensagemTipo } from './tipos'
+import type { LeadEventoTipo, LeadMovimento, MensagemTipo } from './tipos'
 
 /** Telefone salvo só com dígitos. BR (55 + DDD) vira "(11) 98765-4321". */
 export function formatarTelefone(telefone: string | null | undefined): string {
@@ -113,10 +113,42 @@ export function dataHora(data: string | Date): string {
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${horaCurta(d)}`
 }
 
+const CAMPO_EVENTO: Record<string, string> = {
+  nome: 'o nome',
+  email: 'o e-mail',
+  aniversario: 'o aniversário',
+  cpf: 'o CPF',
+  cnpj: 'o CNPJ',
+  empresa: 'a empresa',
+  endereco: 'o endereço',
+}
+
+const ACAO_EVENTO: Partial<Record<LeadEventoTipo, string>> = {
+  telefone_adicionado: 'adicionou um telefone',
+  telefone_alterado: 'alterou um telefone',
+  telefone_removido: 'removeu um telefone',
+  anotacao_adicionada: 'adicionou uma anotação',
+  anotacao_editada: 'editou uma anotação',
+  anotacao_apagada: 'apagou uma anotação',
+}
+
+/**
+ * Texto de um item do histórico do lead: movimento no funil ("Movido para Ganho por Maria") ou
+ * evento da ficha ("Maria alterou o e-mail", "Maria revelou o CPF"). Nunca mostra valores.
+ */
 export function descreverMovimento(
-  mov: Pick<LeadMovimento, 'motivo' | 'para_etapa_nome' | 'usuario_id'>,
+  mov: Pick<LeadMovimento, 'motivo' | 'para_etapa_nome' | 'usuario_id'> &
+    Partial<Pick<LeadMovimento, 'tipo' | 'campo'>>,
   nomeUsuario?: string | null,
 ): string {
+  const tipo = mov.tipo ?? 'movimento'
+  if (tipo !== 'movimento') {
+    const quem = nomeUsuario || 'Alguém'
+    const campo = CAMPO_EVENTO[mov.campo ?? ''] ?? 'um dado'
+    if (tipo === 'dado_alterado') return `${quem} alterou ${campo}`
+    if (tipo === 'documento_revelado') return `${quem} revelou ${campo}`
+    return `${quem} ${ACAO_EVENTO[tipo] ?? 'alterou a ficha'}`
+  }
   switch (mov.motivo) {
     case 'entrada':
       return `Entrou em ${mov.para_etapa_nome}`

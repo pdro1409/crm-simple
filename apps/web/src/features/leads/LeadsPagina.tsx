@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowDownWideNarrow, CalendarDays, Search, Users, X } from 'lucide-react'
+import { ArrowDownWideNarrow, Cake, CalendarDays, Search, Users, X } from 'lucide-react'
 import { Cabecalho, EstadoErro, EstadoVazio } from '@/components/estado'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,16 +23,19 @@ import {
   FILTROS_INICIAIS,
   filtrosAtivos,
   filtrosDaUrl,
+  ROTULO_ANIVERSARIO,
   ROTULO_ORDEM,
   ROTULO_PERIODO,
   rotuloContagem,
   rotuloIntervalo,
   totalPaginas,
   urlDosFiltros,
+  type FiltroAniversario,
   type FiltrosLeads,
   type Ordem,
   type Periodo,
 } from './filtros'
+import { FichaLeadSheet } from './FichaLeadSheet'
 import { useLeads } from './hooks'
 import { TabelaLeads, type MapasLeads } from './TabelaLeads'
 
@@ -54,6 +57,18 @@ export function LeadsPagina() {
 
   const irPara = useCallback(
     (f: FiltrosLeads, p: number) => setParams(urlDosFiltros(f, p), { replace: true }),
+    [setParams],
+  )
+  // Ficha aberta: ?lead=<id> (também é o destino do link "Já existe um lead com este CPF").
+  const leadAberto = params.get('lead')
+  const abrirFicha = useCallback(
+    (leadId: string | null) =>
+      setParams((atual) => {
+        const p = new URLSearchParams(atual)
+        if (leadId) p.set('lead', leadId)
+        else p.delete('lead')
+        return p
+      }),
     [setParams],
   )
   /** Mudar filtro sempre volta para a página 1. */
@@ -104,6 +119,7 @@ export function LeadsPagina() {
         mapas={{ ...mapas, fotos }}
         carregando={primeiraCarga}
         className={trocando ? 'opacity-60 transition-opacity' : undefined}
+        aoAbrir={abrirFicha}
       />
     )
   }
@@ -166,6 +182,7 @@ export function LeadsPagina() {
           </div>
         </footer>
       ) : null}
+      <FichaLeadSheet leadId={leadAberto} aoFechar={() => abrirFicha(null)} />
     </div>
   )
 }
@@ -205,8 +222,8 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
           type="search"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
-          placeholder="Nome ou telefone"
-          aria-label="Buscar por nome ou telefone"
+          placeholder="Nome, telefone, e-mail ou CPF"
+          aria-label="Buscar por nome, telefone, e-mail ou CPF"
           className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
         />
         {texto ? (
@@ -278,6 +295,22 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
           {(Object.keys(ROTULO_PERIODO) as Periodo[]).map((p) => (
             <SelectItem key={p} value={p}>
               {ROTULO_PERIODO[p]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <Select value={filtros.aniversario} onValueChange={(v) => filtrar({ aniversario: v as FiltroAniversario })}>
+        <SelectTrigger aria-label="Aniversariantes" className="h-8 w-[calc(50%-4px)] text-[13px] sm:w-52">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Cake aria-hidden className="size-4 shrink-0 text-texto-3" />
+            <SelectValue />
+          </span>
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(ROTULO_ANIVERSARIO) as FiltroAniversario[]).map((a) => (
+            <SelectItem key={a} value={a}>
+              {ROTULO_ANIVERSARIO[a]}
             </SelectItem>
           ))}
         </SelectContent>

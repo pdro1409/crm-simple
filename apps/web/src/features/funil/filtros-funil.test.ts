@@ -119,7 +119,7 @@ describe('consulta', () => {
       'eq filtro_conversa.responsavel_id u1',
       'eq filtro_conversa.conexao_id c1',
       'lt ultima_mensagem_em 2026-12-01T12:00:00.000Z',
-      'or nome.ilike.*Ana*',
+      'or nome.ilike.*Ana*,email.ilike.*ana*',
     ])
     expect(selectCards(f)).toContain('filtro_tag:lead_tags!inner(tag_id)')
     expect(selectCards(f)).toContain('filtro_conversa:conversas!inner(responsavel_id, conexao_id)')

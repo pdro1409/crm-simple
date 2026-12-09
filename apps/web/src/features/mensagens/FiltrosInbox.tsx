@@ -27,8 +27,8 @@ export function FiltrosInbox({
           type="search"
           value={filtros.busca}
           onChange={(e) => aoMudar({ ...filtros, busca: e.target.value })}
-          placeholder="Pesquisar nome ou telefone"
-          aria-label="Buscar por nome ou telefone"
+          placeholder="Nome, telefone, e-mail ou CPF"
+          aria-label="Buscar por nome, telefone, e-mail ou CPF"
           className="h-9 w-full rounded-ui border border-transparent bg-hover pl-9 pr-9 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 [&::-webkit-search-cancel-button]:hidden"
         />
         {filtros.busca ? (

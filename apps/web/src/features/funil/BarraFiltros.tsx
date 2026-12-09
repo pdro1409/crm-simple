@@ -156,8 +156,8 @@ function CampoBusca({ valor, aoMudar }: { valor: string; aoMudar: (v: string) =>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
       <Input
         type="search"
-        aria-label="Buscar por nome ou telefone"
-        placeholder="Buscar nome ou telefone"
+        aria-label="Buscar por nome, telefone, e-mail ou CPF"
+        placeholder="Nome, telefone, e-mail ou CPF"
         value={texto}
         maxLength={60}
         onChange={(e) => setTexto(e.target.value)}

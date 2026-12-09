@@ -47,6 +47,7 @@ import { ehTemporaria } from './reconciliar-mensagens'
 import { useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
 import { SeletorNumero } from './SeletorNumero'
 import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
+import { SeloAniversario } from '../ficha/SeloAniversario'
 import { TagsCabecalho } from './TagsCabecalho'
 import {
   achatarMensagens,
@@ -124,6 +125,7 @@ export function Chat({
             >
               {nome}
             </button>
+            <SeloAniversario dia={conversa.lead.aniversario_dia} mes={conversa.lead.aniversario_mes} />
             {opcoes.some((o) => o.conexaoId === conexao?.id) ? (
               <SeletorNumero opcoes={opcoes} atual={conexao!.id} aoEscolher={aoEscolherNumero} />
             ) : conexao ? (

@@ -5,6 +5,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { dataCompleta, formatarTelefone } from '@/lib/formato'
 import { useFotoLead } from '@/lib/fotos-leads'
+import { SeloAniversario } from '../ficha/SeloAniversario'
 import type { LeadDetalhe } from './hooks-lead'
 import { useRenomearLead } from './hooks-lead'
 
@@ -22,7 +23,8 @@ async function copiarTelefone(telefone: string): Promise<void> {
 export function CabecalhoLead({
   lead,
 }: {
-  lead: Pick<LeadDetalhe, 'id' | 'nome' | 'telefone' | 'foto_path' | 'criado_em'>
+  lead: Pick<LeadDetalhe, 'id' | 'nome' | 'telefone' | 'foto_path' | 'criado_em'> &
+    Partial<Pick<LeadDetalhe, 'aniversario_dia' | 'aniversario_mes'>>
 }) {
   const foto = useFotoLead(lead.foto_path)
   const [editando, setEditando] = useState(false)
@@ -74,6 +76,7 @@ export function CabecalhoLead({
             aria-label={`Editar nome de ${nome || telefone}`}
           >
             <span className="truncate text-xl font-semibold tracking-tight">{nome || telefone}</span>
+            <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-lg" />
             <Pencil
               aria-hidden
               className="size-3.5 shrink-0 text-texto-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-60"
