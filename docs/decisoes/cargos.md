@@ -62,7 +62,7 @@ Tabelas:
   índice único parcial: um `sistema` por conta; `check (acesso_total = sistema)`.
 - `cargo_permissoes (conta_id, cargo_id, chave)`, PK `(cargo_id, chave)`, FK `(cargo_id, conta_id)` → `cargos` `on delete cascade`, `check (chave in (...))`.
 - `membros.cargo_id not null`, FK `(cargo_id, conta_id)` → `cargos (id, conta_id)` `on delete restrict`, índice.
-- Expandir/contrair: `membros.papel`, tipo `papel_membro` e colunas `ver_todas`/`iniciar_conversa`/`transferir` de `usuario_conexoes` **ficam** nesta frente, sem uso pelo código novo (a API antiga lê essas colunas até o release novo subir). Saem num PR seguinte (ver "Depois do deploy").
+- Expandir/contrair: `membros.papel`, tipo `papel_membro` e colunas `ver_todas`/`iniciar_conversa`/`transferir` de `usuario_conexoes` **ficam** nesta frente, sem uso pelo código novo (a API antiga lê essas colunas até o release novo subir). Saíram na contração `20261209091921_cargos_contracao.sql` (ver "Depois do deploy").
 
 Funções:
 - `criar_cargos_padrao(p_conta_id)` → id do Administrador. `criar_conta` passa a usá-la.
@@ -121,7 +121,9 @@ select c.nome as conta,
  order by 1, 2;
 ```
 
-### Depois do deploy — rascunho da migration de contração (PR seguinte)
+### Depois do deploy — contração
+
+Feita em `20261209091921_cargos_contracao.sql`: além do SQL abaixo, recria `criar_conta` sem gravar `papel`. Precisa entrar depois do PR de automações (#5), cuja migration tem versão menor.
 
 Só depois que API e web novos estiverem no ar (nada mais lê essas colunas). Mesmo padrão: transação, `lock_timeout`, travas antes do DDL.
 
@@ -190,5 +192,5 @@ commit;
 
 ## Fora desta frente
 
-- Tela de Automações (frente `automacoes-editor`): quando entrar, usa `automacoes.ver` / `automacoes.editar`. Quem mergear depois troca o `exigirAdmin` das rotas novas de automação pela chave.
+- Tela de Automações (frente `automacoes-editor`, PR #5): já usa `automacoes.ver` / `automacoes.editar` nas rotas e na tela, e `mensagens.enviar` no disparo manual.
 - Delegar gestão de cargos/usuários, permissão por campo, vários cargos por usuário, arquivar lead.
