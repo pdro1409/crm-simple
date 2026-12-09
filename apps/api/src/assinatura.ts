@@ -23,15 +23,17 @@ export interface PerfilAssinatura {
   nomeAssinatura: string | null;
   /** Regra da conta: ligada, toda mensagem digitada pelo atendente sai assinada. */
   assinaturaPadrao: boolean;
-  fotoPath: string | null;
 }
 
-/** Nome, assinatura e foto do membro, mais a regra de assinatura da conta. 404 se não é membro da conta. */
+/**
+ * Nome e assinatura do membro, mais a regra de assinatura da conta. 404 se não é membro da conta.
+ * Não lê `foto_path`: o envio passa por aqui e não pode depender de coluna nova (a API pode subir antes da migration).
+ */
 export async function perfilAssinatura(deps: Deps, contaId: string, usuarioId: string): Promise<PerfilAssinatura> {
   const linha = talvez(
     await deps.supabase
       .from('membros')
-      .select('nome, nome_assinatura, foto_path, conta:contas!inner(assinatura_padrao)')
+      .select('nome, nome_assinatura, conta:contas!inner(assinatura_padrao)')
       .eq('conta_id', contaId)
       .eq('usuario_id', usuarioId)
       .maybeSingle(),
@@ -41,7 +43,6 @@ export async function perfilAssinatura(deps: Deps, contaId: string, usuarioId: s
     nome: linha.nome,
     nomeAssinatura: linha.nome_assinatura,
     assinaturaPadrao: linha.conta.assinatura_padrao,
-    fotoPath: linha.foto_path,
   };
 }
 

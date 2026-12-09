@@ -9,10 +9,14 @@
 --     rota para isso: o link enviado ao endereço novo deixa de valer.
 --   * Trigger em auth.users: quando o e-mail de acesso muda (troca confirmada), membros.email acompanha.
 --
--- Travas: `alter table ... add column` sem default pega access exclusive só pelo instante da troca de catálogo.
+-- Travas: `add column` pede access exclusive em conversa_previas e membros; a transação fica só com DDL para a
+-- trava durar pouco (o preenchimento de conversa_previas.tipo das prévias que já existem é DML e fica na migration
+-- 20261209165200, sem trava de tabela). Ordem fixa, a mesma das outras migrations (lead → conversa → prévia → membros).
 -- lock_timeout curto para não enfileirar leituras atrás da migration se alguma transação longa segurar a tabela.
-
-set lock_timeout = '5s';
+begin;
+set local lock_timeout = '5s';
+lock table public.conversa_previas in access exclusive mode;
+lock table public.membros in access exclusive mode;
 
 -- ---------------------------------------------------------------------------
 -- Foto do atendente
@@ -61,15 +65,7 @@ create trigger conversa_previas_tipo
   before insert or update of previa on public.conversa_previas
   for each row execute function public.conversa_previa_tipo();
 
--- Prévias que já existem. Não dispara o trigger (só muda `tipo`).
-update public.conversa_previas p
-   set tipo = (
-     select m.tipo
-       from public.mensagens m
-      where m.conversa_id = p.conversa_id
-      order by m.criado_em desc, m.id desc
-      limit 1
-   );
+-- Prévias que já existem: preenchidas na migration 20261209165200 (DML, sem trava de tabela).
 
 -- ---------------------------------------------------------------------------
 -- Troca de e-mail: cancelar a pendente
@@ -78,6 +74,9 @@ update public.conversa_previas p
 -- atual, com "Secure email change") e o login continua com o e-mail antigo até a confirmação. Cancelar limpa os
 -- campos da troca e os tokens: o link enviado deixa de valer. O Auth lê essas colunas como texto, então ficam ''
 -- (não null). Devolve true se havia troca pendente.
+-- Atenção: depende do esquema interno do GoTrue (colunas email_change* de auth.users e a tabela auth.one_time_tokens),
+-- que não é API pública e pode mudar numa atualização do Supabase Auth. Depois de atualizar o Auth, rode o pgTAP
+-- (perfil_conversas_test.sql) e o teste da rota DELETE /api/eu/email-pendente; se quebrar, ajuste em migration nova.
 create or replace function public.cancelar_troca_email(p_usuario_id uuid)
 returns boolean
 language plpgsql
@@ -138,4 +137,4 @@ create trigger membros_email_sincronizado
   when (old.email is distinct from new.email)
   execute function public.sincronizar_email_membro();
 
-reset lock_timeout;
+commit;

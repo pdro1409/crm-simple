@@ -170,6 +170,9 @@ export function rotasContas(deps: Deps): Router {
   /**
    * Cancela a troca de e-mail pendente do próprio usuário (pedida pelo front com `auth.updateUser({ email })`):
    * o link enviado ao endereço novo deixa de valer. 204 mesmo sem troca pendente.
+   * Atenção: o Auth não tem rota para isso, e `cancelar_troca_email` mexe direto no esquema interno do GoTrue
+   * (`auth.users.email_change*` e `auth.one_time_tokens`). Atualização do Supabase Auth pode mudar essas colunas:
+   * confira o teste da rota (perfil-conversas.test.ts) depois de subir a versão do Auth.
    */
   r.delete('/eu/email-pendente', exigirMembro, async (_req, res) => {
     const u = usuarioDe(res);
@@ -338,7 +341,7 @@ export function rotasContas(deps: Deps): Router {
 
 /** Formato de `GET /api/eu/perfil` (também devolvido pelas rotas que mudam o perfil). */
 async function respostaPerfil(deps: Deps, m: Membro) {
-  const p = await perfilAssinatura(deps, m.contaId, m.usuarioId);
+  const [p, fotoPath] = await Promise.all([perfilAssinatura(deps, m.contaId, m.usuarioId), fotoDoMembro(deps, m)]);
   return {
     usuarioId: m.usuarioId,
     contaId: m.contaId,
@@ -347,8 +350,23 @@ async function respostaPerfil(deps: Deps, m: Membro) {
     nomeAssinatura: p.nomeAssinatura,
     assinatura: nomeNaAssinatura(p),
     assinaturaPadrao: p.assinaturaPadrao,
-    fotoPath: p.fotoPath,
+    fotoPath,
   };
+}
+
+/**
+ * `membros.foto_path`, em consulta própria: fora do caminho do envio (que usa `perfilAssinatura`). Se a API subir
+ * antes da migration que cria a coluna (42703), o perfil sai sem foto em vez de falhar.
+ */
+async function fotoDoMembro(deps: Deps, m: Membro): Promise<string | null> {
+  const r = await deps.supabase
+    .from('membros')
+    .select('foto_path')
+    .eq('conta_id', m.contaId)
+    .eq('usuario_id', m.usuarioId)
+    .maybeSingle();
+  if (r.error?.code === '42703') return null;
+  return talvez(r)?.foto_path ?? null;
 }
 
 /** Grava a foto nova (ou null) e devolve a anterior. */

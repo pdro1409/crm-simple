@@ -26,7 +26,10 @@ export function juntarNota(lista: NotaInterna[] | undefined, nota: NotaInterna):
   return [...atual, nota].sort((a, b) => Date.parse(a.criado_em) - Date.parse(b.criado_em))
 }
 
-/** Notas internas da conversa (RLS: mesma regra de `mensagens`), em ordem cronológica. */
+/**
+ * Notas internas da conversa (RLS: mesma regra de `mensagens`), em ordem cronológica. Passando do limite, ficam as
+ * mais recentes: busca do fim (desc + limit) e inverte aqui.
+ */
 export function useNotas(conversaId: string) {
   return useQuery({
     queryKey: chaveNotas(conversaId),
@@ -35,11 +38,12 @@ export function useNotas(conversaId: string) {
         .from('notas_internas')
         .select('*')
         .eq('conversa_id', conversaId)
-        .order('criado_em', { ascending: true })
+        .order('criado_em', { ascending: false })
+        .order('id', { ascending: false })
         .limit(LIMITE_NOTAS)
         .abortSignal(signal)
       if (error) throw error
-      return data
+      return data.reverse()
     },
     staleTime: Infinity,
     refetchOnMount: 'always',

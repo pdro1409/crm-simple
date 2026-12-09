@@ -132,11 +132,29 @@ export function CaixaEnvio({
     }
   }, [gravador])
 
-  // Escolher "Responder" leva o foco ao campo.
+  // Escolher "Responder" leva o foco ao campo. Com o modo nota ligado, volta para "Mensagem": a citação é de
+  // mensagem ao cliente e a faixa "Respondendo a" só aparece nesse modo. O texto da nota fica guardado.
   const respondendoId = respondendo?.mensagemId
+  const [respostaVista, setRespostaVista] = useState(respondendoId)
+  if (respondendoId !== respostaVista) {
+    setRespostaVista(respondendoId)
+    if (respondendoId && modoNota && !soNota) {
+      setModoNota(false)
+      setMencao(null)
+    }
+  }
   useEffect(() => {
     if (respondendoId) area.current?.focus()
   }, [respondendoId])
+
+  // Avisa o pai a cada troca de modo (alternador ou "Responder").
+  const aoMudarModo = nota?.aoMudarModo
+  const modoAvisado = useRef(false)
+  useEffect(() => {
+    if (modoAvisado.current === emNota) return
+    modoAvisado.current = emNota
+    aoMudarModo?.(emNota)
+  }, [emNota, aoMudarModo])
 
   const valor = emNota ? textoNota : texto
   const mudarValor = emNota ? setTextoNota : setTexto
@@ -170,7 +188,6 @@ export function CaixaEnvio({
     if (soNota || paraNota === emNota) return
     setModoNota(paraNota)
     setMencao(null)
-    nota?.aoMudarModo?.(paraNota)
     area.current?.focus()
   }
 

@@ -5,13 +5,15 @@
 --     membro removido da conta vira null (on delete set null). Preenchido pelo trigger conversas_lead_responsavel
 --     quando a conversa ganha responsável e o lead ainda não tem um (envio pelo CRM, assumir, transferência,
 --     rodízio e nó definir_responsavel: todos gravam conversas.responsavel_id). Depois disso só muda pela ficha
---     (PATCH /api/leads/:id/responsavel). Backfill: o responsável da conversa mais recente que tem responsável.
+--     (PATCH /api/leads/:id/responsavel). Backfill (na migration seguinte, 20261209165200): o responsável da
+--     conversa mais recente que tem responsável.
 --     O responsável da CONVERSA continua como estava: registrar_mensagem_enviada (versão de 20261209082402)
 --     só atribui com origem 'crm' e só quando está vazio; automação, fora do horário (registrar_resposta_fora_horario)
 --     e eco do celular (registrar_mensagem_recebida com p_from_me) nunca atribuem. Nenhuma função de envio muda aqui.
 --   * conversa_previas.aguardando_resposta: filtros "Aguardando resposta" e "Respondidas", preenchida pelo mesmo
 --     trigger que já preenche `tipo`. Só mensagem de pessoa (origem 'crm' ou 'celular') conta como resposta:
---     automação e fora do horário não tiram a conversa de "Aguardando resposta".
+--     automação e fora do horário não tiram a conversa de "Aguardando resposta". As prévias que já existem são
+--     preenchidas pela migration seguinte (20261209165200).
 --   * notas_internas: tabela própria, fora de `mensagens`. Assim nada que lê mensagens a enxerga: prévia e tipo
 --     (trigger conversa_previas_tipo), nao_lidas, ultima_mensagem_em, gatilhos de automação (automacao_evento_mensagem),
 --     resposta fora do horário, eco/reconciliação do webhook, reenviar, som de nova mensagem e envio à Evolution.
@@ -20,11 +22,17 @@
 --   * nota_mencoes: uma linha por membro mencionado, com lida_em. É o alerta do sino e o "@" da conversa na lista,
 --     por usuário (nao_lidas da conversa não muda). Cada um lê só as próprias.
 --
--- Travas: na ordem da aplicação (lead → conversa → prévia); membros por causa das FKs novas (share row exclusive
--- basta e não bloqueia leituras). lock_timeout curto para não enfileirar leituras atrás da migration.
+-- Travas: na ordem da aplicação (lead → conversa → prévia → membros), cada uma só a que o DDL exige.
+--   * leads e conversa_previas: access exclusive, porque `add column` pede essa trava de qualquer jeito.
+--   * conversas: share row exclusive (trigger novo e FKs das tabelas novas). Leituras continuam; só escritas esperam.
+--   * membros: share row exclusive (FKs novas).
+-- Os backfills (DML) ficam na migration seguinte, sem trava de tabela, para estas travas durarem só o DDL.
+-- lock_timeout curto para não enfileirar leituras atrás da migration.
 begin;
 set local lock_timeout = '5s';
-lock table public.leads, public.conversas, public.conversa_previas in access exclusive mode;
+lock table public.leads in access exclusive mode;
+lock table public.conversas in share row exclusive mode;
+lock table public.conversa_previas in access exclusive mode;
 lock table public.membros in share row exclusive mode;
 
 -- ---------------------------------------------------------------------------
@@ -115,6 +123,7 @@ grant execute on function public.atribuir_responsavel_conversa(uuid, uuid, uuid,
 
 -- Backfill: leads sem atendente principal recebem o responsável da conversa mais recente (pela última mensagem)
 -- que tem responsável. Função (só service role) para o pgTAP conferir a regra; devolve quantos leads mudaram.
+-- Chamada na migration seguinte (20261209165200).
 create or replace function public.preencher_responsavel_dos_leads()
 returns integer
 language plpgsql
@@ -141,8 +150,6 @@ $$;
 
 revoke all on function public.preencher_responsavel_dos_leads() from public, anon, authenticated;
 grant execute on function public.preencher_responsavel_dos_leads() to service_role;
-
-select public.preencher_responsavel_dos_leads();
 
 -- ---------------------------------------------------------------------------
 -- Aguardando resposta (filtros "Aguardando resposta" / "Respondidas")
@@ -217,10 +224,6 @@ end;
 $$;
 
 revoke all on function public.conversa_previa_tipo() from public, anon, authenticated;
-
--- Prévias que já existem. Não dispara o trigger (só muda aguardando_resposta).
-update public.conversa_previas p
-   set aguardando_resposta = public.conversa_aguardando_resposta(p.conversa_id);
 
 -- Sem índice em aguardando_resposta: a lista parte de conversas (conta, ordem pela última mensagem) e chega à prévia
 -- pela PK; a coluna tem três valores, e indexá-la tiraria o update HOT da prévia, que muda a cada mensagem.

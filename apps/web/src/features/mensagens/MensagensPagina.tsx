@@ -12,7 +12,7 @@ import { useConexoesTempoReal } from '../conexoes/hooks'
 import { Chat } from './Chat'
 import { SEM_RESPONSAVEL } from './filtros'
 import { useFiltrosInbox } from './filtros-url'
-import { useConversa } from './hooks-conversas'
+import { naoLidasAtuais, useConversa } from './hooks-conversas'
 import { decidirModoLead, LARGURA_GAVETA, useLarguraElemento, usePainelRecolhido } from './layout-lead'
 import { ListaConversas } from './ListaConversas'
 import { PainelLead } from './PainelLead'
@@ -88,7 +88,11 @@ export function MensagensPagina() {
               texto="Ela pode ter sido assumida por outra pessoa ou transferida."
             />
           ) : (
-            <Chat key={dados.id} conversa={dados} painelVisivel={painelVisivel} aoAlternarPainel={alternarPainel} />
+            <Chat
+              key={dados.id}
+              conversa={dados}
+              naoLidas={naoLidasAtuais(conversa)}
+              painelVisivel={painelVisivel} aoAlternarPainel={alternarPainel} />
           )}
         </section>
 

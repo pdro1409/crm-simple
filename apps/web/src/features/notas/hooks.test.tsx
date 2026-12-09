@@ -1,21 +1,40 @@
 import type { ReactNode } from 'react'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   canais: [] as { tabela: string; f: (p: unknown) => void; o: { filtro?: string; ativo?: boolean; eventos?: string[] } }[],
+  // Banco falso de notas: guarda as chamadas da cadeia e devolve as linhas na ordem pedida.
+  chamadas: [] as unknown[][],
+  linhas: [] as unknown[],
 }))
 vi.mock('@/lib/realtime', () => ({
   useRealtime: (tabela: string, f: (p: unknown) => void, o: { filtro?: string; ativo?: boolean; eventos?: string[] }) => {
     h.canais.push({ tabela, f, o })
   },
 }))
-vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/lib/supabase', () => {
+  const cadeia = {
+    select: (...a: unknown[]) => (h.chamadas.push(['select', ...a]), cadeia),
+    eq: (...a: unknown[]) => (h.chamadas.push(['eq', ...a]), cadeia),
+    order: (...a: unknown[]) => (h.chamadas.push(['order', ...a]), cadeia),
+    limit: (...a: unknown[]) => (h.chamadas.push(['limit', ...a]), cadeia),
+    abortSignal: async () => ({ data: [...h.linhas], error: null }),
+  }
+  return { supabase: { from: () => cadeia } }
+})
 vi.mock('../alertas/som', () => ({ prepararSom: vi.fn(), tocarPlim: vi.fn() }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map() }))
 
-import { juntarNota, useConversasComMencao, useMencoesTempoReal, useNotasTempoReal } from './hooks'
+import {
+  juntarNota,
+  LIMITE_NOTAS,
+  useConversasComMencao,
+  useMencoesTempoReal,
+  useNotas,
+  useNotasTempoReal,
+} from './hooks'
 import type { NotaInterna } from './tipos'
 
 function ambiente() {
@@ -39,6 +58,8 @@ const nota = (id: string, criado_em: string): NotaInterna => ({
 
 beforeEach(() => {
   h.canais = []
+  h.chamadas = []
+  h.linhas = []
 })
 
 describe('notas no cache', () => {
@@ -57,6 +78,20 @@ describe('notas no cache', () => {
     expect(canal.o.filtro).toBe('conversa_id=eq.cv')
     act(() => canal.f(insert(nota('n1', '2026-12-08T10:00:00Z'))))
     expect(qc.getQueryData<NotaInterna[]>(['notas', 'cv'])!.map((n) => n.id)).toEqual(['n1'])
+  })
+})
+
+describe('useNotas', () => {
+  it('busca as mais recentes (desc + limite) e devolve em ordem cronológica', async () => {
+    // O banco devolve na ordem pedida: da mais nova para a mais antiga.
+    h.linhas = [nota('n3', '2026-12-08T12:00:00Z'), nota('n2', '2026-12-08T11:00:00Z'), nota('n1', '2026-12-08T10:00:00Z')]
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useNotas('cv'), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data!.map((n) => n.id)).toEqual(['n1', 'n2', 'n3'])
+    expect(h.chamadas).toContainEqual(['order', 'criado_em', { ascending: false }])
+    expect(h.chamadas).toContainEqual(['limit', LIMITE_NOTAS])
   })
 })
 

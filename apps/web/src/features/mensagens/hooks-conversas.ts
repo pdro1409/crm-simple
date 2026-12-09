@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type UseQueryResult,
   type QueryKey,
 } from '@tanstack/react-query'
 import { api, ApiError, avisarErro } from '@/lib/api'
@@ -192,6 +193,16 @@ export function useConversa(conversaId: string | undefined) {
     { filtro: `id=eq.${consulta.data?.lead_id}`, ativo: Boolean(consulta.data?.lead_id), eventos: ['UPDATE'] },
   )
   return consulta
+}
+
+/**
+ * `nao_lidas` da conversa aberta, só depois da busca que a abertura dispara. Ao voltar para uma conversa
+ * com o cache vivo, o valor guardado é de quando se saiu dela (e as mensagens também): `undefined` até lá.
+ */
+export function naoLidasAtuais(
+  consulta: Pick<UseQueryResult<ConversaDetalhe | null>, 'data' | 'isFetchedAfterMount' | 'isFetching'>,
+): number | undefined {
+  return consulta.data && consulta.isFetchedAfterMount && !consulta.isFetching ? consulta.data.nao_lidas : undefined
 }
 
 function useInvalidarConversa() {

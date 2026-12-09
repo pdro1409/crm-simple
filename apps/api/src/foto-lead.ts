@@ -149,12 +149,6 @@ export async function atualizarFotoLead(deps: Deps, conexao: Conexao, lead: Lead
       .from(BUCKET_FOTOS)
       .upload(caminho, reduzida, { contentType: MIME_WEBP, upsert: true });
     if (error) throw new Error(`Falha no upload da foto: ${error.message}`);
-    await deps.supabase.storage.from(BUCKET_FOTOS).remove([caminhoFotoAntigo(lead.conta_id, lead.id)]);
-  } else {
-    // O contato tirou a foto (ou ligou a privacidade): a antiga não fica no bucket.
-    await deps.supabase.storage
-      .from(BUCKET_FOTOS)
-      .remove([caminhoFoto(lead.conta_id, lead.id), caminhoFotoAntigo(lead.conta_id, lead.id)]);
   }
   ok(
     await deps.supabase
@@ -163,6 +157,13 @@ export async function atualizarFotoLead(deps: Deps, conexao: Conexao, lead: Lead
       .eq('id', lead.id)
       .eq('conta_id', lead.conta_id),
   );
+  // Só depois de `leads.foto_path` apontar para o arquivo certo: se o update falha, o lead continua com uma foto
+  // que existe. Com foto nova, sai o caminho antigo ({conta}/{lead}.jpg); sem foto (o contato tirou ou ligou a
+  // privacidade), saem os dois.
+  const remover = caminho
+    ? [caminhoFotoAntigo(lead.conta_id, lead.id)]
+    : [caminhoFoto(lead.conta_id, lead.id), caminhoFotoAntigo(lead.conta_id, lead.id)];
+  await deps.supabase.storage.from(BUCKET_FOTOS).remove(remover);
   return caminho;
 }
 

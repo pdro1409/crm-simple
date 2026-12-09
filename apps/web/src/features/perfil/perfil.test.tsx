@@ -100,7 +100,7 @@ describe('validações do perfil', () => {
     expect(validarArquivoFoto({ type: 'image/jpeg', size: 5 * 1024 * 1024 + 1 })).toMatch(/5 MB/)
   })
   it('erros do Auth na troca de e-mail em português', () => {
-    expect(mensagemErroEmail({ code: 'email_exists' })).toBe('Este e-mail já está em uso.')
+    expect(mensagemErroEmail({ code: 'email_exists' })).toBe('Não foi possível usar este e-mail.')
     expect(mensagemErroEmail({ status: 429 })).toMatch(/Aguarde/)
     expect(mensagemErroEmail(new Error('x'))).toMatch(/Não foi possível/)
   })

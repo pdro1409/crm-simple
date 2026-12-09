@@ -169,10 +169,13 @@ export function useUsuarioAuth() {
   })
 }
 
-/** Erros do Auth na troca de e-mail, em português. */
+/**
+ * Erros do Auth na troca de e-mail, em português. E-mail já cadastrado recebe mensagem genérica, como no convite:
+ * a tela não revela quem usa o sistema.
+ */
 export function mensagemErroEmail(erro: unknown): string {
   const e = erro as { code?: string; status?: number; message?: string } | null
-  if (e?.code === 'email_exists' || /already been registered/i.test(e?.message ?? '')) return 'Este e-mail já está em uso.'
+  if (e?.code === 'email_exists' || /already been registered/i.test(e?.message ?? '')) return 'Não foi possível usar este e-mail.'
   if (e?.code === 'email_address_invalid' || e?.code === 'validation_failed') return 'E-mail inválido.'
   if (e?.status === 429 || e?.code === 'over_email_send_rate_limit' || /security purposes/i.test(e?.message ?? '')) {
     return 'Aguarde um pouco antes de pedir outro e-mail.'

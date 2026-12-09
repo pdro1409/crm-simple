@@ -77,10 +77,13 @@ import {
 
 export function Chat({
   conversa,
+  naoLidas,
   painelVisivel,
   aoAlternarPainel,
 }: {
   conversa: ConversaDetalhe
+  /** `nao_lidas` atual (ver `naoLidasAtuais`); `undefined` enquanto a conversa recarrega ao abrir. */
+  naoLidas: number | undefined
   /** Painel do lead à mostra (coluna expandida, ou gaveta aberta). */
   painelVisivel: boolean
   aoAlternarPainel: () => void
@@ -121,7 +124,7 @@ export function Chat({
     }
   }
 
-  useMarcarComoLida(conversa)
+  useMarcarComoLida(conversa.id, naoLidas)
   const favoritas = useFavoritasFigurinhas(pode(eu, 'mensagens.ver'))
   const { mutate: alternarFavorita } = useAlternarFavorita()
   const abrirContato = useAbrirConversaContato(conversa.conexao_id)
@@ -225,7 +228,7 @@ export function Chat({
             nomeLead={nome}
             euId={eu.usuarioId}
             autor={{ nome, semente: conversa.lead_id, foto }}
-            naoLidas={conversa.nao_lidas}
+            naoLidas={naoLidas}
             figurinhas={figurinhas}
             aoAbrirContato={pode(eu, 'conversas.iniciar') ? (numero) => abrirContato.mutate({ numero }) : undefined}
           />
@@ -298,23 +301,27 @@ function nomeAssinado(a: { ligado: boolean; nome: string | null }): string | nul
   return a.ligado ? a.nome : null
 }
 
-/** Marca como lida ao abrir: com não lidas ou com menção não lida ao usuário (a API marca as duas). */
-function useMarcarComoLida(conversa: ConversaDetalhe) {
+/**
+ * Marca como lida ao abrir: com não lidas ou com menção não lida ao usuário (a API marca as duas).
+ * Espera a contagem atual (`naoLidas` definido): marcar antes zeraria o número que o separador ainda vai ler.
+ */
+function useMarcarComoLida(conversaId: string, naoLidas: number | undefined) {
   const marcar = useMarcarLida()
-  const mencionado = useConversasComMencao().has(conversa.id)
+  const mencionado = useConversasComMencao().has(conversaId)
   const aoMarcarMencoes = useAoMarcarMencoesLidas()
   const ultimo = useRef<string | null>(null)
   const { mutate } = marcar
   useEffect(() => {
-    if (conversa.nao_lidas <= 0 && !mencionado) {
+    if (naoLidas === undefined) return
+    if (naoLidas <= 0 && !mencionado) {
       ultimo.current = null
       return
     }
-    const chave = `${conversa.id}:${conversa.nao_lidas}:${mencionado}`
+    const chave = `${conversaId}:${naoLidas}:${mencionado}`
     if (ultimo.current === chave) return
     ultimo.current = chave
-    mutate(conversa.id, { onSuccess: () => aoMarcarMencoes(conversa.id) })
-  }, [conversa.id, conversa.nao_lidas, mencionado, mutate, aoMarcarMencoes])
+    mutate(conversaId, { onSuccess: () => aoMarcarMencoes(conversaId) })
+  }, [conversaId, naoLidas, mencionado, mutate, aoMarcarMencoes])
 }
 
 /** Favoritas da empresa e a estrela das bolhas de figurinha (só com `mensagens.enviar`). */
@@ -336,7 +343,7 @@ export function Historico({
   nomeLead,
   euId,
   autor,
-  naoLidas = 0,
+  naoLidas,
   figurinhas,
   aoAbrirContato,
 }: {
@@ -349,7 +356,10 @@ export function Historico({
   euId: string
   /** Lead da conversa, para o player de áudio recebido. */
   autor?: AutorAudio
-  /** Não lidas ao abrir a conversa: o separador "N mensagens não lidas" fica antes da primeira delas. */
+  /**
+   * Não lidas ao abrir a conversa: o separador "N mensagens não lidas" fica antes da primeira delas.
+   * `undefined` = contagem ainda não confirmada pelo servidor; o separador espera.
+   */
   naoLidas?: number
   /** Estrela das figurinhas (favoritas da empresa). */
   figurinhas?: FigurinhasHistorico
@@ -384,11 +394,15 @@ export function Historico({
   const ultimaId = mensagens[mensagens.length - 1]?.id
   const primeiraId = mensagens[0]?.id
 
-  // Separador de não lidas: fixado na primeira carga com o número de quando a conversa abriu (a leitura zera
-  // `nao_lidas` logo em seguida) e não se move com as mensagens que chegam depois.
-  const [naoLidasAoAbrir] = useState(naoLidas)
+  // Separador de não lidas: guarda o primeiro número atual (a leitura zera `nao_lidas` logo em seguida) e só
+  // se fixa quando as mensagens terminam a busca da abertura. Com cache, as mensagens guardadas são de quando
+  // se saiu da conversa e o separador cairia no lugar errado. Depois de fixo, não se move com as que chegam.
+  const [naoLidasAoAbrir, setNaoLidasAoAbrir] = useState(naoLidas)
+  if (naoLidasAoAbrir === undefined && naoLidas !== undefined) setNaoLidasAoAbrir(naoLidas)
+  const mensagensAtuais = consulta.isFetchedAfterMount && !consulta.isFetching
   const [naoLidasFixas, setNaoLidasFixas] = useState<{ id: string; quantidade: number } | null | undefined>(undefined)
-  if (naoLidasFixas === undefined && mensagens.length > 0) setNaoLidasFixas(separadorNaoLidas(mensagens, naoLidasAoAbrir))
+  if (naoLidasFixas === undefined && naoLidasAoAbrir !== undefined && mensagensAtuais && mensagens.length > 0)
+    setNaoLidasFixas(separadorNaoLidas(mensagens, naoLidasAoAbrir))
   const idNaoLidas = naoLidasFixas?.id ?? null
   // Notas internas intercaladas por horário; a nota quebra o bloco do autor (ver `montarLinhaDoTempo`).
   const desde = consulta.hasNextPage ? (mensagens[0]?.criado_em ?? null) : null

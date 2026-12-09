@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AVISO_SO_NOTA, CaixaEnvio, type NotaCaixa } from './CaixaEnvio'
+import type { Respondendo } from './citacao'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -188,5 +189,35 @@ describe('CaixaEnvio: menções @', () => {
     montar()
     await userEvent.type(screen.getByLabelText('Mensagem'), 'oi @')
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+describe('CaixaEnvio: "Responder" com o modo nota ligado', () => {
+  it('volta para "Mensagem", mostra a citação e guarda o texto da nota', async () => {
+    const aoMudarModo = vi.fn()
+    const caixa = (respondendo: Respondendo | null) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <CaixaEnvio
+          aoEnviarTexto={vi.fn()}
+          aoEnviarArquivo={vi.fn()}
+          respondendo={respondendo}
+          aoCancelarResposta={vi.fn()}
+          nota={{ mencionaveis, aoEnviar: vi.fn(), aoMudarModo }}
+        />
+      </QueryClientProvider>
+    )
+    const { rerender } = renderBase(caixa(null))
+    await userEvent.click(botaoNota())
+    await userEvent.type(screen.getByLabelText('Texto da nota'), 'rascunho da nota')
+    expect(aoMudarModo).toHaveBeenLastCalledWith(true)
+
+    rerender(caixa({ mensagemId: 'm1', nome: 'Maria', trecho: 'Tem desconto?', cor: '#000' }))
+    expect(screen.getByRole('button', { name: 'Mensagem' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('group', { name: 'Respondendo a' })).toHaveTextContent('Tem desconto?')
+    expect(screen.getByLabelText('Mensagem')).toHaveFocus()
+    expect(aoMudarModo).toHaveBeenLastCalledWith(false)
+
+    await userEvent.click(botaoNota())
+    expect(screen.getByLabelText('Texto da nota')).toHaveValue('rascunho da nota')
   })
 })

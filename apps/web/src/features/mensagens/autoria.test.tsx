@@ -41,6 +41,8 @@ vi.mock('./hooks-mensagens', async (original) => ({
     isError: false,
     hasNextPage: false,
     isFetchingNextPage: false,
+    isFetching: false,
+    isFetchedAfterMount: true,
     fetchNextPage: vi.fn(),
   }),
   useMensagensTempoReal: () => {},
