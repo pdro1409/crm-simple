@@ -1,0 +1,10 @@
+{
+  "event": "messages.delete",
+  "instance": "loja-teste",
+  "data": {
+    "remoteJid": "5511987654321@s.whatsapp.net",
+    "fromMe": false,
+    "id": "3EB0ORIGINAL",
+    "status": "DELETED"
+  }
+}

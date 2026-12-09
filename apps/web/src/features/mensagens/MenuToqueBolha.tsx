@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Copy, Reply } from 'lucide-react'
+import { Copy, Reply, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,8 @@ export function MenuToqueBolha({
   aoResponder,
   texto,
   aguardandoWhatsApp,
+  favorita,
+  aoFavoritar,
 }: {
   aberto: boolean
   aoMudar: (v: boolean) => void
@@ -35,6 +37,10 @@ export function MenuToqueBolha({
   texto?: string | null
   /** Mensagem sem id do WhatsApp: reagir e responder ficam desabilitados. */
   aguardandoWhatsApp?: boolean
+  /** Figurinha: está nas favoritas (o item vira "Remover das favoritas"). */
+  favorita?: boolean
+  /** Figurinha: "Favoritar figurinha". */
+  aoFavoritar?: () => void
 }) {
   const [completo, setCompleto] = useState(false)
 
@@ -101,6 +107,18 @@ export function MenuToqueBolha({
                 }}
               >
                 <Reply aria-hidden /> Responder
+              </button>
+            ) : null}
+            {aoFavoritar ? (
+              <button
+                type="button"
+                className={ITEM}
+                onClick={() => {
+                  fechar()
+                  aoFavoritar()
+                }}
+              >
+                <Star aria-hidden /> {favorita ? 'Remover das favoritas' : 'Favoritar figurinha'}
               </button>
             ) : null}
             {texto?.trim() ? (

@@ -20,6 +20,7 @@ describe('interpretarWebhook', () => {
           texto: 'Oi, tudo bem?',
           midia: null,
           citacao: null,
+          dados: null,
         },
       },
     ]);
@@ -113,10 +114,7 @@ describe('interpretarWebhook', () => {
     });
   });
 
-  it('figurinha, localização, contato e enquete viram nao_suportada com rótulo; o resto, "Mensagem não suportada"', () => {
-    expect(interpretarWebhook(fixture('upsert-sticker'))[0]).toMatchObject({
-      mensagem: { tipo: 'nao_suportada', texto: 'Figurinha', midia: null },
-    });
+  it('localização, contato e vazios sem o mínimo viram nao_suportada com rótulo; o resto, "Mensagem não suportada"', () => {
     const comTipo = (messageType: string) =>
       interpretarWebhook({
         event: 'messages.upsert',
@@ -124,9 +122,8 @@ describe('interpretarWebhook', () => {
       })[0];
     expect(comTipo('locationMessage')).toMatchObject({ mensagem: { tipo: 'nao_suportada', texto: 'Localização' } });
     expect(comTipo('liveLocationMessage')).toMatchObject({ mensagem: { texto: 'Localização' } });
-    expect(comTipo('contactMessage')).toMatchObject({ mensagem: { texto: 'Contato' } });
+    expect(comTipo('contactMessage')).toMatchObject({ mensagem: { tipo: 'nao_suportada', texto: 'Contato' } });
     expect(comTipo('contactsArrayMessage')).toMatchObject({ mensagem: { texto: 'Contato' } });
-    expect(comTipo('pollCreationMessageV3')).toMatchObject({ mensagem: { texto: 'Enquete' } });
     expect(comTipo('eventMessage')).toMatchObject({ mensagem: { tipo: 'nao_suportada', texto: 'Mensagem não suportada' } });
   });
 

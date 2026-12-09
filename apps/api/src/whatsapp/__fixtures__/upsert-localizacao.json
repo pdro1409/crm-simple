@@ -1,0 +1,19 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0LOC001" },
+    "pushName": "Maria Cliente",
+    "message": {
+      "locationMessage": {
+        "degreesLatitude": -23.5613,
+        "degreesLongitude": -46.6565,
+        "name": "Loja Exemplo",
+        "address": "Av. Exemplo, 1000 - São Paulo",
+        "jpegThumbnail": "/9j/4AAQSkZJRgABAQ=="
+      }
+    },
+    "messageType": "locationMessage",
+    "messageTimestamp": 1765195200
+  }
+}

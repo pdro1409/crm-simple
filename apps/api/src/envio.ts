@@ -112,6 +112,9 @@ export async function despacharMensagem(
       const base64 = (conteudo ?? (await baixarMidiaStorage(deps, msg.midia_path))).toString('base64');
       if (msg.tipo === 'audio') {
         resultado = await provedor.enviarAudio(numero, base64, citacao);
+      } else if (msg.tipo === 'figurinha') {
+        // Figurinha não leva assinatura nem legenda.
+        resultado = await provedor.enviarFigurinha(numero, base64, citacao);
       } else if (msg.tipo === 'imagem' || msg.tipo === 'video' || msg.tipo === 'documento') {
         resultado = await provedor.enviarMidia(numero, {
           tipo: msg.tipo,

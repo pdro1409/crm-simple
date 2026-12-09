@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { useEu } from '../auth/sessao'
+import { PainelFigurinhas, type EscolhaFigurinha } from './PainelFigurinhas'
 import { chaveRecentes, lerRecentes, registrarRecente, salvarRecentes } from './recentes'
 
 /**
@@ -31,6 +32,8 @@ export type SeletorEmojiProps = {
   lado?: 'top' | 'bottom' | 'left' | 'right'
   alinhar?: 'start' | 'center' | 'end'
   className?: string
+  /** Liga a aba "Figurinhas" (ao lado de "Emoji"). Escolher uma figurinha envia e fecha o popover. */
+  aoEscolherFigurinha?: (f: EscolhaFigurinha) => void
 }
 
 /**
@@ -46,11 +49,18 @@ export function SeletorEmoji({
   lado = 'top',
   alinhar = 'start',
   className,
+  aoEscolherFigurinha,
 }: SeletorEmojiProps) {
   const [aberto, setAberto] = useState(false)
+  const [aba, setAba] = useState<'emoji' | 'figurinhas'>('emoji')
 
   function escolher(emoji: string) {
     aoEscolher(emoji)
+    setAberto(false)
+  }
+
+  function escolherFigurinha(f: EscolhaFigurinha) {
+    aoEscolherFigurinha?.(f)
     setAberto(false)
   }
 
@@ -80,7 +90,32 @@ export function SeletorEmoji({
           aoFecharFocar()
         }}
       >
-        {aberto ? <PainelEmoji aoEscolher={escolher} /> : null}
+        {aberto && aoEscolherFigurinha ? (
+          <>
+            <div role="tablist" aria-label="Emoji ou figurinhas" className="flex border-b border-borda px-2">
+              {(['emoji', 'figurinhas'] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  role="tab"
+                  aria-selected={aba === a}
+                  onClick={() => setAba(a)}
+                  className={cn(
+                    '-mb-px h-10 border-b-2 px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco pointer-coarse:h-11',
+                    aba === a ? 'border-primaria text-primaria-texto' : 'border-transparent text-texto-2 hover:text-texto',
+                  )}
+                >
+                  {a === 'emoji' ? 'Emoji' : 'Figurinhas'}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" aria-label={aba === 'emoji' ? 'Emoji' : 'Figurinhas'}>
+              {aba === 'emoji' ? <PainelEmoji aoEscolher={escolher} /> : <PainelFigurinhas aoEscolher={escolherFigurinha} />}
+            </div>
+          </>
+        ) : aberto ? (
+          <PainelEmoji aoEscolher={escolher} />
+        ) : null}
       </PopoverContent>
     </Popover>
   )

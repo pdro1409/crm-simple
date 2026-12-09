@@ -118,6 +118,18 @@ export function useMensagensTempoReal(conversaId: string) {
   )
 }
 
+/** Bolha otimista da figurinha: a recente/favorita já aparece pelo caminho do bucket; o arquivo novo, pela URL local. */
+function figurinhaTemporaria(
+  conversaId: string,
+  vars: EnvioFigurinha,
+  citacao: Partial<Pick<Mensagem, 'responde_a_id' | 'citacao_externo_id' | 'citacao_previa'>>,
+): MensagemVista {
+  const temp = mensagemTemporaria(conversaId, 'figurinha', null, { midia_mime: 'image/webp', ...citacao })
+  if (vars.midiaPath) return { ...temp, midia_path: vars.midiaPath }
+  const urlLocal = vars.arquivo && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(vars.arquivo) : undefined
+  return urlLocal ? { ...temp, local: { urlLocal } } : temp
+}
+
 function mensagemTemporaria(
   conversaId: string,
   tipo: MensagemTipo,
@@ -146,6 +158,10 @@ function mensagemTemporaria(
     responde_a_id: null,
     citacao_externo_id: null,
     citacao_previa: null,
+    dados: null,
+    apagada_em: null,
+    editada_em: null,
+    texto_anterior: null,
     criado_em: agora,
     tentado_em: agora,
     ...extra,
@@ -164,12 +180,28 @@ type Assinar = { assinar?: boolean; assinatura?: string | null }
  */
 type Responder = { respondeA?: string; citada?: { externoId: string | null; previa: string } }
 
+/**
+ * Figurinha: `arquivo` (PNG, JPG ou WebP, convertido pela API) ou `midiaPath` de uma recente ou favorita (o
+ * servidor copia do bucket). Sem assinatura nem legenda.
+ */
+export type EnvioFigurinha = { tipo: 'figurinha'; arquivo?: File; midiaPath?: string } & Responder
+
 export type EnvioVars =
   | ({ tipo: 'texto'; texto: string } & Assinar & Responder)
   | ({ tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string } & Assinar & Responder)
+  | EnvioFigurinha
 
 /** Corpo do envio: JSON para texto, multipart para mídia (`assinar` como 'true'/'false'). */
-export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia'; corpo: unknown } {
+export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia' | 'figurinha'; corpo: unknown } {
+  if (vars.tipo === 'figurinha') {
+    if (vars.midiaPath) {
+      return { caminho: 'figurinha', corpo: { midiaPath: vars.midiaPath, ...(vars.respondeA ? { respondeA: vars.respondeA } : {}) } }
+    }
+    const form = new FormData()
+    if (vars.arquivo) form.append('arquivo', vars.arquivo, vars.arquivo.name)
+    if (vars.respondeA) form.append('respondeA', vars.respondeA)
+    return { caminho: 'figurinha', corpo: form }
+  }
   const assinar = vars.tipo === 'audio' ? false : vars.assinar
   if (vars.tipo === 'texto') {
     return {
@@ -201,7 +233,7 @@ function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
  * também para a primeira mensagem de uma conversa recém-criada, enviada enquanto a tela troca de conversa.
  */
 export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioVars): void {
-  const assinatura = vars.tipo !== 'audio' && vars.assinar && vars.assinatura ? vars.assinatura : null
+  const assinatura = vars.tipo !== 'audio' && vars.tipo !== 'figurinha' && vars.assinar && vars.assinatura ? vars.assinatura : null
   const citacao = vars.respondeA
     ? {
         responde_a_id: vars.respondeA,
@@ -212,7 +244,9 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
   const temp =
     vars.tipo === 'texto'
       ? mensagemTemporaria(conversaId, 'texto', vars.texto, { assinatura, ...citacao })
-      : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
+      : vars.tipo === 'figurinha'
+        ? figurinhaTemporaria(conversaId, vars, citacao)
+        : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
           midia_nome: vars.arquivo.name,
           midia_mime: vars.arquivo.type,
           assinatura,
@@ -237,6 +271,7 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
               ...m,
               status: 'falhou',
               local: {
+                ...m.local,
                 erro: mensagemDeErro(erro),
                 reenviar: () => {
                   qc.setQueryData<CacheMensagens>(chave(conversaId), (x) => (x ? substituir(x, tempId, () => null) : x))

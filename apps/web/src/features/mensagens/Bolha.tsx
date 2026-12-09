@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Zap } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,7 +14,16 @@ import { BlocoCitado, BotaoResponder } from './BlocoCitado'
 import { MenuToqueBolha } from './MenuToqueBolha'
 import { juntarHandlers, usePressionarLongo } from './pressionar-longo'
 import { useContextoCitacao, useDeslizarParaResponder } from './citacao'
-import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
+import { baixarMidia, type MensagemVista } from './hooks-mensagens'
+import { useMidia } from './use-midia'
+import {
+  AvisoVisualizacaoUnica,
+  CartaoContato,
+  CartaoEnquete,
+  CartaoLocalizacao,
+  ConteudoFigurinha,
+  MensagemChamada,
+} from './BolhasTipos'
 import { PlayerAudio, type AutorAudio } from './PlayerAudio'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
@@ -32,29 +41,6 @@ export function IconeStatus({ status }: { status: MensagemStatus }) {
     default:
       return null
   }
-}
-
-/**
- * URL assinada da mídia com renovação: se o elemento falha ao carregar (URL vencida),
- * pede uma URL nova uma vez; se a nova também falha, a mídia fica indisponível.
- */
-function useMidia(path: string) {
-  const url = useMidiaUrl(path)
-  const renovou = useRef(false)
-  const [falhou, setFalhou] = useState(false)
-  const { refetch } = url
-  const aoErro = useCallback(() => {
-    if (renovou.current) {
-      setFalhou(true)
-      return
-    }
-    renovou.current = true
-    void refetch()
-  }, [refetch])
-  const aoCarregar = useCallback(() => {
-    renovou.current = false
-  }, [])
-  return { url: url.data, carregando: url.isPending, indisponivel: falhou || !url.data, aoErro, aoCarregar }
 }
 
 function MidiaImagem({ path, legenda }: { path: string; legenda: string | null }) {
@@ -194,14 +180,25 @@ function ConteudoMidia({ m, autor }: { m: MensagemVista; autor?: AutorAudio }) {
   }
 }
 
-/** Hora, origem e tique no canto da bolha. */
+/** Hora, origem, "editada" (com o texto anterior no tooltip) e tique no canto da bolha. */
 function Meta({ m, saida }: { m: MensagemVista; saida: boolean }) {
+  const editada = Boolean(m.editada_em) && !m.apagada_em
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-bolha-meta">
       {m.origem === 'celular' ? (
         <span className="inline-flex items-center" title="Enviada pelo celular">
           <Smartphone className="size-3" aria-hidden />
           <span className="sr-only">pelo celular</span>
+        </span>
+      ) : null}
+      {editada ? (
+        <span
+          className="italic"
+          title={m.texto_anterior ? `Antes: ${m.texto_anterior}` : 'Mensagem editada'}
+          data-testid="editada"
+        >
+          editada
+          {m.texto_anterior ? <span className="sr-only">. Antes: {m.texto_anterior}</span> : null}
         </span>
       ) : null}
       <time dateTime={m.criado_em}>{horaCurta(m.criado_em)}</time>
@@ -232,7 +229,33 @@ function espacoMeta(m: MensagemVista, saida: boolean): string {
   let px = 40
   if (saida) px += 18
   if (m.origem === 'celular') px += 16
+  if (m.editada_em && !m.apagada_em) px += 40
   return `${px}px`
+}
+
+/** Tipos com cartão próprio dentro da bolha (sem mídia baixada). */
+const TIPOS_CARTAO = new Set(['localizacao', 'contato', 'enquete', 'visualizacao_unica'])
+const TIPOS_MIDIA = new Set(['imagem', 'video', 'audio', 'documento'])
+
+/** Estrela de favoritar figurinha, ao lado dos botões de reagir e responder (hover e foco; no toque fica no menu). */
+function BotaoFavoritar({ saida, favorita, aoFavoritar }: { saida: boolean; favorita: boolean; aoFavoritar: () => void }) {
+  const rotulo = favorita ? 'Remover das favoritas' : 'Favoritar figurinha'
+  return (
+    <button
+      type="button"
+      onClick={aoFavoritar}
+      aria-label={rotulo}
+      aria-pressed={favorita}
+      title={rotulo}
+      className={cn(
+        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
+        saida ? 'right-full mr-[82px]' : 'left-full ml-[82px]',
+        favorita && 'text-aviso',
+      )}
+    >
+      <Star className={cn('size-4', favorita && 'fill-current')} aria-hidden />
+    </button>
+  )
 }
 
 export function Bolha({
@@ -244,6 +267,9 @@ export function Bolha({
   aoResponder,
   autor,
   autoria,
+  favorita = false,
+  aoFavoritar,
+  aoAbrirContato,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
@@ -259,12 +285,24 @@ export function Bolha({
   autor?: AutorAudio
   /** Quem enviou (bolha enviada, primeira do grupo do mesmo autor). Ver `autoria.ts`. */
   autoria?: RotuloAutor | null
+  /** Figurinha: está nas favoritas da empresa. */
+  favorita?: boolean
+  /** Figurinha: liga a estrela (hover e menu de toque). Alterna favoritar/remover. */
+  aoFavoritar?: () => void
+  /** Contato compartilhado: liga "Abrir conversa" (cargo com `conversas.iniciar`). */
+  aoAbrirContato?: (numero: string, nome: string) => void
 }) {
   const saida = m.direcao === 'saida'
   const falhou = m.status === 'falhou'
   const erro = m.local?.erro ?? m.erro
-  const ehMidia = m.tipo !== 'texto' && m.tipo !== 'nao_suportada'
+  const apagada = Boolean(m.apagada_em)
+  const [verOriginal, setVerOriginal] = useState(false)
+  const figurinha = m.tipo === 'figurinha'
+  const ehMidia = TIPOS_MIDIA.has(m.tipo)
+  const ehCartao = TIPOS_CARTAO.has(m.tipo)
   const midiaSemTexto = ehMidia && (!m.texto || m.tipo === 'audio')
+  // Figurinha sem fundo de bolha (como no WhatsApp); apagada sempre ganha a bolha com o aviso.
+  const semFundo = figurinha && !apagada
   const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida) }} />
   // Formatação por texto: o chat re-renderiza a lista a cada evento do Realtime.
   const textoFormatado = useMemo(() => formatarWhatsApp(m.texto), [m.texto])
@@ -275,17 +313,118 @@ export function Bolha({
     </span>
   ) : null
   const semIdWhatsApp = !m.externo_id || m.id.startsWith('tmp-')
-  const podeResponder = Boolean(aoResponder) && m.tipo !== 'nao_suportada'
+  const podeResponder = Boolean(aoResponder) && m.tipo !== 'nao_suportada' && m.tipo !== 'chamada'
   const deslize = useDeslizarParaResponder(podeResponder && !semIdWhatsApp ? aoResponder : undefined)
   // Toque longo: no toque os botões de reagir e responder ficam escondidos e as ações vão para um menu.
-  const podeReagir = Boolean(aoReagir) && m.tipo !== 'nao_suportada'
-  const textoCopiavel = m.tipo === 'audio' ? null : m.texto
-  const temMenuToque = podeReagir || podeResponder || Boolean(textoCopiavel?.trim())
+  const podeReagir = Boolean(aoReagir) && m.tipo !== 'nao_suportada' && m.tipo !== 'chamada'
+  const podeFavoritar = figurinha && Boolean(aoFavoritar) && Boolean(m.midia_path) && !m.id.startsWith('tmp-')
+  const textoCopiavel = m.tipo === 'audio' || ehCartao || figurinha || (apagada && !verOriginal) ? null : m.texto
+  const temMenuToque = podeReagir || podeResponder || podeFavoritar || Boolean(textoCopiavel?.trim())
   const [menuToque, setMenuToque] = useState(false)
   const toqueLongo = usePressionarLongo(temMenuToque ? () => setMenuToque(true) : undefined)
   const handlersToque = juntarHandlers(deslize.handlers, toqueLongo)
   const destacada = useContextoCitacao()?.destacada === m.id
   const citacao = <BlocoCitado m={m} />
+
+  if (m.tipo === 'chamada') return <MensagemChamada m={m} />
+
+  function conteudo() {
+    if (m.tipo === 'nao_suportada') {
+      return (
+        <p className="whitespace-pre-wrap break-words italic text-texto-2">
+          {m.texto?.trim() || 'Mensagem não suportada'}
+          {espaco}
+        </p>
+      )
+    }
+    if (m.tipo === 'texto') {
+      return (
+        <div className="whitespace-pre-wrap break-words">
+          {citacao}
+          {assinatura}
+          {textoFormatado}
+          {espaco}
+        </div>
+      )
+    }
+    if (figurinha) {
+      return (
+        <div className="flex flex-col gap-1">
+          {citacao}
+          <ConteudoFigurinha m={m} />
+        </div>
+      )
+    }
+    if (ehCartao) {
+      return (
+        <div className="flex flex-col gap-1">
+          {citacao}
+          {m.tipo === 'localizacao' ? (
+            <CartaoLocalizacao m={m} />
+          ) : m.tipo === 'contato' ? (
+            <CartaoContato m={m} aoAbrirConversa={aoAbrirContato} />
+          ) : m.tipo === 'enquete' ? (
+            <CartaoEnquete m={m} />
+          ) : (
+            <AvisoVisualizacaoUnica m={m} />
+          )}
+          <span aria-hidden className="block h-3" />
+        </div>
+      )
+    }
+    return (
+      <div className="flex flex-col gap-1">
+        {citacao}
+        <ConteudoMidia m={m} autor={autor} />
+        {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
+          <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
+            {assinatura}
+            {textoFormatado}
+            {espaco}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  /** Apagada pelo cliente: o aviso; a equipe pode expandir o original (conteúdo e mídia continuam guardados). */
+  function conteudoApagada() {
+    return (
+      <div className={cn('flex flex-col gap-1', (ehMidia || ehCartao || figurinha) && 'px-1 pt-0.5')}>
+        <p className="whitespace-pre-wrap break-words italic text-texto-2" data-testid="apagada">
+          🚫 Mensagem apagada
+          <button
+            type="button"
+            onClick={() => setVerOriginal((v) => !v)}
+            aria-expanded={verOriginal}
+            className="ml-2 inline-flex h-6 items-center rounded-[6px] px-1 text-[12px] font-semibold not-italic text-primaria-texto hover:bg-texto/5 focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:h-11"
+          >
+            {verOriginal ? 'Ocultar original' : 'Ver original'}
+          </button>
+          {verOriginal ? null : espaco}
+        </p>
+        {verOriginal ? (
+          <div className="rounded-[6px] border border-dashed border-borda-forte p-1" aria-label="Conteúdo original">
+            {conteudo()}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  const meta = (
+    <span
+      className={cn(
+        'absolute bottom-1 right-2',
+        semFundo && 'rounded-full bg-chat-pilula px-1.5 py-0.5 shadow-bolha',
+        !apagada && midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
+        !apagada && midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
+        apagada && verOriginal && 'static mt-0.5 flex justify-end px-1',
+      )}
+    >
+      <Meta m={m} saida={saida} />
+    </span>
+  )
 
   return (
     <div
@@ -316,56 +455,33 @@ export function Bolha({
           aoResponder={podeResponder ? aoResponder : undefined}
           texto={textoCopiavel}
           aguardandoWhatsApp={semIdWhatsApp}
+          favorita={favorita}
+          aoFavoritar={podeFavoritar ? aoFavoritar : undefined}
         >
           <div
             className={cn(
-              'relative max-w-full rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+              'relative max-w-full rounded-ui text-[14.2px] leading-[19px] text-texto pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
               menuToque && 'ring-2 ring-primaria/40',
-              saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
-              primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
-              ehMidia ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
+              semFundo
+                ? 'p-0'
+                : [
+                    'shadow-bolha',
+                    saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
+                    primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
+                    (ehMidia || ehCartao) && !apagada ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
+                  ],
               falhou && 'ring-1 ring-perigo/50',
             )}
+            data-tipo={m.tipo}
           >
-            {autoria && saida ? <AutorBolha autor={autoria} midia={ehMidia} /> : null}
-            {m.tipo === 'nao_suportada' ? (
-              <p className="whitespace-pre-wrap break-words italic text-texto-2">
-                {m.texto?.trim() || 'Mensagem não suportada'}
-                {espaco}
-              </p>
-            ) : m.tipo === 'texto' ? (
-              <div className="whitespace-pre-wrap break-words">
-                {citacao}
-                {assinatura}
-                {textoFormatado}
-                {espaco}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1">
-                {citacao}
-                <ConteudoMidia m={m} autor={autor} />
-                {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
-                  <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
-                    {assinatura}
-                    {textoFormatado}
-                    {espaco}
-                  </div>
-                ) : null}
-              </div>
-            )}
-            <span
-              className={cn(
-                'absolute bottom-1 right-2',
-                midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
-                midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
-              )}
-            >
-              <Meta m={m} saida={saida} />
-            </span>
+            {autoria && saida && !semFundo ? <AutorBolha autor={autoria} midia={ehMidia || ehCartao} /> : null}
+            {apagada ? conteudoApagada() : conteudo()}
+            {meta}
             {podeReagir && aoReagir ? (
               <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />
             ) : null}
             {podeResponder ? <BotaoResponder saida={saida} desabilitado={semIdWhatsApp} aoResponder={aoResponder!} /> : null}
+            {podeFavoritar ? <BotaoFavoritar saida={saida} favorita={favorita} aoFavoritar={aoFavoritar!} /> : null}
           </div>
         </MenuToqueBolha>
         <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />

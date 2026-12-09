@@ -1,0 +1,16 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0CTT001" },
+    "pushName": "Maria Cliente",
+    "message": {
+      "contactMessage": {
+        "displayName": "João Exemplo",
+        "vcard": "BEGIN:VCARD\nVERSION:3.0\nN:Exemplo;João;;;\nFN:João Exemplo\nitem1.TEL;waid=5511912345678:+55 11 91234-5678\nitem1.X-ABLabel:Celular\nEND:VCARD"
+      }
+    },
+    "messageType": "contactMessage",
+    "messageTimestamp": 1765195200
+  }
+}

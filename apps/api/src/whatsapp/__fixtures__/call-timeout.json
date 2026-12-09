@@ -1,0 +1,15 @@
+{
+  "event": "call",
+  "instance": "loja-teste",
+  "data": {
+    "chatId": "5511987654321@s.whatsapp.net",
+    "from": "5511987654321@s.whatsapp.net",
+    "id": "CALL7F3A2B1C0D",
+    "date": "2026-12-09T17:32:10.000Z",
+    "offline": false,
+    "status": "timeout",
+    "isVideo": false,
+    "isGroup": false
+  },
+  "date_time": "2026-12-09T14:32:10.512Z"
+}

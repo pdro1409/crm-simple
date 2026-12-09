@@ -1,0 +1,10 @@
+{
+  "event": "messages.edited",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511900000000@s.whatsapp.net", "fromMe": true, "id": "3EB0ORIGINAL" },
+    "type": "MESSAGE_EDIT",
+    "editedMessage": { "conversation": "Quero o azul, não o verde" },
+    "timestampMs": "1765195260000"
+  }
+}

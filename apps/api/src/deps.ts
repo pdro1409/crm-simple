@@ -19,6 +19,8 @@ export interface Limites {
   conexoesPorHora: number | null;
   /** POST /api/conversas/:id/midia, por usuário. */
   midiaPorMinuto: number | null;
+  /** POST e DELETE /api/figurinhas/favoritas, por usuário. (O envio de figurinha conta em midiaPorMinuto.) */
+  favoritasPorMinuto: number | null;
   /** POST /api/leads/:id/foto/atualizar, por usuário. */
   fotoPorMinuto: number | null;
   /** POST /api/leads/:id/conversas, por usuário. */
@@ -44,6 +46,7 @@ export const LIMITES_PADRAO: Limites = {
   convitesPorHora: 20,
   conexoesPorHora: 20,
   midiaPorMinuto: 60,
+  favoritasPorMinuto: 30,
   fotoPorMinuto: 10,
   iniciarConversaPorMinuto: 30,
   reacaoPorMinuto: 60,

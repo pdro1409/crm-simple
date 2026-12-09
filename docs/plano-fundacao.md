@@ -172,6 +172,23 @@ Migration `20261209082403_dados_lead.sql`.
   - Excluir um funil com leads é bloqueado (409), e é preciso mover os leads antes.
 - Sem criação manual de lead.
 
+### Tipos de mensagem (figurinha, localização, contato, enquete, visualização única, chamada, apagada, editada)
+Migrations `20261209130715_tipos_mensagem_enum.sql` (valores novos de `mensagem_tipo`, em transação própria), `20261209130716_tipos_mensagem.sql` e `20261209130717_tipos_mensagem_storage.sql`.
+- Colunas em `mensagens`: `dados jsonb` (conteúdo estruturado do tipo: coordenadas, contatos, enquete, `{video}` da chamada, `{animada, hash}` da figurinha, `{midia}` da visualização única; objeto de até 16 KB), `apagada_em`, `editada_em` e `texto_anterior` (até 10 000).
+- **Figurinha** (`stickerMessage`): baixada por `getBase64FromMediaMessage` e gravada em `midias` como `image/webp`; `dados.hash` = sha256 do arquivo (recentes sem repetir e favorita). **Localização** (`locationMessage`, `liveLocationMessage`): `dados {latitude, longitude, nome, endereco, ao_vivo, legenda}`; a ao vivo repetida (mesmo id) só atualiza `dados`. **Contato** (`contactMessage`, `contactsArrayMessage`, até 10): vCard lido na API (`FN`/`N`, `TEL` com `waid`, até 5 telefones). **Enquete** (`pollCreationMessage` V1/V2/V3, até 12 opções): só leitura. **Visualização única** (`viewOnceMessage*` ou `viewOnce: true`): só o aviso, sem baixar.
+- Esses cinco são mensagens normais em `registrar_mensagem_recebida` (novo `p_dados jsonb` no fim, sem overload; a função recusa `chamada`): não lida, som, entrada e reentrada no funil, evento de automação.
+- **Chamada perdida**: `registrar_chamada_perdida(conexão, telefone, id, vídeo, quando)`. Conta não lida, toca o som (INSERT de entrada) e atualiza a prévia, mas **não mexe no funil nem dispara automação** (o trigger de evento ignora `tipo = 'chamada'`) nem a resposta fora do horário. **Telefone que ainda não é lead: ignorada** (com log `info`): o lead nasce no funil e a regra de entrada fica só em `registrar_mensagem_recebida`. Lead sem conversa naquele número: a conversa é criada. Repetida (mesmo id, ou mesma chamada em ±2 min): ignorada.
+- **Apagada** (REVOKE): `apagar_mensagem_recebida` grava `apagada_em` e mantém texto e mídia (a equipe vê "Ver original"). **Editada**: `editar_mensagem_recebida` guarda o texto anterior em `texto_anterior` e grava `editada_em` (texto, imagem, vídeo, documento; apagada não se edita). Se a original não está no CRM, as duas ignoram e a API registra log. A prévia muda se a mensagem é a última. Não contam não lida nem disparam nada.
+- Prévias: "🏷️ Figurinha", "📍 Localização", "👤 Contato: Nome", "📊 Enquete: pergunta", "📷 Visualização única", "📞 Chamada perdida", "🚫 Mensagem apagada".
+- **Webhook**: a conexão passa a assinar `CALL`, `MESSAGES_EDITED` e `MESSAGES_DELETE`. Conexões já criadas precisam salvar a conexão de novo (PATCH) para a Evolution começar a mandar esses eventos.
+- **Formato assumido da Evolution v2** (lido no código-fonte, sem instância real):
+  - `call`: `data {id, from, isGroup, isVideo, status, date}`; perdida = `status` `timeout` ou `reject` (`terminate`, `accept`, `offer`, `ringing` são ignorados). `from` com `@lid` usa `callerPn`/`fromPn` se vier; senão ignora com log. Também aceito, por garantia, o stub `messageStubType` 40/41 (`CALL_MISSED_VOICE`/`VIDEO`) num `messages.upsert`, que a v2 hoje descarta.
+  - `messages.delete`: `data` = a chave (`{id, remoteJid, fromMe}`), às vezes com `status: 'DELETED'`. `messages.edited`: o `protocolMessage` cru (`{key, type, editedMessage, timestampMs}`; `type` 0 = REVOKE, 14 = MESSAGE_EDIT). A chave do `protocolMessage` é relativa ao remetente, então a busca da original é por `externo_id` dentro da conexão (com telefone e `fromMe` só quando confiáveis). O mesmo `protocolMessage` num `messages.upsert` também é tratado.
+  - `sendSticker`: `{number, sticker (base64 cru), quoted?}`; a Evolution reconverte com sharp.
+- **Envio de figurinha**: `POST /api/conversas/:id/figurinha`, tipo `figurinha`, sem assinatura, com citação (`respondeA`). Arquivo novo (PNG, JPG ou WebP até 5 MB; GIF não) é convertido com `sharp` para WebP 512×512 (`contain`, fundo transparente) abaixo de 100 KB. `midiaPath` de uma recente ou favorita é copiado do bucket (só caminho da própria conta: favorita da conta ou figurinha de conversa que o membro vê; senão 404).
+- **Favoritas** (`figurinhas_favoritas`, compartilhadas pela empresa): arquivo em `midias/{conta}/figurinhas/{sha256}.webp`, `unique (conta_id, midia_path)`. RLS de leitura por conta e `mensagens.ver` (também no storage); escrita só pela API (`mensagens.enviar`). Entra no Realtime. Recentes: as 30 últimas figurinhas distintas (por `dados.hash`) que o usuário vê, recebidas ou enviadas.
+- `sharp` 0.34 usa os binários prontos `@img/sharp-linux-x64` no Heroku (heroku-24, Node 22); sem buildpack.
+
 ## Contrato da API (Express)
 
 Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros: `{ "erro": { "codigo": "...", "mensagem": "..." } }`.
@@ -197,6 +214,9 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | PATCH | `/api/conta` | acesso total | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
 | POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar?, respondeA? }`. 422 `citacao_invalida` se a citada não é da conversa ou não tem `externo_id` |
 | POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`), `respondeA?`. 422 `citacao_invalida` como acima |
+| POST | `/api/conversas/:id/figurinha` | `mensagens.enviar` e vê a conversa | multipart `arquivo` (PNG/JPG/WebP até 5 MB) ou JSON `{ midiaPath }` (recente ou favorita da conta), `respondeA?` → a mensagem, como `/midia` (201). 413 acima de 5 MB, 422 `formato_invalido` / `figurinha_grande`, 404 caminho de outra conta |
+| POST | `/api/figurinhas/favoritas` | `mensagens.enviar` e vê a conversa da mensagem | `{ mensagemId }` (figurinha) → a linha da favorita (201; repetida não duplica; 422 `mensagem_sem_figurinha`) |
+| DELETE | `/api/figurinhas/favoritas` | `mensagens.enviar` | `{ midiaPath }` → 204 (404 se não existe). Apaga a linha e o arquivo |
 | POST | `/api/mensagens/:id/reacao` | `mensagens.enviar` e vê a conversa | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
 | POST | `/api/conversas/:id/agendadas` | `mensagens.enviar` e vê a conversa | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
 | PATCH | `/api/agendadas/:id` | `mensagens.enviar`, só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive acesso total), 404 sem ver, 409 `agendada_nao_pendente` |
@@ -242,7 +262,8 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `/api/*` com resposta 401 | 300/min | IP (antes da autenticação) |
 | `POST /api/convites` e `POST /api/convites/:usuarioId/reenviar` | 20/hora (somados) | conta |
 | `POST`/`PATCH /api/conexoes` | 20/hora | conta |
-| `POST /api/conversas/:id/midia` | 60/min | usuário |
+| `POST /api/conversas/:id/midia`, `/figurinha` e `/api/automacoes/midia` | 60/min (somados) | usuário |
+| `POST`/`DELETE /api/figurinhas/favoritas` | 30/min | usuário |
 | `POST /api/leads/:id/foto/atualizar` | 10/min | usuário |
 | `POST /api/leads/:id/conversas` | 30/min | usuário |
 | `POST /api/mensagens/:id/reacao` | 60/min | usuário |
@@ -262,6 +283,7 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 - Os payloads de webhook da Evolution v2 não estão na documentação pública. O adaptador aceita as variações conhecidas (`conversation`/`extendedTextMessage`, `remoteJid` com `@lid` + `remoteJidAlt`/`senderPn`). A mídia é sempre buscada por `getBase64FromMediaMessage`.
 - Conferir se a versão do cliente respeita `webhook.headers` (senão, vale o token na query).
 - Citação: conferir na instância real que `quoted` com `message.conversation` aparece como resposta também em `sendMedia` e `sendWhatsAppAudio`, e se citar mídia com `conversation` mostra o texto em vez da miniatura.
+- Tipos de mensagem: conferir na instância real o evento `call` (status de chamada perdida e recusada, `@lid`), o `messages.delete` e o `messages.edited` (formato e se chegam para mensagens do lead), a figurinha animada e o `sendSticker` com base64 cru.
 - Áudio do navegador (webm/mp4) → mensagem de voz: enviado por `sendWhatsAppAudio`, que na v2 converte com ffmpeg. Se a versão do cliente não converter, a conversão entra na API (`ffmpeg` com buildpack no Heroku).
 
 ## Limitações conhecidas
