@@ -13,7 +13,6 @@ export type LeadMovimento = T['lead_movimentos']['Row']
 export type Tag = T['tags']['Row']
 export type Membro = T['membros']['Row']
 
-export type Papel = E['papel_membro']
 export type EtapaTipo = E['etapa_tipo']
 export type ConexaoStatus = E['conexao_status']
 export type MensagemTipo = E['mensagem_tipo']

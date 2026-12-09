@@ -231,6 +231,46 @@ isOneToOne: false
       referencedColumns: ["id","automacao_id"]
     }
                   ]
+                },"cargo_permissoes": {
+                  Row: {
+                    "cargo_id": string,"chave": string,"conta_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cargo_id": string,"chave": string,"conta_id": string
+                  }
+                  Update: {
+                    "cargo_id"?: string,"chave"?: string,"conta_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cargo_permissoes_cargo_id_conta_id_fkey"
+      columns: ["cargo_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "cargos"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"cargos": {
+                  Row: {
+                    "acesso_total": boolean,"atualizado_em": string,"conta_id": string,"criado_em": string,"id": string,"nome": string,"sistema": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acesso_total"?: boolean,"atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"id"?: string,"nome": string,"sistema"?: boolean
+                  }
+                  Update: {
+                    "acesso_total"?: boolean,"atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string,"sistema"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cargos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"conexao_ritmo_envio": {
                   Row: {
                     "conexao_id": string,"conta_id": string,"proximo_envio_em": string
@@ -310,6 +350,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"conversa_previas": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"previa": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"previa"?: string | null
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"previa"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversa_previas_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    }
                   ]
                 },"conversas": {
                   Row: {
@@ -507,17 +567,23 @@ isOneToOne: false
                   ]
                 },"membros": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"email": string,"nome": string,"papel": Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em": string,"email": string,"nome": string,"papel": Database["public"]['Enums']["papel_membro"],"usuario_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"email": string,"nome": string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em"?: string,"email": string,"nome": string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id": string
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id"?: string
+                    "cargo_id"?: string,"conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"papel"?: Database["public"]['Enums']["papel_membro"],"usuario_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "membros_cargo_fk"
+      columns: ["cargo_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "cargos"
+      referencedColumns: ["id","conta_id"]
+    },{
       foreignKeyName: "membros_conta_id_fkey"
       columns: ["conta_id"]
 isOneToOne: false
@@ -750,6 +816,9 @@ isOneToOne: false
 "confirmar_envio":
 { Args: { "p_conta_id": string,"p_externo_id": string,"p_mensagem_id": string }; Returns: undefined
                            },
+"criar_cargos_padrao":
+{ Args: { "p_conta_id": string }; Returns: string
+                           },
 "criar_conta":
 { Args: { "p_email": string,"p_nome": string,"p_nome_conta": string,"p_usuario_id": string }; Returns: string
                            },
@@ -768,8 +837,16 @@ isOneToOne: false
 "excluir_automacao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
+"excluir_cargo":
+{ Args: { "p_cargo_id": string,"p_conta_id": string,"p_substituto_id": string }; Returns: number
+                           },
 "excluir_etapa":
 { Args: { "p_conta_id": string,"p_etapa_id": string,"p_mover_para": string,"p_usuario_id": string }; Returns: undefined
+                           },
+"excluir_lead":
+{ Args: { "p_conta_id": string,"p_conversa_ids": (string)[],"p_lead_id": string }; Returns: {
+              "conversa_ids": (string)[],"foto_path": string
+            }[]
                            },
 "falhar_envio":
 { Args: { "p_conta_id": string,"p_erro": string,"p_mensagem_id": string }; Returns: undefined
@@ -836,11 +913,17 @@ isOneToOne: false
 "reordenar_etapas":
 { Args: { "p_conta_id": string,"p_funil_id": string,"p_ids": (string)[] }; Returns: undefined
                            },
+"salvar_cargo":
+{ Args: { "p_cargo_id": string,"p_chaves": (string)[],"p_conta_id": string,"p_nome": string }; Returns: string
+                           },
 "salvar_horario_comercial":
 { Args: { "p_conta_id": string,"p_faixas": Json }; Returns: undefined
                            },
 "sou_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"tenho_permissao":
+{ Args: { "p_chave": string }; Returns: boolean
                            },
 "travar_lead":
 { Args: { "p_conta_id": string,"p_telefone": string }; Returns: undefined

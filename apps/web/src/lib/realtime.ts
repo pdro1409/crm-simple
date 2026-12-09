@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
-type Tabela = 'mensagens' | 'conversas' | 'leads' | 'conexoes' | 'lead_tags' | 'lead_movimentos'
+type Tabela = 'mensagens' | 'conversas' | 'leads' | 'conexoes' | 'lead_tags' | 'lead_movimentos' | 'cargos' | 'conversa_previas'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

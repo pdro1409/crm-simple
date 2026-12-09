@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { casaMidia, useMidiaQuery } from '@/lib/midia-query'
 import { cn } from '@/lib/utils'
-import { useEuObrigatorio } from '../auth/sessao'
+import { pode, useEuObrigatorio } from '../auth/sessao'
 import { useConexoesTempoReal } from '../conexoes/hooks'
 import { Chat } from './Chat'
 import { FILTROS_INICIAIS, type FiltrosInbox } from './filtros'
@@ -42,7 +42,7 @@ export function MensagensPagina() {
       >
         <ListaConversas
           usuarioId={eu.usuarioId}
-          admin={eu.papel === 'admin'}
+          podeConectar={pode(eu, 'conexoes.gerenciar')}
           conversaSelecionada={conversaId}
           filtros={filtros}
           aoMudarFiltros={setFiltros}

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { CHAVES } from '../src/permissoes.js';
 import { Ambiente, mensagemTexto } from './ambiente.js';
 
-describe('autenticação, papéis e visibilidade', () => {
+describe('autenticação, cargos e visibilidade', () => {
   let amb: Ambiente;
   beforeEach(() => {
     amb = new Ambiente();
@@ -23,7 +25,13 @@ describe('autenticação, papéis e visibilidade', () => {
       ['Perdido', 4, 'perdido'],
     ]);
     const eu = await amb.api(admin).get('/api/eu');
-    expect(eu.body).toEqual({ usuarioId: admin.id, contaId, papel: 'admin', nome: 'Admin Teste' });
+    expect(eu.body).toEqual({
+      usuarioId: admin.id,
+      contaId,
+      nome: 'Admin Teste',
+      cargo: { id: await amb.cargoId(contaId, 'Administrador'), nome: 'Administrador', acessoTotal: true },
+      permissoes: [...CHAVES],
+    });
     const cadastro = await amb.api(admin).post('/api/contas').send({ nomeConta: 'Outra', nome: 'X' });
     expect(cadastro.status).toBe(404);
   });
@@ -36,7 +44,7 @@ describe('autenticação, papéis e visibilidade', () => {
 
   it('atendente não cria conexão (403)', async () => {
     const { contaId, funil } = await amb.criarConta();
-    const atendente = await amb.criarMembro(contaId, 'atendente');
+    const atendente = await amb.criarMembro(contaId, 'Atendente');
     const r = await amb.api(atendente).post('/api/conexoes').send({
       nome: 'X',
       evolutionUrl: 'https://evolution.example.test',
@@ -69,8 +77,8 @@ describe('autenticação, papéis e visibilidade', () => {
     await amb.webhook(webhook, mensagemTexto('5511987654321', 'oi'));
     const { data: conversa } = await amb.admin.from('conversas').select('id, lead_id').eq('conta_id', contaId).single();
 
-    const semAcesso = await amb.criarMembro(contaId, 'atendente');
-    const comAcesso = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const semAcesso = await amb.criarMembro(contaId, 'Atendente');
+    const comAcesso = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
 
     const r = await amb.api(semAcesso).post(`/api/conversas/${conversa!.id}/mensagens`).send({ texto: 'oi' });
     expect(r.status).toBe(404);
@@ -80,7 +88,7 @@ describe('autenticação, papéis e visibilidade', () => {
     const ok = await amb.api(comAcesso).post(`/api/conversas/${conversa!.id}/mensagens`).send({ texto: 'oi' });
     expect(ok.status).toBe(201);
     // Agora a conversa é do comAcesso: outro atendente com acesso à conexão não a vê mais.
-    const outro = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const outro = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     expect((await amb.api(outro).post(`/api/conversas/${conversa!.id}/assumir`)).status).toBe(404);
 
     // Transferir: só responsável ou admin; destino precisa de acesso.
@@ -101,39 +109,58 @@ describe('autenticação, papéis e visibilidade', () => {
     expect((await amb.api(b.admin).patch(`/api/etapas/${a.funil.etapas[0]!.id}`).send({ nome: 'X' })).status).toBe(404);
   });
 
-  it('convite cria membro atendente com acesso às conexões; e-mail já membro → 409', async () => {
+  it('convite cria membro com o cargo e acesso às conexões; cargo de outra conta → 422; e-mail já membro → 409', async () => {
     const { admin, contaId, funil } = await amb.criarConta();
     const { conexao } = await amb.criarConexao(admin, funil.id);
     const email = `convidado-${Date.now()}@example.test`;
-    const r = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', papel: 'atendente' });
+    const supervisor = await amb.cargoId(contaId, 'Supervisor');
+    const r = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', cargoId: supervisor });
     expect(r.status).toBe(201);
+    expect(r.body).toEqual({
+      usuarioId: expect.any(String),
+      email,
+      nome: 'Convidado',
+      cargo: { id: supervisor, nome: 'Supervisor', acessoTotal: false },
+    });
     amb.registrarUsuario(r.body.usuarioId);
-    const { data: m } = await amb.admin.from('membros').select('papel').eq('usuario_id', r.body.usuarioId).single();
-    expect(m!.papel).toBe('atendente');
+    const { data: m } = await amb.admin.from('membros').select('cargo_id').eq('usuario_id', r.body.usuarioId).single();
+    expect(m!.cargo_id).toBe(supervisor);
     const { data: uc } = await amb.admin.from('usuario_conexoes').select('conexao_id').eq('usuario_id', r.body.usuarioId);
     expect(uc).toEqual([{ conexao_id: conexao.id }]);
 
-    const de2 = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', papel: 'atendente' });
+    const de2 = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', cargoId: supervisor });
     expect(de2.status).toBe(409);
 
     // Já é de outra conta, ou já tem cadastro sem conta: a mesma mensagem genérica.
     const outra = await amb.criarConta();
     const sozinho = await amb.criarUsuario('sem-conta');
     for (const e of [outra.admin.email, sozinho.email]) {
-      const r2 = await amb.api(admin).post('/api/convites').send({ email: e, nome: 'X', papel: 'atendente' });
+      const r2 = await amb.api(admin).post('/api/convites').send({ email: e, nome: 'X', cargoId: supervisor });
       expect(r2.status).toBe(409);
       expect(r2.body.erro).toEqual({ codigo: 'convite_recusado', mensagem: 'Não foi possível convidar este e-mail.' });
     }
-    const atendente = await amb.criarMembro(contaId, 'atendente');
-    expect((await amb.api(atendente).post('/api/convites').send({ email: 'x@example.test', nome: 'X', papel: 'admin' })).status).toBe(403);
+    // Cargo de outra conta (ou inexistente) → 422, sem convidar.
+    const deFora = await amb.cargoId(outra.contaId, 'Atendente');
+    for (const cargoId of [deFora, randomUUID()]) {
+      const r3 = await amb.api(admin).post('/api/convites').send({ email: `fora-${randomUUID()}@example.test`, nome: 'X', cargoId });
+      expect(r3.status).toBe(422);
+      expect(r3.body.erro.codigo).toBe('cargo_invalido');
+    }
+    const atendente = await amb.criarMembro(contaId, 'Atendente');
+    const semPermissao = await amb
+      .api(atendente)
+      .post('/api/convites')
+      .send({ email: 'x@example.test', nome: 'X', cargoId: supervisor });
+    expect(semPermissao.status).toBe(403);
   });
   it('GET /api/membros: atendente → 403; admin vê a lista com status pendente/ativo', async () => {
     const { admin, contaId } = await amb.criarConta();
-    const atendente = await amb.criarMembro(contaId, 'atendente');
+    const atendente = await amb.criarMembro(contaId, 'Atendente');
     expect((await amb.api(atendente).get('/api/membros')).status).toBe(403);
 
     const email = `pendente-${Date.now()}@example.test`;
-    const c = await amb.api(admin).post('/api/convites').send({ email, nome: 'Pendente', papel: 'atendente' });
+    const atendenteId = await amb.cargoId(contaId, 'Atendente');
+    const c = await amb.api(admin).post('/api/convites').send({ email, nome: 'Pendente', cargoId: atendenteId });
     expect(c.status).toBe(201);
     amb.registrarUsuario(c.body.usuarioId);
 
@@ -144,16 +171,26 @@ describe('autenticação, papéis e visibilidade', () => {
     expect(r.status).toBe(200);
     expect(r.body).toHaveLength(3);
     const porId = Object.fromEntries((r.body as { usuarioId: string }[]).map((m) => [m.usuarioId, m]));
-    expect(porId[admin.id]).toMatchObject({ nome: 'Admin Teste', email: admin.email, papel: 'admin', status: 'ativo' });
-    expect(porId[atendente.id]).toMatchObject({ papel: 'atendente', status: 'ativo' });
-    expect(porId[c.body.usuarioId]).toMatchObject({ nome: 'Pendente', email, papel: 'atendente', status: 'pendente' });
+    const cargoAtendente = { id: atendenteId, nome: 'Atendente', acessoTotal: false };
+    expect(porId[admin.id]).toMatchObject({
+      nome: 'Admin Teste',
+      email: admin.email,
+      cargo: { id: await amb.cargoId(contaId, 'Administrador'), nome: 'Administrador', acessoTotal: true },
+      status: 'ativo',
+    });
+    expect(porId[atendente.id]).toMatchObject({ cargo: cargoAtendente, status: 'ativo' });
+    expect(porId[c.body.usuarioId]).toMatchObject({ nome: 'Pendente', email, cargo: cargoAtendente, status: 'pendente' });
+    for (const m of r.body) expect(m.papel).toBeUndefined();
     for (const m of r.body) expect(typeof m.criadoEm).toBe('string');
   });
 
   it('reenviar convite: só admin, só da própria conta, só pendente', async () => {
     const { admin, contaId } = await amb.criarConta();
     const email = `reenvio-${Date.now()}@example.test`;
-    const c = await amb.api(admin).post('/api/convites').send({ email, nome: 'Convidado', papel: 'atendente' });
+    const c = await amb
+      .api(admin)
+      .post('/api/convites')
+      .send({ email, nome: 'Convidado', cargoId: await amb.cargoId(contaId, 'Atendente') });
     expect(c.status).toBe(201);
     amb.registrarUsuario(c.body.usuarioId);
     const pendenteId: string = c.body.usuarioId;
@@ -162,7 +199,7 @@ describe('autenticação, papéis e visibilidade', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ usuarioId: pendenteId, email, status: 'pendente' });
 
-    const atendente = await amb.criarMembro(contaId, 'atendente');
+    const atendente = await amb.criarMembro(contaId, 'Atendente');
     expect((await amb.api(atendente).post(`/api/convites/${pendenteId}/reenviar`).send()).status).toBe(403);
     // Já entrou no sistema → 409.
     const ativo = await amb.api(admin).post(`/api/convites/${atendente.id}/reenviar`);
@@ -182,7 +219,13 @@ describe('autenticação, papéis e visibilidade', () => {
     amb.registrarUsuario(u.data.user!.id);
     await amb.admin
       .from('membros')
-      .insert({ conta_id: contaId, usuario_id: u.data.user!.id, papel: 'atendente', nome: 'X', email: u.data.user!.email! });
+      .insert({
+        conta_id: contaId,
+        usuario_id: u.data.user!.id,
+        cargo_id: await amb.cargoId(contaId, 'Atendente'),
+        nome: 'X',
+        email: u.data.user!.email!,
+      });
     const r = await amb.api(admin).post(`/api/convites/${u.data.user!.id}/reenviar`);
     expect(r.status).toBe(502);
     expect(r.body.erro).toEqual({ codigo: 'convite_falhou', mensagem: 'Não foi possível reenviar o convite.' });
@@ -211,7 +254,7 @@ describe('autenticação, papéis e visibilidade', () => {
 
     const { conexao } = await amb.criarConexao(admin, funil.id);
     const chamadas = amb.fake.dados.length;
-    const p = await amb.api(admin).patch(`/api/conexoes/${conexao.id}`).send({ evolutionUrl: 'http://169.254.169.254' });
+    const p = await amb.api(admin).patch(`/api/conexoes/${conexao.id}`).send({ evolutionUrl: 'http://169.254.169.254', token: 'token-de-teste' });
     expect(p.status).toBe(422);
     expect(p.body.erro.codigo).toBe('url_nao_permitida');
     expect(amb.fake.dados).toHaveLength(chamadas);
@@ -235,7 +278,7 @@ describe('autenticação, papéis e visibilidade', () => {
 
     // PATCH de outra conexão para a mesma instância também é 409.
     const { conexao } = await amb.criarConexao(b.admin, b.funil.id);
-    const p = await amb.api(b.admin).patch(`/api/conexoes/${conexao.id}`).send({ instancia: 'instancia-compartilhada' });
+    const p = await amb.api(b.admin).patch(`/api/conexoes/${conexao.id}`).send({ instancia: 'instancia-compartilhada', token: 'token-de-teste' });
     expect(p.status).toBe(409);
   });
 
@@ -246,9 +289,9 @@ describe('autenticação, papéis e visibilidade', () => {
       await outro.criarConexao(admin, funil.id); // 1
       const conexao2 = await outro.api(admin).post('/api/conexoes').send({}); // 2: limite de conexões por hora
       expect(conexao2.status).toBe(429);
-      const c1 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 3
+      const c1 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', cargoId: randomUUID() }); // 3
       expect(c1.status).toBe(422);
-      const c2 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', papel: 'atendente' }); // 4
+      const c2 = await outro.api(admin).post('/api/convites').send({ email: 'nao-valido', nome: 'X', cargoId: randomUUID() }); // 4
       expect(c2.status).toBe(429);
       // O reenvio divide o limite com os convites.
       const reenvio = await outro.api(admin).post(`/api/convites/${admin.id}/reenviar`); // 5

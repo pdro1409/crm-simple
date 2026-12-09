@@ -8,6 +8,7 @@ import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
 import { ErroApi } from './erros.js';
 import { descreverErro, logConsole } from './log.js';
 import { rotasAutomacoes } from './rotas/automacoes.js';
+import { rotasCargos } from './rotas/cargos.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
@@ -116,6 +117,7 @@ export function criarApp(entrada: DepsApp) {
   );
   api.use(rotasContas(deps));
   api.use(exigirMembro);
+  api.use(rotasCargos(deps));
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
   api.use(rotasLeads(deps));

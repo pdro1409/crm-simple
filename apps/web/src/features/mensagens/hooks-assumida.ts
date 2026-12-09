@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useMapaMembros } from '../config/hooks'
-import type { PermissaoConexao } from '../permissoes/perfis'
+import type { PermissaoConexao } from '../permissoes/hooks'
 import { chaveTransferidaPorMim, type ConversaDetalhe } from './hooks-conversas'
 
 export type Assumida = {

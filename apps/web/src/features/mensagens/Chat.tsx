@@ -7,6 +7,7 @@ import {
   PanelRight,
   PanelRightClose,
   UserRoundCheck,
+  Lock,
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
@@ -20,7 +21,7 @@ import { useFotoLead } from '@/lib/fotos-leads'
 import { useRede } from '@/lib/online'
 import type { Conexao } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { useEuObrigatorio } from '../auth/sessao'
+import { pode, useEuObrigatorio } from '../auth/sessao'
 import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
@@ -51,7 +52,7 @@ export function Chat({
   aoAlternarPainel: () => void
 }) {
   const eu = useEuObrigatorio()
-  const admin = eu.papel === 'admin'
+  const admin = eu.cargo.acessoTotal
   const navegar = useNavigate()
   const { data: conexoes = [] } = useConexoes()
   const mapaConexoes = useMapaConexoes()
@@ -63,7 +64,7 @@ export function Chat({
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
   const foto = useFotoLead(conversa.lead.foto_path)
   const desconectada = conexao && conexao.status !== 'conectado'
-  // Bloqueia só quando o usuário deixa de enxergar a conversa (não é admin, não tem ver_todas no número
+  // Bloqueia só quando o usuário deixa de enxergar a conversa (sem acesso total, sem ver_todas no número
   // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
   const { nome: assumidaPor, bloqueada } = useAssumidaPorOutro(conversa, { usuarioId: eu.usuarioId, admin }, permissoes)
 
@@ -137,7 +138,7 @@ export function Chat({
           <span className="flex-1">
             O número <strong className="font-semibold">{conexao.nome}</strong> está desconectado. As mensagens não serão entregues.
           </span>
-          {admin ? (
+          {pode(eu, 'conexoes.gerenciar') ? (
             <Button asChild variant="secundaria" tamanho="sm">
               <Link to={CAMINHO_CONEXOES}>Reconectar</Link>
             </Button>
@@ -154,7 +155,12 @@ export function Chat({
               Esta conversa foi assumida por {assumidaPor}.
             </div>
           ) : null}
-          <Historico key={conversa.id} conversaId={conversa.id} bloqueada={bloqueada} />
+          <Historico
+            key={conversa.id}
+            conversaId={conversa.id}
+            bloqueada={bloqueada}
+            podeEnviar={pode(eu, 'mensagens.enviar')}
+          />
         </>
       )}
     </div>
@@ -223,7 +229,7 @@ function useMarcarComoLida(conversa: ConversaDetalhe) {
   }, [conversa.id, conversa.nao_lidas, mutate])
 }
 
-function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: boolean }) {
+function Historico({ conversaId, bloqueada, podeEnviar }: { conversaId: string; bloqueada: boolean; podeEnviar: boolean }) {
   const consulta = useMensagens(conversaId)
   useMensagensTempoReal(conversaId)
   const { enviar } = useEnviarMensagem(conversaId)
@@ -320,19 +326,36 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
                       </span>
                     </div>
                   ) : null}
-                  <Bolha mensagem={m} aoReenviar={aoReenviar} primeiraDoGrupo={primeiraDoGrupo} />
+                  <Bolha mensagem={m} aoReenviar={podeEnviar ? aoReenviar : undefined} primeiraDoGrupo={primeiraDoGrupo} />
                 </Fragment>
               )
             })}
           </div>
         )}
       </div>
-      <CaixaEnvio
-        desabilitado={Boolean(motivoBloqueio)}
-        motivoDesabilitado={motivoBloqueio}
-        aoEnviarTexto={(texto) => enviarEDescer(() => enviar({ tipo: 'texto', texto }))}
-        aoEnviarArquivo={(arquivo, tipo) => enviarEDescer(() => enviar({ tipo, arquivo }))}
-      />
+      {podeEnviar ? (
+        <CaixaEnvio
+          desabilitado={Boolean(motivoBloqueio)}
+          motivoDesabilitado={motivoBloqueio}
+          aoEnviarTexto={(texto) => enviarEDescer(() => enviar({ tipo: 'texto', texto }))}
+          aoEnviarArquivo={(arquivo, tipo) => enviarEDescer(() => enviar({ tipo, arquivo }))}
+        />
+      ) : (
+        <SemEnvio />
+      )}
     </>
+  )
+}
+
+/** No lugar da caixa de envio, para cargo sem `mensagens.enviar`. */
+export function SemEnvio() {
+  return (
+    <div
+      role="status"
+      className="flex min-h-14 shrink-0 items-center justify-center gap-2 border-t border-borda bg-superficie-2 px-4 pb-[env(safe-area-inset-bottom)] text-[13px] text-texto-3"
+    >
+      <Lock className="size-4 shrink-0" aria-hidden />
+      Seu cargo não permite responder.
+    </div>
   )
 }

@@ -1,6 +1,9 @@
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { MoreHorizontal, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
@@ -35,11 +38,22 @@ const COLUNAS = [
 
 const VAZIO = <span className="text-texto-3">—</span>
 
+/** O que a linha oferece além de abrir a conversa. */
+export type AcoesLinha = {
+  /** `mensagens.ver`: clicar na linha abre a conversa. */
+  podeAbrir: boolean
+  /** `leads.excluir`: coluna de ações com "Excluir lead". */
+  aoExcluir?: (lead: LinhaLeadDados, nome: string) => void
+}
+
+const ACOES_PADRAO: AcoesLinha = { podeAbrir: true }
+
 export function TabelaLeads({
   itens,
   mapas,
   carregando,
   agora,
+  acoes = ACOES_PADRAO,
   className,
 }: {
   itens: LinhaLeadDados[]
@@ -47,8 +61,10 @@ export function TabelaLeads({
   /** Mostra 10 linhas de esqueleto no lugar dos itens. */
   carregando?: boolean
   agora?: Date
+  acoes?: AcoesLinha
   className?: string
 }) {
+  const comAcoes = Boolean(acoes.aoExcluir)
   return (
     <Table className={cn('min-w-[1080px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
@@ -62,18 +78,35 @@ export function TabelaLeads({
               {c.rotulo}
             </TableHead>
           ))}
+          {comAcoes ? (
+            <TableHead scope="col" className="h-9 w-12">
+              <span className="sr-only">Ações</span>
+            </TableHead>
+          ) : null}
         </TableRow>
       </TableHeader>
       <TableBody>
         {carregando
-          ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} />)
-          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} />)}
+          ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} comAcoes={comAcoes} />)
+          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} />)}
       </TableBody>
     </Table>
   )
 }
 
-export function LinhaLead({ lead, mapas, agora }: { lead: LinhaLeadDados; mapas: MapasLeads; agora?: Date }) {
+const parar = (e: SyntheticEvent) => e.stopPropagation()
+
+export function LinhaLead({
+  lead,
+  mapas,
+  agora,
+  acoes = ACOES_PADRAO,
+}: {
+  lead: LinhaLeadDados
+  mapas: MapasLeads
+  agora?: Date
+  acoes?: AcoesLinha
+}) {
   const navigate = useNavigate()
   const conversa = conversaMaisRecente(lead.conversas)
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
@@ -81,7 +114,7 @@ export function LinhaLead({ lead, mapas, agora }: { lead: LinhaLeadDados; mapas:
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const responsavel = conversa?.responsavel_id ? mapas.membros.get(conversa.responsavel_id) : undefined
   const conexao = conversa ? mapas.conexoes.get(conversa.conexao_id) : undefined
-  const destino = conversa ? `/mensagens/${conversa.id}` : null
+  const destino = conversa && acoes.podeAbrir ? `/mensagens/${conversa.id}` : null
 
   function abrir() {
     if (destino) void navigate(destino)
@@ -156,13 +189,29 @@ export function LinhaLead({ lead, mapas, agora }: { lead: LinhaLeadDados; mapas:
         {lead.ultima_mensagem_em ? tempoRelativo(lead.ultima_mensagem_em, agora) : VAZIO}
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{dataCadastro(lead.criado_em)}</TableCell>
+      {acoes.aoExcluir ? (
+        <TableCell className="pr-3" onClick={parar} onKeyDown={parar}>
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="fantasma" tamanho="icone-sm" aria-label={`Ações de ${nome}`}>
+                <MoreHorizontal />
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="end" className="w-48">
+              <MenuItem destrutivo onSelect={() => acoes.aoExcluir?.(lead, nome)}>
+                <Trash2 /> Excluir lead
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </TableCell>
+      ) : null}
     </TableRow>
   )
 }
 
 const LARGURAS_ESQUELETO = ['w-24', 'w-20', 'w-16', 'w-12', 'w-16'] as const
 
-function LinhaEsqueleto() {
+function LinhaEsqueleto({ comAcoes }: { comAcoes: boolean }) {
   return (
     <TableRow className="h-[52px] border-borda hover:bg-transparent">
       <TableCell className="pl-5">
@@ -182,6 +231,7 @@ function LinhaEsqueleto() {
           <Skeleton className={cn('h-3.5', w)} />
         </TableCell>
       ))}
+      {comAcoes ? <TableCell /> : null}
     </TableRow>
   )
 }

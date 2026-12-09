@@ -10,9 +10,15 @@ vi.mock('@/lib/fotos-leads', () => ({ useFotosLeads: () => new Map() }))
 
 const useLeads = vi.fn()
 const ehAdmin = { valor: true }
+const h = vi.hoisted(() => ({ chaves: new Set<string>(), excluir: vi.fn() }))
 
-vi.mock('./hooks', () => ({ useLeads: (...a: unknown[]) => useLeads(...a) }))
-vi.mock('../auth/sessao', () => ({ useEhAdmin: () => ehAdmin.valor }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('./hooks', () => ({
+  useLeads: (...a: unknown[]) => useLeads(...a),
+  useExcluirLead: () => ({ mutate: h.excluir, isPending: false }),
+  useExclusaoLead: () => ({ isPending: false, isError: false, data: { podeExcluir: true, motivo: null, conversas: 1 } }),
+}))
+vi.mock('../auth/sessao', () => ({ useEhAdmin: () => ehAdmin.valor, usePode: (c: string) => h.chaves.has(c) }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map() }))
 vi.mock('../conexoes/hooks', () => ({ useMapaConexoes: () => new Map() }))
 vi.mock('../funil/hooks-funis', () => ({ useFunis: () => ({ data: [] }), useMapaEtapas: () => new Map() }))
@@ -70,6 +76,8 @@ function renderizar(url = '/leads') {
 beforeEach(() => {
   useLeads.mockReset()
   ehAdmin.valor = true
+  h.chaves = new Set(['mensagens.ver'])
+  h.excluir.mockReset()
 })
 
 describe('LeadsPagina', () => {
@@ -131,5 +139,22 @@ describe('LeadsPagina', () => {
     await userEvent.type(screen.getByLabelText('Buscar por nome ou telefone'), 'ana')
     expect(url()).toBe('?pagina=3')
     await vi.waitFor(() => expect(url()).toBe('?q=ana'))
+  })
+
+  it('"Excluir lead" só aparece com leads.excluir e pede confirmação', async () => {
+    const dados = { data: { itens: [lead(1)], total: 1, foraDoFim: false } }
+    useLeads.mockReturnValue(resultado(dados))
+    const { unmount } = renderizar()
+    expect(screen.queryByRole('button', { name: 'Ações de Lead de teste 1' })).not.toBeInTheDocument()
+    unmount()
+
+    h.chaves.add('leads.excluir')
+    renderizar()
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Lead de teste 1' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Excluir lead' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Excluir Lead de teste 1?' })).toBeInTheDocument()
+    expect(screen.getByText('Isso apaga o lead, as conversas e as mensagens. Não dá para desfazer.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir lead' }))
+    expect(h.excluir).toHaveBeenCalledWith('l1', expect.anything())
   })
 })

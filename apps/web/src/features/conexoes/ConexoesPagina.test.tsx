@@ -140,6 +140,7 @@ describe('QR ao editar conexão', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }))
     await userEvent.clear(screen.getByLabelText('Instância'))
     await userEvent.type(screen.getByLabelText('Instância'), 'vendas')
+    await userEvent.type(screen.getByLabelText('Token da instância'), 'token-de-teste')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByRole('dialog', { name: 'Conectar Comercial' })).toBeInTheDocument()
   })

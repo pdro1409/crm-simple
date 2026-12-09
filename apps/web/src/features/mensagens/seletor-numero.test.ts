@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PermissaoConexao } from '../permissoes/perfis'
+import type { PermissaoConexao } from '../permissoes/hooks'
 import { montarOpcoesNumero } from './seletor-numero'
 
 const conexoes = [

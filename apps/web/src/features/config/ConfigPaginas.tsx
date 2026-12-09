@@ -3,14 +3,16 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useMidiaQuery } from '@/lib/midia-query'
 import { cn } from '@/lib/utils'
+import { SemPermissao, RedirecionarComAviso } from '@/app/guardas'
 import { rotuloItem } from '@/app/navegacao'
 import { useEuObrigatorio } from '../auth/sessao'
 import { useConexoes } from '../conexoes/hooks'
-import { secoesDoPapel, type SecaoConfig } from './secoes'
+import { SECOES, secoesPermitidas, type SecaoConfig } from './secoes'
 
 export { UsuariosPagina } from './UsuariosPagina'
 export { TagsPagina } from './TagsPagina'
 export { FunisPagina } from './FunisPagina'
+export { CargosPagina } from '../cargos/CargosPagina'
 
 /**
  * Configurações: coluna de seções à esquerda e a seção à direita.
@@ -18,12 +20,19 @@ export { FunisPagina } from './FunisPagina'
  */
 export function ConfigLayout() {
   const eu = useEuObrigatorio()
-  const secoes = secoesDoPapel(eu.papel)
+  const secoes = secoesPermitidas(eu)
   const casou = useMatch('/configuracoes/:secao/*')
   const atual = casou?.params.secao ?? null
 
-  if (secoes.length === 0) return <Navigate to="/mensagens" replace />
-  if (atual && !secoes.some((s) => s.caminho === atual)) return <Navigate to="/configuracoes" replace />
+  if (secoes.length === 0) return <SemPermissao />
+  if (atual && !secoes.some((s) => s.caminho === atual)) {
+    // Seção que existe mas o cargo não libera: avisa. Endereço desconhecido: só volta.
+    return SECOES.some((s) => s.caminho === atual) ? (
+      <RedirecionarComAviso para="/configuracoes" />
+    ) : (
+      <Navigate to="/configuracoes" replace />
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0">
@@ -38,7 +47,7 @@ export function ConfigLayout() {
         <ul className="flex flex-col gap-0.5 px-2 pb-4 max-md:divide-y max-md:divide-borda max-md:px-0">
           {secoes.map((s) => (
             <li key={s.caminho}>
-              <ItemSecao secao={s} alerta={s.caminho === 'conexoes' && eu.papel === 'admin'} />
+              <ItemSecao secao={s} alerta={s.caminho === 'conexoes'} />
             </li>
           ))}
         </ul>
@@ -66,7 +75,7 @@ export function ConfigLayout() {
 export function ConfigIndice() {
   const eu = useEuObrigatorio()
   const desktop = useMidiaQuery('(min-width: 768px)')
-  const primeira = secoesDoPapel(eu.papel)[0]
+  const primeira = secoesPermitidas(eu)[0]
   if (!desktop || !primeira) return null
   return <Navigate to={primeira.caminho} replace />
 }

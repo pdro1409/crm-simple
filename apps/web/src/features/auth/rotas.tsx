@@ -36,7 +36,7 @@ export function RotaPublica() {
   const de = (local.state as { de?: string } | null)?.de
   if (carregandoSessao) return <TelaCarregando />
   if (sessao && eu.isPending) return <TelaCarregando />
-  if (sessao && eu.data) return <Navigate to={de && de !== '/entrar' ? de : '/mensagens'} replace />
+  if (sessao && eu.data) return <Navigate to={de && de !== '/entrar' ? de : '/'} replace />
   if (sessao && eu.data === null) return <SemAcessoPagina />
   return <Outlet />
 }

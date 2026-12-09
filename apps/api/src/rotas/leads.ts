@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { carregarAcesso, leadVisivel, podeIniciar, podeVerConversa } from '../acesso.js';
-import { membroDe } from '../auth.js';
+import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
-import { conflito, naoEncontrado, proibido } from '../erros.js';
-import { atualizarFotoLeadUnica, conexaoMaisRecenteDoLead } from '../foto-lead.js';
+import { conflito, ErroApi, naoEncontrado, proibido } from '../erros.js';
+import { atualizarFotoLeadUnica, BUCKET_FOTOS, conexaoMaisRecenteDoLead } from '../foto-lead.js';
+import { descreverErro } from '../log.js';
+import { BUCKET } from '../midia.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 import { conexaoDaConta } from '../whatsapp/conexao.js';
 import { CORES, criarOuAcharTag } from './tags.js';
@@ -21,7 +23,7 @@ const corpoTag = z.union([
 export function rotasLeads(deps: Deps): Router {
   const r = Router();
 
-  r.patch('/leads/:id', async (req, res) => {
+  r.patch('/leads/:id', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const { nome } = validar(corpoNome, req.body);
@@ -37,7 +39,7 @@ export function rotasLeads(deps: Deps): Router {
     res.json(atualizado);
   });
 
-  r.post('/leads/:id/mover', async (req, res) => {
+  r.post('/leads/:id/mover', exigir('funil.mover'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const { etapaId } = validar(corpoMover, req.body);
@@ -64,7 +66,7 @@ export function rotasLeads(deps: Deps): Router {
    * Inicia (ou devolve) a conversa do lead por uma conexão. Exige lead visível, `podeIniciar` na conexão e a
    * conexão conectada. A primeira mensagem vai depois por POST /api/conversas/:id/mensagens.
    */
-  r.post('/leads/:id/conversas', async (req, res) => {
+  r.post('/leads/:id/conversas', exigir('conversas.iniciar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const { conexaoId } = validar(corpoIniciar, req.body);
@@ -122,7 +124,7 @@ export function rotasLeads(deps: Deps): Router {
     res.json({ fotoPath });
   });
 
-  r.post('/leads/:id/tags', async (req, res) => {
+  r.post('/leads/:id/tags', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const corpo = validar(corpoTag, req.body);
@@ -146,7 +148,7 @@ export function rotasLeads(deps: Deps): Router {
     res.status(201).json(tag);
   });
 
-  r.delete('/leads/:id/tags/:tagId', async (req, res) => {
+  r.delete('/leads/:id/tags/:tagId', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     ok(
@@ -160,5 +162,110 @@ export function rotasLeads(deps: Deps): Router {
     res.status(204).end();
   });
 
+  /**
+   * Apaga de vez o lead (conversas, mensagens, tags, movimentos e execuções saem em cascata no banco) e depois
+   * as mídias das conversas e a foto no Storage. Falha na limpeza do Storage não desfaz nada: só vai para o log.
+   */
+  /** Se o membro pode excluir o lead: precisa enxergar todas as conversas dele (acesso total sempre pode). */
+  r.get('/leads/:id/exclusao', exigir('leads.excluir'), async (req, res) => {
+    const membro = membroDe(res);
+    const lead = await leadVisivel(deps, membro, idDe(req));
+    const { podeExcluir, motivo, conversas } = await avaliarExclusao(deps, membro, lead.id);
+    res.json({ podeExcluir, motivo, conversas });
+  });
+
+  r.delete('/leads/:id', exigir('leads.excluir'), async (req, res) => {
+    const membro = membroDe(res);
+    const lead = await leadVisivel(deps, membro, idDe(req));
+    const avaliacao = await avaliarExclusao(deps, membro, lead.id);
+    if (!avaliacao.podeExcluir) throw new ErroApi(403, 'lead_com_conversas_ocultas', MSG_CONVERSAS_OCULTAS);
+    // As conversas avaliadas acima: se o lead ganhou outra no meio, o banco aborta (lead_conversas_mudaram → 409).
+    const argsExcluir = { p_conta_id: membro.contaId, p_lead_id: lead.id, p_conversa_ids: avaliacao.conversaIds };
+    // Deadlock (40P01) com o consumidor de automações quando um evento do lead chega na janela: o Postgres desfaz
+    // a transação inteira, então repetir é seguro.
+    let r = await deps.supabase.rpc('excluir_lead', argsExcluir);
+    for (let tentativa = 1; r.error?.code === DEADLOCK && tentativa < TENTATIVAS_EXCLUIR; tentativa++) {
+      deps.log.warn('deadlock ao excluir lead; tentando de novo', { leadId: lead.id, tentativa });
+      r = await deps.supabase.rpc('excluir_lead', argsExcluir);
+    }
+    const [apagado] = ok(r);
+    await limparStorageDoLead(deps, membro.contaId, apagado?.conversa_ids ?? [], apagado?.foto_path ?? null).catch((e) =>
+      deps.log.warn('falha ao limpar o Storage do lead excluído', { leadId: lead.id, ...descreverErro(e) }),
+    );
+    res.status(204).end();
+  });
+
   return r;
+}
+
+const MSG_CONVERSAS_OCULTAS = 'Este lead tem conversas que você não vê.';
+
+export interface AvaliacaoExclusao {
+  podeExcluir: boolean;
+  motivo: string | null;
+  /** Total de conversas do lead (as que serão apagadas). null quando não pode: não revela quantas estão ocultas. */
+  conversas: number | null;
+}
+
+/** Excluir apaga todas as conversas do lead: só quem enxerga todas (ou tem acesso total) pode. */
+async function avaliarExclusao(
+  deps: Deps,
+  membro: Membro,
+  leadId: string,
+): Promise<AvaliacaoExclusao & { conversaIds: string[] }> {
+  const conversas = ok(
+    await deps.supabase
+      .from('conversas')
+      .select('id, responsavel_id, conexao_id')
+      .eq('lead_id', leadId)
+      .eq('conta_id', membro.contaId),
+  );
+  let podeExcluir = membro.acessoTotal;
+  if (!podeExcluir) {
+    const acesso = await carregarAcesso(deps, membro);
+    podeExcluir = conversas.every((c) => podeVerConversa(acesso, c));
+  }
+  return {
+    podeExcluir,
+    motivo: podeExcluir ? null : MSG_CONVERSAS_OCULTAS,
+    conversas: podeExcluir ? conversas.length : null,
+    conversaIds: conversas.map((c) => c.id),
+  };
+}
+
+const PAGINA_STORAGE = 1000;
+const DEADLOCK = '40P01';
+const TENTATIVAS_EXCLUIR = 3;
+
+/** Remove `midias/{conta}/{conversa}/*` de cada conversa e a foto do lead. Tenta tudo antes de falhar. */
+export async function limparStorageDoLead(
+  deps: Deps,
+  contaId: string,
+  conversaIds: readonly string[],
+  fotoPath: string | null,
+): Promise<void> {
+  const falhas: unknown[] = [];
+  for (const conversaId of conversaIds) {
+    const pasta = `${contaId}/${conversaId}`;
+    try {
+      // Remove e lista de novo do começo até a pasta esvaziar (a remoção desloca o offset). Teto de voltas
+      // para não girar para sempre se o Storage aceitar a remoção sem apagar.
+      for (let volta = 0; volta < 100; volta++) {
+        const { data, error } = await deps.supabase.storage.from(BUCKET).list(pasta, { limit: PAGINA_STORAGE });
+        if (error) throw error;
+        const arquivos = data.filter((a) => a.id !== null).map((a) => `${pasta}/${a.name}`);
+        if (arquivos.length === 0) break;
+        const rem = await deps.supabase.storage.from(BUCKET).remove(arquivos);
+        if (rem.error) throw rem.error;
+        if (arquivos.length < PAGINA_STORAGE) break;
+      }
+    } catch (e) {
+      falhas.push(e);
+    }
+  }
+  if (fotoPath) {
+    const rem = await deps.supabase.storage.from(BUCKET_FOTOS).remove([fotoPath]);
+    if (rem.error) falhas.push(rem.error);
+  }
+  if (falhas.length > 0) throw falhas[0];
 }

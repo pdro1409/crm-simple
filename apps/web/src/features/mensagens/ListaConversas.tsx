@@ -36,13 +36,14 @@ function useDebounce<T>(valor: T, ms: number): T {
 
 export function ListaConversas({
   usuarioId,
-  admin,
+  podeConectar,
   conversaSelecionada,
   filtros,
   aoMudarFiltros,
 }: {
   usuarioId: string
-  admin: boolean
+  /** Gerencia Conexões: o vazio leva para lá. */
+  podeConectar: boolean
   conversaSelecionada?: string
   filtros: Filtros
   aoMudarFiltros: (f: Filtros) => void
@@ -112,7 +113,7 @@ export function ListaConversas({
                 </Button>
               }
             />
-          ) : admin ? (
+          ) : podeConectar ? (
             <EstadoVazio
               icone={<Inbox />}
               titulo="Nenhuma conversa ainda."

@@ -163,10 +163,10 @@ describe('foto de perfil do lead', () => {
     expect(amb.fake.fotosBuscadas).toEqual([NUMERO, NUMERO]);
     expect((await leadDe(contaId)).foto_path).toBe(`${contaId}/${lead.id}.jpg`);
 
-    const comAcesso = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const comAcesso = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     expect((await amb.api(comAcesso).post(`/api/leads/${lead.id}/foto/atualizar`)).status).toBe(200);
 
-    const semAcesso = await amb.criarMembro(contaId, 'atendente');
+    const semAcesso = await amb.criarMembro(contaId, 'Atendente');
     const negado = await amb.api(semAcesso).post(`/api/leads/${lead.id}/foto/atualizar`);
     expect(negado.status).toBe(404);
 
@@ -188,8 +188,8 @@ describe('foto de perfil do lead', () => {
     const lead = await leadDe(contaId);
 
     // A conversa mais recente (oculta) é de outra pessoa; o atendente só vê a da conexão "visivel".
-    const dono = await amb.criarMembro(contaId, 'atendente', [oculta.conexao.id]);
-    const atendente = await amb.criarMembro(contaId, 'atendente', [visivel.conexao.id, oculta.conexao.id]);
+    const dono = await amb.criarMembro(contaId, 'Atendente', [oculta.conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [visivel.conexao.id, oculta.conexao.id]);
     await amb.admin
       .from('conversas')
       .update({ responsavel_id: dono.id, ultima_mensagem_em: new Date(Date.now() + 60_000).toISOString() })

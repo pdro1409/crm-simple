@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { AvisoErro } from '@/components/ui/input'
 import { ApiError, mensagemDeErro } from '@/lib/api'
 import type { Conexao } from '@/lib/tipos'
+import { useMapaCargosConta } from '../cargos/hooks'
 import { useMembros } from '../config/hooks'
+import { separarPorAcesso } from './acessos'
 import { TituloSecao } from '../config/partes'
 import { useFunis } from '../funil/hooks-funis'
 import { CartaoConexao, CartaoConexaoEsqueleto, type AtendenteComAcesso } from './CartaoConexao'
@@ -32,10 +34,11 @@ export function ConexoesPagina() {
   const acessos = useAcessosConexoes()
   const nomeFunil = (id: string) => funis.find((f) => f.id === id)?.nome ?? '—'
 
-  /** Só atendentes: admin vê todas as conexões sem precisar de acesso. */
+  const cargos = useMapaCargosConta()
+  /** Só quem não tem acesso total: esses veem todas as conexões sem precisar de acesso. */
   const atendentesPorConexao = useMemo(() => {
     if (!acessos.data || !membros.data) return null
-    const atendentes = new Map(membros.data.filter((m) => m.papel === 'atendente').map((m) => [m.usuario_id, m.nome]))
+    const atendentes = new Map(separarPorAcesso(membros.data, cargos).porNumero.map((m) => [m.usuario_id, m.nome]))
     const mapa = new Map<string, AtendenteComAcesso[]>()
     for (const [conexaoId, ids] of acessos.data) {
       mapa.set(
@@ -47,7 +50,7 @@ export function ConexoesPagina() {
       )
     }
     return mapa
-  }, [acessos.data, membros.data])
+  }, [acessos.data, membros.data, cargos])
 
   const [nova, setNova] = useState(false)
   /** Conexão do QR aberto; a cópia guardada cobre a conexão recém-criada até a lista recarregar. */

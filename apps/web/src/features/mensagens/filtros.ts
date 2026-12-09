@@ -1,3 +1,5 @@
+import { EMBED_PREVIA } from '@/lib/previas'
+
 export type Aba = 'minhas' | 'sem_responsavel' | 'todas'
 
 export type FiltrosInbox = {
@@ -53,10 +55,10 @@ export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
   return q
 }
 
-/** Select das conversas; o embed `filtro` só existe quando há filtro por tag. */
+/** Select das conversas (com a prévia de `conversa_previas`); o embed `filtro` só existe quando há filtro por tag. */
 export function selectConversas(comFiltroTag: boolean): string {
   const lead = `id, nome, telefone, foto_path, lead_tags(tag_id)${comFiltroTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
-  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ultima_mensagem_previa, lead:leads!inner(${lead})`
+  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ${EMBED_PREVIA}, lead:leads!inner(${lead})`
 }
 
 export function filtrosAtivos(f: FiltrosInbox): boolean {

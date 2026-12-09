@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { exigirAdmin, membroDe } from '../auth.js';
+import { exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado } from '../erros.js';
@@ -14,7 +14,7 @@ const corpoOrdem = z.object({ etapaIds: z.array(esquemaUuid).min(1).max(200) });
 
 export function rotasFunis(deps: Deps): Router {
   const r = Router();
-  r.use(['/funis', '/etapas'], exigirAdmin);
+  r.use(['/funis', '/etapas'], exigir('funis.gerenciar'));
 
   async function funilDaConta(contaId: string, req: Request) {
     const f = talvez(
@@ -160,7 +160,7 @@ export function rotasFunis(deps: Deps): Router {
     let moverPara: string | null = null;
     if (bruto !== undefined && bruto !== '') {
       const v = esquemaUuid.safeParse(bruto);
-      if (!v.success) throw invalido('etapa_invalida', 'moverPara precisa ser o id de uma etapa.');
+      if (!v.success) throw invalido('etapa_invalida', 'Escolha uma etapa válida para mover os leads.');
       moverPara = v.data;
     }
     ok(

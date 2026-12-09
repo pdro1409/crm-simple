@@ -242,10 +242,36 @@ export class Ambiente {
     };
   }
 
-  /** Cria um membro direto no banco (sem convite) e, opcionalmente, dá acesso às conexões. */
-  async criarMembro(contaId: string, papel: 'admin' | 'atendente', conexaoIds: string[] = []) {
-    const u = await this.criarUsuario(papel);
-    await this.admin.from('membros').insert({ conta_id: contaId, usuario_id: u.id, papel, nome: `Membro ${papel}`, email: u.email });
+  /** Id do cargo pelo nome (cargos padrão: Administrador, Supervisor, Atendente). */
+  async cargoId(contaId: string, nome: string): Promise<string> {
+    const { data, error } = await this.admin.from('cargos').select('id').eq('conta_id', contaId).eq('nome', nome).single();
+    if (error || !data) throw error ?? new Error(`cargo ${nome} não encontrado`);
+    return data.id;
+  }
+
+  /** Cria um cargo pelo RPC `salvar_cargo` (sem a checagem de pré-requisito da API). */
+  async criarCargo(contaId: string, nome: string, chaves: string[]): Promise<string> {
+    const { data, error } = await this.admin.rpc('salvar_cargo', {
+      p_conta_id: contaId,
+      p_cargo_id: null as unknown as string,
+      p_nome: nome,
+      p_chaves: chaves,
+    });
+    if (error || !data) throw error ?? new Error('salvar_cargo não devolveu o cargo');
+    return data;
+  }
+
+  /**
+   * Cria um membro direto no banco (sem convite) e, opcionalmente, dá acesso às conexões.
+   * `cargo`: nome de um cargo da conta (padrão Atendente) ou o id dele.
+   */
+  async criarMembro(contaId: string, cargo = 'Atendente', conexaoIds: string[] = []) {
+    const cargoId = /^[0-9a-f-]{36}$/.test(cargo) ? cargo : await this.cargoId(contaId, cargo);
+    const u = await this.criarUsuario('membro');
+    const { error } = await this.admin
+      .from('membros')
+      .insert({ conta_id: contaId, usuario_id: u.id, cargo_id: cargoId, nome: 'Membro Teste', email: u.email });
+    if (error) throw error;
     if (conexaoIds.length > 0) {
       await this.admin
         .from('usuario_conexoes')

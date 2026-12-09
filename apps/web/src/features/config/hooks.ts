@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
-import type { Membro, Papel } from '@/lib/tipos'
+import type { Membro } from '@/lib/tipos'
+import type { CargoEu } from '../auth/sessao'
 
 export function useMembros() {
   return useQuery({
@@ -23,10 +24,11 @@ export function useMapaMembros(): Map<string, Membro> {
 export function useConvidar() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (corpo: { email: string; nome: string; papel: Papel }) => api.post('/api/convites', corpo),
+    mutationFn: (corpo: { email: string; nome: string; cargoId: string }) => api.post('/api/convites', corpo),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['membros-admin'] })
       void qc.invalidateQueries({ queryKey: ['membros'] })
+      void qc.invalidateQueries({ queryKey: ['cargos'] })
     },
   })
 }
@@ -38,7 +40,7 @@ export type MembroAdmin = {
   usuarioId: string
   nome: string
   email: string
-  papel: Papel
+  cargo: CargoEu
   status: StatusMembro
   criadoEm: string
 }
@@ -47,6 +49,20 @@ export function useMembrosAdmin() {
   return useQuery({
     queryKey: ['membros-admin'],
     queryFn: ({ signal }) => api.get<MembroAdmin[]>('/api/membros', signal),
+  })
+}
+
+/** Troca o cargo de um usuário. 409 `conta_sem_administrador`: tiraria o último Administrador. */
+export function useTrocarCargo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ usuarioId, cargoId }: { usuarioId: string; cargoId: string }) =>
+      api.patch<{ usuarioId: string; cargo: CargoEu }>(`/api/membros/${usuarioId}`, { cargoId }),
+    onSettled: () => {
+      for (const queryKey of [['membros-admin'], ['membros'], ['cargos'], ['cargos-conta'], ['eu'], ['eu-permissoes']]) {
+        void qc.invalidateQueries({ queryKey })
+      }
+    },
   })
 }
 

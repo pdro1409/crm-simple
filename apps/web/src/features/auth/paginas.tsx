@@ -60,7 +60,7 @@ export function EntrarPagina() {
       return
     }
     limparExpirou()
-    navigate(de && de !== '/entrar' ? de : '/mensagens', { replace: true })
+    navigate(de && de !== '/entrar' ? de : '/', { replace: true })
   }
 
   async function reenviarConfirmacao() {
@@ -264,7 +264,7 @@ function FormNovaSenha({ rotuloBotao }: { rotuloBotao: string }) {
     setEnviando(false)
     if (error) return setErroGeral(mensagemErroNovaSenha(error))
     await qc.invalidateQueries({ queryKey: ['eu'] })
-    navigate('/mensagens', { replace: true })
+    navigate('/', { replace: true })
   }
 
   return (

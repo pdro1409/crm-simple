@@ -1,5 +1,5 @@
 import type { Conexao, ConexaoStatus } from '@/lib/tipos'
-import type { PermissaoConexao } from '../permissoes/perfis'
+import type { PermissaoConexao } from '../permissoes/hooks'
 
 /**
  * Uma linha do seletor de número no cabeçalho do chat.

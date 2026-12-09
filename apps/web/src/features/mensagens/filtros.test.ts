@@ -64,4 +64,8 @@ describe('selectConversas', () => {
     expect(selectConversas(false)).not.toContain('filtro:')
     expect(selectConversas(true)).toContain('filtro:lead_tags!inner(tag_id)')
   })
+  it('lê a prévia de conversa_previas', () => {
+    expect(selectConversas(false)).toContain('previas:conversa_previas(previa)')
+    expect(selectConversas(false)).not.toContain('ultima_mensagem_previa')
+  })
 })

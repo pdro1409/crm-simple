@@ -124,7 +124,7 @@ describe('automações', () => {
 
   it('CRUD: criar, salvar rascunho, validar, publicar, pausar, ativar, duplicar, excluir (com permissões)', async () => {
     const { admin, contaId, conexao, etapas } = await cenario(false);
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const outra = await amb.criarConta();
 
     expect((await amb.api(atendente).post('/api/automacoes').send({ nome: 'X', gatilho: { tipo: 'manual' } })).status).toBe(403);
@@ -213,7 +213,7 @@ describe('automações', () => {
 
   it('mídia do fluxo: admin sobe em {conta}/automacoes; atendente não; imagem com formato errado → 422', async () => {
     const { admin, contaId, conexao } = await cenario(false);
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const r = await amb
       .api(admin)
       .post('/api/automacoes/midia')
@@ -247,7 +247,7 @@ describe('automações', () => {
 
   it('horário comercial: admin substitui as faixas; atendente 403; sobreposição 422', async () => {
     const { admin, contaId } = await cenario(false);
-    const atendente = await amb.criarMembro(contaId, 'atendente');
+    const atendente = await amb.criarMembro(contaId, 'Atendente');
     const faixas = [
       { diaSemana: 1, inicio: '09:00', fim: '12:00' },
       { diaSemana: 1, inicio: '13:00', fim: '18:00' },
@@ -273,8 +273,8 @@ describe('automações', () => {
 
   it('ponta a ponta: lead novo → envia com variável → move etapa → rodízio → espera resposta → respondeu', async () => {
     const { admin, contaId, conexao, webhook, etapas } = await cenario(false);
-    const at1 = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
-    const at2 = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const at1 = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const at2 = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const { data: tag } = await amb.admin.from('tags').insert({ conta_id: contaId, nome: 'Respondeu', cor: 'verde' }).select('id').single();
 
     const id = await publicarFluxo(
@@ -658,8 +658,8 @@ describe('automações', () => {
 
   it('disparo manual e parar: quem vê o lead dispara e para; quem não vê recebe 404', async () => {
     const { admin, contaId, conexao, conversa, leadId } = await cenario();
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
-    const semAcesso = await amb.criarMembro(contaId, 'atendente');
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const semAcesso = await amb.criarMembro(contaId, 'Atendente');
     const outra = await amb.criarConta();
     const id = await publicarFluxo(
       admin,
@@ -695,7 +695,7 @@ describe('automações', () => {
     expect((await amb.api(outra.admin).post(parar)).status).toBe(404);
     const p = await amb.api(atendente).post(parar);
     expect(p.status).toBe(200);
-    expect(p.body).toMatchObject({ status: 'cancelada', motivo_fim: 'parada por Membro atendente' });
+    expect(p.body).toMatchObject({ status: 'cancelada', motivo_fim: 'parada por Membro Teste' });
     expect(p.body).not.toHaveProperty('trava_token');
     expect(p.body).not.toHaveProperty('trava_ate');
     expect((await amb.api(atendente).post(parar)).status).toBe(409);
@@ -730,7 +730,7 @@ describe('automações', () => {
 
   it('falha no envio vira passo erro e a execução segue; o atendente reenvia a mensagem de automação', async () => {
     const { admin, contaId, leadId, conexao } = await cenario();
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const { data: tag } = await amb.admin.from('tags').insert({ conta_id: contaId, nome: 'Seguiu', cor: 'azul' }).select('id').single();
     const id = await publicarFluxo(
       admin,
