@@ -91,6 +91,12 @@ describe('rotuloAutor', () => {
     expect(rotuloAutor(msg({ origem: 'automacao', enviado_por: null }), ctx)).toEqual({ tipo: 'automacao', texto: 'Automação' })
     expect(rotuloAutor(msg({ origem: 'celular', enviado_por: null }), ctx)).toEqual({ tipo: 'celular', texto: 'Pelo celular' })
   })
+  it('resposta fora do horário: "⏰ Fora do horário" no lugar do atendente, mesmo sem membros carregados', () => {
+    const m = msg({ origem: 'fora_horario', enviado_por: null })
+    expect(rotuloAutor(m, ctx)).toEqual({ tipo: 'fora_horario', texto: '⏰ Fora do horário' })
+    expect(rotuloAutor(m, { ...ctx, membrosCarregados: false })).toEqual({ tipo: 'fora_horario', texto: '⏰ Fora do horário' })
+    expect(chaveAutor(m, 'u1')).toBe('fora_horario')
+  })
   it('membro removido vira "Ex-atendente", mas só depois de carregar os membros', () => {
     expect(rotuloAutor(msg({ enviado_por: 'u9' }), ctx)).toEqual({ tipo: 'ex', texto: 'Ex-atendente' })
     expect(rotuloAutor(msg({ enviado_por: null }), ctx)).toEqual({ tipo: 'ex', texto: 'Ex-atendente' })
@@ -127,6 +133,13 @@ describe('Bolha com o autor', () => {
     const autor = screen.getByTestId('autor-bolha')
     expect(autor).toHaveTextContent('Automação')
     expect(autor.querySelector('svg')).not.toBeNull()
+  })
+  it('fora do horário: rótulo "⏰ Fora do horário" no topo da bolha', () => {
+    const m = msg({ origem: 'fora_horario', enviado_por: null })
+    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
+    const autor = screen.getByTestId('autor-bolha')
+    expect(autor).toHaveTextContent('⏰ Fora do horário')
+    expect(autor).toHaveAttribute('data-autor', 'fora_horario')
   })
   it('celular: "Pelo celular"', () => {
     const m = msg({ origem: 'celular', enviado_por: null })

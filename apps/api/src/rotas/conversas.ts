@@ -5,9 +5,10 @@ import { carregarAcesso, conversaVisivel, podeAtender, podeTransferir } from '..
 import { resolverAssinatura } from '../assinatura.js';
 import { carregarMembro, exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
-import { ok, talvez } from '../db/cliente.js';
+import { ok, talvez, type Enum } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
 import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
+import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '../fora-horario.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
@@ -20,6 +21,9 @@ export const MIMES_IMAGEM = new Set(['image/jpeg', 'image/png', 'image/webp', 'i
 export const MIMES_VIDEO = new Set(['video/mp4', 'video/3gpp', 'video/quicktime']);
 /** Mensagem pendente há mais que isto (provável timeout do provedor) pode ser reenviada. */
 export const PENDENTE_REENVIAVEL_MS = 2 * 60_000;
+/** Origens que o atendente pode reenviar (CRM, automação e resposta fora do horário). */
+const ORIGENS_REENVIAVEIS: Enum<'mensagem_origem'>[] = ['crm', 'automacao', 'fora_horario'];
+
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
 
 const corpoTexto = z.object({
@@ -112,12 +116,17 @@ export function rotasConversas(deps: Deps): Router {
     if (!msg) throw naoEncontrado('Mensagem não encontrada.');
     await conversaVisivel(deps, membro, msg.conversa_id);
     const limite = new Date(Date.now() - PENDENTE_REENVIAVEL_MS);
-    // Mensagem de automação que falhou também pode ser reenviada pelo atendente.
+    // Mensagem de automação ou resposta fora do horário que falhou também pode ser reenviada pelo atendente
+    // (continua com a origem dela: a resposta fora do horário reenviada não conta como atendente).
     const reenviavel =
-      (msg.origem === 'crm' || msg.origem === 'automacao') &&
+      ORIGENS_REENVIAVEIS.includes(msg.origem) &&
       msg.direcao === 'saida' &&
       (msg.status === 'falhou' || (msg.status === 'pendente' && new Date(msg.tentado_em) < limite));
     if (!reenviavel) throw conflito('status_invalido', MSG_NAO_REENVIAVEL);
+    // Resposta fora do horário só é reenviada no mesmo período fechado em que foi registrada.
+    if (msg.origem === 'fora_horario' && !(await respostaForaHorarioVigente(deps, membro.contaId, msg.id))) {
+      throw conflito('resposta_fora_horario_expirada', MSG_RESPOSTA_FORA_HORARIO_EXPIRADA);
+    }
     // Reconfere no update e marca a tentativa: um segundo reenvio simultâneo espera a trava da linha,
     // reavalia o filtro com o tentado_em novo e não passa.
     const marcada = ok(
@@ -126,7 +135,7 @@ export function rotasConversas(deps: Deps): Router {
         .update({ status: 'pendente', erro: null, tentado_em: new Date().toISOString() })
         .eq('id', msg.id)
         .eq('conta_id', membro.contaId)
-        .in('origem', ['crm', 'automacao'])
+        .in('origem', ORIGENS_REENVIAVEIS)
         .eq('direcao', 'saida')
         .or(`status.eq.falhou,and(status.eq.pendente,tentado_em.lt."${limite.toISOString()}")`)
         .select('id'),

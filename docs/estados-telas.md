@@ -180,6 +180,15 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Erros**: aplica. Fim antes do início e faixas sobrepostas, marcados na faixa, depois da primeira alteração ou ao salvar; "Corrija os horários marcados." no rodapé.
 - **Salvando / salvo / erro**: aplica ("Salvo às 13:54", toast "Horário salvo", aviso de erro).
 - **Carregando**: aplica (7 linhas). **Cargo**: só com `automacoes.editar`; sem ela a seção não aparece e `/configuracoes/horario` volta com aviso.
+- **Resposta fora do horário** (cartão abaixo do horário): interruptor "Responder fora do horário", campo "Mensagem" (até 1000, contador), botões "+ {nome}" e "+ {proxima_abertura}" (inserem no cursor), prévia em bolha com "⏰ Fora do horário" e os exemplos "Maria" / "amanhã às 8h", e Salvar.
+  - **Padrão (nunca salva)**: aplica. Desligada, com o texto padrão sugerido; Salvar desabilitado até mudar algo.
+  - **Sem faixas**: aplica. Aviso "Cadastre ao menos um horário para a resposta funcionar" (pelo horário salvo).
+  - **Carregando**: aplica (skeleton). **Erro de leitura**: aplica ("Não foi possível carregar a resposta fora do horário." + "Tentar de novo").
+  - **Validação**: aplica. Vazio: "Escreva a mensagem." depois de sair do campo ou ao salvar; o limite de 1000 é do campo, e os botões de variável desabilitam se passariam dele.
+  - **Salvando / salvo / erro**: aplica (spinner no Salvar, "Salvo às 13:54", toast "Resposta salva", aviso de erro no rodapé).
+  - **Sem permissão (só leitura)**: aplica. Sem `automacoes.editar` (ou 403 ao salvar): interruptor desabilitado, campo só leitura, sem botões de variável nem Salvar, "Seu cargo só permite ver esta resposta.".
+  - **Celular (360 px)**: aplica. Cartão em coluna, botões quebram linha, alvos de 44 px no toque.
+- **Chat**: a resposta aparece como bolha enviada com o rótulo "⏰ Fora do horário" no lugar do atendente; falhou mostra "Reenviar" como as outras.
 
 ## Em aberto
 1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.

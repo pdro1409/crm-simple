@@ -6,7 +6,8 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
-import { api, mensagemDeErro } from '@/lib/api'
+import { toast } from 'sonner'
+import { api, ApiError, mensagemDeErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Mensagem, MensagemTipo } from '@/lib/tipos'
@@ -272,9 +273,14 @@ export function useReenviar(conversaId: string) {
           ? substituir(d, mensagemId, (m) => ({ ...m, status: 'falhou', erro: mensagemDeErro(e) }))
           : d,
       )
+      // Resposta fora do horário de um período que já acabou: a API explica ("O atendimento já abriu…").
+      if (e instanceof ApiError && TOAST_REENVIO.has(e.codigo)) toast.error(mensagemDeErro(e))
     },
   })
 }
+
+/** Erros do reenvio que também viram toast (além do erro na bolha). */
+const TOAST_REENVIO = new Set(['resposta_fora_horario_expirada'])
 
 /** Validade da URL assinada: 1 h. É renovada a cada 50 min e quando a mídia falha ao carregar. */
 const VALIDADE_URL_S = 3600

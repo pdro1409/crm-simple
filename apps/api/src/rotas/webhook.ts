@@ -4,6 +4,7 @@ import type { Deps } from '../deps.js';
 import { ok, talvez, type Linha } from '../db/cliente.js';
 import { ErroApi } from '../erros.js';
 import { atualizarFotoLeadUnica, fotoEmAndamento, fotoVencida } from '../foto-lead.js';
+import { responderForaDoHorario } from '../fora-horario.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { esquemaUuid } from '../validacao.js';
@@ -174,6 +175,9 @@ async function processarMensagem(
       deps.log.warn('falha ao agendar a foto do lead', { conexaoId: conexao.id, ...descreverErro(e) }),
     );
   }
+  if (reg?.mensagem_id && reg.conversa_id && !m.fromMe && !reg.duplicada) {
+    agendarRespostaForaHorario(deps, conexao, reg.conversa_id, reg.mensagem_id);
+  }
   if (!reg?.mensagem_id || !m.midia) return;
 
   if (reg.duplicada) {
@@ -202,6 +206,21 @@ async function processarMensagem(
       deps.log.error('falha ao baixar ou anexar a mídia', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) });
     } finally {
       midiasEmAndamento.delete(mensagemId);
+    }
+  });
+}
+
+/**
+ * Resposta automática fora do horário, depois da resposta do webhook (não segura a Evolution). Só mensagem nova do
+ * lead (não eco, não reação, não repetida); o banco decide se responde. Erro só vira log: a mensagem do lead já
+ * está gravada e o webhook não deve ser repetido por causa disso.
+ */
+function agendarRespostaForaHorario(deps: Deps, conexao: Conexao, conversaId: string, mensagemId: string): void {
+  deps.agendar(async () => {
+    try {
+      await responderForaDoHorario(deps, conexao.conta_id, conversaId, mensagemId);
+    } catch (e) {
+      deps.log.error('falha na resposta fora do horário', { conexaoId: conexao.id, conversaId, mensagemId, ...descreverErro(e) });
     }
   });
 }

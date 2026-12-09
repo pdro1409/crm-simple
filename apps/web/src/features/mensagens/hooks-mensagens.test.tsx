@@ -7,7 +7,20 @@ import type { CacheMensagens } from './reconciliar-mensagens'
 
 type Assinatura = { filtro: Record<string, unknown>; handler: (p: unknown) => void }
 
-const h = vi.hoisted(() => ({ assinaturas: [] as Assinatura[], post: vi.fn() }))
+const h = vi.hoisted(() => {
+  class ApiError extends Error {
+    constructor(
+      readonly status: number,
+      readonly codigo: string,
+      mensagem: string,
+    ) {
+      super(mensagem)
+    }
+  }
+  return { assinaturas: [] as Assinatura[], post: vi.fn(), toastErro: vi.fn(), ApiError }
+})
+
+vi.mock('sonner', () => ({ toast: { error: h.toastErro } }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -27,10 +40,11 @@ vi.mock('@/lib/supabase', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: { post: h.post },
-  mensagemDeErro: (e: unknown) => String(e),
+  ApiError: h.ApiError,
+  mensagemDeErro: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }))
 
-import { useEnviarMensagem, useMensagensTempoReal } from './hooks-mensagens'
+import { useEnviarMensagem, useMensagensTempoReal, useReenviar } from './hooks-mensagens'
 
 const linha = (over: Partial<Mensagem>): Mensagem => ({
   id: 'r1',
@@ -77,6 +91,7 @@ function montar() {
 beforeEach(() => {
   h.assinaturas = []
   h.post.mockReset()
+  h.toastErro.mockReset()
 })
 
 describe('useMensagensTempoReal', () => {
@@ -130,5 +145,38 @@ describe('useEnviarMensagem', () => {
       status: 'falhou',
       erro: 'Sem WhatsApp',
     })
+  })
+})
+
+describe('useReenviar', () => {
+  function montarReenvio() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    qc.setQueryData<CacheMensagens>(['mensagens', 'cv'], {
+      pages: [{ itens: [linha({ origem: 'fora_horario', status: 'falhou', enviado_por: null })], proximo: null }],
+      pageParams: [null],
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    return { qc, r: renderHook(() => useReenviar('cv'), { wrapper }) }
+  }
+
+  it('resposta fora do horário expirada: toast com a mensagem da API e a bolha volta a falhou', async () => {
+    h.post.mockRejectedValue(
+      new h.ApiError(409, 'resposta_fora_horario_expirada', 'O atendimento já abriu. Responda pelo chat.'),
+    )
+    const { qc, r } = montarReenvio()
+    await act(async () => {
+      await r.result.current.mutateAsync('r1').catch(() => {})
+    })
+    expect(h.toastErro).toHaveBeenCalledWith('O atendimento já abriu. Responda pelo chat.')
+    expect(qc.getQueryData<CacheMensagens>(['mensagens', 'cv'])!.pages[0]!.itens[0]).toMatchObject({ status: 'falhou' })
+  })
+
+  it('outros erros do reenvio ficam só na bolha', async () => {
+    h.post.mockRejectedValue(new h.ApiError(409, 'status_invalido', 'Só é possível reenviar…'))
+    const { r } = montarReenvio()
+    await act(async () => {
+      await r.result.current.mutateAsync('r1').catch(() => {})
+    })
+    expect(h.toastErro).not.toHaveBeenCalled()
   })
 })

@@ -14,6 +14,7 @@ import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
 import { rotasFichaLead } from './rotas/ficha-lead.js';
+import { rotasForaHorario } from './rotas/fora-horario.js';
 import { rotasFunis } from './rotas/funis.js';
 import { rotasLeads } from './rotas/leads.js';
 import { rotasTags } from './rotas/tags.js';
@@ -146,6 +147,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));
   api.use(rotasAutomacoes(deps));
+  api.use(rotasForaHorario(deps));
   app.use('/api', api);
 
   app.use((_req, _res, next) => next(new ErroApi(404, 'rota_inexistente', 'Rota não encontrada.')));
