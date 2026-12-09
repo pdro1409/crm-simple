@@ -1,12 +1,13 @@
 import type { Deps } from './deps.js';
 import { ok } from './db/cliente.js';
 import { descreverErro } from './log.js';
-import { reconfigurarWebhook } from './whatsapp/conexao.js';
+import { ErroReconfiguracao, reconfigurarWebhook } from './whatsapp/conexao.js';
 
 export interface ResultadoReaplicar {
   total: number;
   ok: number;
-  falhas: { conexaoId: string; contaId: string }[];
+  /** Inclui as que perderam para outra reconfiguração simultânea (`motivo: 'concorrente'`): rodar de novo. */
+  falhas: { conexaoId: string; contaId: string; motivo: string }[];
 }
 
 const LOTE = 200;
@@ -29,11 +30,15 @@ export async function reaplicarWebhooks(deps: Deps): Promise<ResultadoReaplicar>
     for (const conexao of conexoes) {
       resultado.total += 1;
       try {
-        await reconfigurarWebhook(deps, conexao);
+        if ((await reconfigurarWebhook(deps, conexao)) === 'concorrente') {
+          resultado.falhas.push({ conexaoId: conexao.id, contaId: conexao.conta_id, motivo: 'concorrente' });
+          continue;
+        }
         resultado.ok += 1;
         deps.log.info('webhook reaplicado', { conexaoId: conexao.id, contaId: conexao.conta_id });
       } catch (e) {
-        resultado.falhas.push({ conexaoId: conexao.id, contaId: conexao.conta_id });
+        const motivo = e instanceof ErroReconfiguracao ? e.tipo : 'erro';
+        resultado.falhas.push({ conexaoId: conexao.id, contaId: conexao.conta_id, motivo });
         deps.log.warn('falha ao reaplicar o webhook', { conexaoId: conexao.id, contaId: conexao.conta_id, ...descreverErro(e) });
       }
     }

@@ -199,17 +199,51 @@ describe('bolhas dos tipos novos', () => {
     try {
       vi.setSystemTime(new Date('2026-12-08T17:33:00Z'))
       const recebida = msg({ tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })
-      const { unmount } = comQuery(<Bolha mensagem={recebida} />)
+      comQuery(<Bolha mensagem={recebida} />)
       expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      // Montada 1 minuto depois de criado_em: os 2 minutos contam da montagem.
       act(() => {
         vi.advanceTimersByTime(61_000)
+      })
+      expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
+      expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('figurinha sem arquivo: o prazo de 2 minutos conta do maior entre criado_em e a montagem da bolha', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      // Relógio do aparelho 5 minutos adiantado: criado_em (do servidor) já parece velho na montagem.
+      vi.setSystemTime(new Date('2026-12-08T17:37:00Z'))
+      const { unmount } = comQuery(<Bolha mensagem={msg({ tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })} />)
+      expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(119_000)
+      })
+      expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(2_000)
       })
       expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
       expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
       unmount()
 
-      // Já antiga ao abrir a conversa: direto o indisponível.
-      comQuery(<Bolha mensagem={msg({ id: 'm2', tipo: 'figurinha', criado_em: '2026-12-08T17:00:00+00:00' })} />)
+      // criado_em no futuro (relógio do aparelho atrasado): conta de criado_em, que é mais tarde que a montagem.
+      vi.setSystemTime(new Date('2026-12-08T17:30:00Z'))
+      comQuery(<Bolha mensagem={msg({ id: 'm2', tipo: 'figurinha', criado_em: '2026-12-08T17:31:00+00:00' })} />)
+      act(() => {
+        vi.advanceTimersByTime(150_000)
+      })
+      expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(31_000)
+      })
       expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
       expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
     } finally {

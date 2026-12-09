@@ -30,7 +30,7 @@ async function main() {
   console.log(`Webhooks reaplicados: ${r.ok} de ${r.total}.`);
   if (r.falhas.length > 0) {
     console.error(`Falharam ${r.falhas.length} (rode de novo depois de conferir a Evolution):`);
-    for (const f of r.falhas) console.error(`  conexão ${f.conexaoId} (conta ${f.contaId})`);
+    for (const f of r.falhas) console.error(`  conexão ${f.conexaoId} (conta ${f.contaId}): ${f.motivo}`);
     process.exitCode = 1;
   }
 }

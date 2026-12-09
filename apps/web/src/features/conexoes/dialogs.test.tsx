@@ -54,7 +54,8 @@ describe('EditarConexaoDialog', () => {
     expect(screen.getByLabelText('Instância')).toHaveValue('comercial')
     expect(screen.getByLabelText('Token da instância')).toHaveValue('')
     expect(screen.getByText('Deixe em branco para manter')).toBeInTheDocument()
-    expect(screen.getByText(/webhook da instância será substituído/)).toBeInTheDocument()
+    expect(screen.getByText(/Nome e funil são salvos sem falar com a Evolution/)).toBeInTheDocument()
+    expect(screen.getByText(/substitui o webhook da instância/)).toBeInTheDocument()
   })
 
   it.each([

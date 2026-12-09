@@ -9,7 +9,7 @@ import { conflito, ErroApi, invalido } from '../erros.js';
 import { descreverErro } from '../log.js';
 import { escaparLike } from './contas.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
-import { conexaoDaConta, provedorDaConexao, reconfigurarWebhook, urlWebhook } from '../whatsapp/conexao.js';
+import { conexaoDaConta, erroWebhookNaoConfigurado, provedorDaConexao, urlWebhook } from '../whatsapp/conexao.js';
 import { ErroProvedor, type DadosConexaoProvedor, type EstadoConexao } from '../whatsapp/provedor.js';
 import { ErroUrlInsegura, resolverUrlSegura } from '../whatsapp/url-segura.js';
 
@@ -116,7 +116,7 @@ export function rotasConexoes(deps: Deps): Router {
       await provedor.configurarWebhook(urlWebhook(deps.config.apiUrl, conexaoId, tokenWebhook), tokenWebhook);
     } catch (e) {
       deps.log.warn('configuração do webhook falhou', { conexaoId, ...descreverErro(e) });
-      throw invalido('webhook_nao_configurado', 'A Evolution recusou a configuração do webhook.');
+      throw erroWebhookNaoConfigurado(e);
     }
     return estado;
   }
@@ -219,16 +219,9 @@ export function rotasConexoes(deps: Deps): Router {
         status: estado,
         status_atualizado_em: new Date().toISOString(),
       });
-    } else {
-      // Sem token novo, o webhook é reaplicado com o token guardado: conexões antigas passam a assinar os eventos
-      // novos (CALL, MESSAGES_EDITED, MESSAGES_DELETE) a cada edição. Falhou, nada é gravado.
-      try {
-        await reconfigurarWebhook(deps, atual);
-      } catch (e) {
-        deps.log.warn('reconfiguração do webhook falhou', { conexaoId: atual.id, ...descreverErro(e) });
-        throw invalido('webhook_nao_configurado', 'A Evolution recusou a configuração do webhook.');
-      }
     }
+    // Só nome ou funil: nada vai à Evolution (ela fora do ar não impede renomear). As conexões existentes recebem a
+    // lista de eventos atual pelo comando `reaplicar-webhooks`.
 
     if (Object.keys(mudancas).length === 0) {
       res.json(atual);

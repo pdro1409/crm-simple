@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { converterFigurinha, LIMITE_FIGURINHA_BYTES, webpAnimado } from './figurinha.js';
+import { converterFigurinha, criarSemaforo, LIMITE_FIGURINHA_BYTES, webpAnimado } from './figurinha.js';
 
 /** Imagem grande com ruído (difícil de comprimir). */
 async function ruido(largura: number, altura: number, formato: 'png' | 'jpeg' = 'png'): Promise<Buffer> {
@@ -33,6 +33,39 @@ describe('converterFigurinha', () => {
     const gif = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).gif().toBuffer();
     await expect(converterFigurinha(gif)).rejects.toMatchObject({ status: 422, codigo: 'formato_invalido' });
     await expect(converterFigurinha(Buffer.from('não é imagem'))).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('imagem acima de 8 megapixels → 422 com mensagem clara', async () => {
+    // 3000×3000 = 9 MP, cor sólida (o PNG é pequeno; o limite é de pixels, não de bytes).
+    const png = await sharp({ create: { width: 3000, height: 3000, channels: 3, background: '#336699' } }).png().toBuffer();
+    await expect(converterFigurinha(png)).rejects.toMatchObject({
+      status: 422,
+      codigo: 'imagem_grande',
+      message: 'A imagem tem resolução grande demais (máximo de 8 megapixels). Use uma imagem menor.',
+    });
+    // No limite ainda passa.
+    const noLimite = await sharp({ create: { width: 4000, height: 2000, channels: 3, background: '#336699' } }).png().toBuffer();
+    expect((await sharp(await converterFigurinha(noLimite)).metadata()).width).toBe(512);
+  });
+
+  it('semáforo: no máximo 2 tarefas ao mesmo tempo, as outras esperam e todas terminam', async () => {
+    const comVaga = criarSemaforo(2);
+    let ativas = 0;
+    let pico = 0;
+    const tarefa = (i: number) =>
+      comVaga(async () => {
+        ativas += 1;
+        pico = Math.max(pico, ativas);
+        await new Promise((r) => setTimeout(r, 5));
+        ativas -= 1;
+        if (i === 2) throw new Error('falha');
+        return i;
+      });
+    const r = await Promise.allSettled([0, 1, 2, 3, 4, 5].map(tarefa));
+    expect(pico).toBe(2);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+    // Falha devolve a vaga: o semáforo continua servindo.
+    expect(await comVaga(async () => 'ok')).toBe('ok');
   });
 
   it('webpAnimado lê o bit de animação do VP8X', async () => {

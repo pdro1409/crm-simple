@@ -406,6 +406,21 @@ describe('tipos de mensagem novos', () => {
       expect(linhas).toContainEqual({ nivel: 'warn', msg: 'falha ao gravar os dados da figurinha enviada' });
     });
 
+    it('imagem acima de 8 megapixels → 422 imagem_grande e nada é enviado', async () => {
+      const { admin, conversa } = await comConversa();
+      const png = await sharp({ create: { width: 3000, height: 3000, channels: 3, background: '#336699' } }).png().toBuffer();
+      const r = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/figurinha`)
+        .attach('arquivo', png, { filename: 'grande.png', contentType: 'image/png' });
+      expect(r.status).toBe(422);
+      expect(r.body.erro).toMatchObject({
+        codigo: 'imagem_grande',
+        mensagem: 'A imagem tem resolução grande demais (máximo de 8 megapixels). Use uma imagem menor.',
+      });
+      expect(amb.fake.enviosFigurinha).toHaveLength(0);
+    });
+
     it('arquivo inválido (GIF) → 422; maior que 5 MB → 413', async () => {
       const { admin, conversa } = await comConversa();
       const gif = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#000' } }).gif().toBuffer();
