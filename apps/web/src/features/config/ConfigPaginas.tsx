@@ -13,6 +13,7 @@ export { UsuariosPagina } from './UsuariosPagina'
 export { TagsPagina } from './TagsPagina'
 export { FunisPagina } from './FunisPagina'
 export { CargosPagina } from '../cargos/CargosPagina'
+export { HorarioPagina } from './HorarioPagina'
 
 /**
  * Configurações: coluna de seções à esquerda e a seção à direita.

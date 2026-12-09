@@ -7,12 +7,15 @@ export type ErroApiCorpo = { erro: { codigo: string; mensagem: string } }
 export class ApiError extends Error {
   readonly status: number
   readonly codigo: string
+  /** Corpo completo da resposta de erro (campos extras ao lado de `erro`, ex.: `erros` do grafo, `atualizadoPor`). */
+  readonly dados: Record<string, unknown>
 
-  constructor(status: number, codigo: string, mensagem: string) {
+  constructor(status: number, codigo: string, mensagem: string, dados: Record<string, unknown> = {}) {
     super(mensagem)
     this.name = 'ApiError'
     this.status = status
     this.codigo = codigo
+    this.dados = dados
   }
 }
 
@@ -85,7 +88,7 @@ export async function requisitar<R = unknown>(caminho: string, opcoes: Opcoes = 
   if (!resposta.ok) {
     if (resposta.status === 403) for (const o of ouvintesProibido) o(caminho)
     if (ehErroApi(corpo)) {
-      throw new ApiError(resposta.status, corpo.erro.codigo ?? 'erro', corpo.erro.mensagem)
+      throw new ApiError(resposta.status, corpo.erro.codigo ?? 'erro', corpo.erro.mensagem, corpo as unknown as Record<string, unknown>)
     }
     throw new ApiError(resposta.status, 'erro', mensagemPadrao(resposta.status))
   }

@@ -12,6 +12,7 @@ import {
   validarPublicacao,
   validarRascunho,
   type Grafo,
+  type TipoGatilho,
 } from '../automacoes/grafo.js';
 import { conferirReferencias } from '../automacoes/referencias.js';
 import type { Deps } from '../deps.js';
@@ -25,14 +26,25 @@ import { LIMITE_UPLOAD, MIMES_IMAGEM, nomeOriginal } from './conversas.js';
 const corpoCriar = z.object({
   nome: texto(120),
   gatilho: z.looseObject({ tipo: z.enum(TIPOS_GATILHO) }),
+  grupoId: esquemaUuid.nullable().optional(),
 });
+
+/** `atualizado_em` do rascunho como o editor recebeu (string ISO com fuso; mandar de volta sem reformatar). */
+const esquemaInstante = z.iso.datetime({ offset: true });
 
 const corpoEditar = z.object({
   nome: texto(120).optional(),
   grafo: z.unknown().optional(),
   reentrada: z.enum(REENTRADAS).optional(),
   saida: esquemaSaida.optional(),
+  grupoId: esquemaUuid.nullable().optional(),
+  baseAtualizadoEm: esquemaInstante.optional(),
+  forcar: z.boolean().optional(),
 });
+
+const corpoPublicar = z.object({ baseAtualizadoEm: esquemaInstante.optional() });
+
+const corpoGrupo = z.object({ nome: texto(60) });
 
 const corpoMidia = z.object({ tipo: z.enum(['imagem', 'documento']) });
 const corpoDisparar = z.object({ conversaId: esquemaUuid.optional() });
@@ -53,6 +65,31 @@ const corpoHorario = z.object({
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_UPLOAD, files: 1 } });
 
 const MSG_AUTOMACAO = { P0002: 'Automação não encontrada.' };
+
+/** Resposta de salvar_rascunho_automacao. */
+interface ResultadoSalvar {
+  conflito: boolean;
+  rascunho: Linha<'automacao_rascunhos'>;
+}
+
+interface RespostaDb {
+  data: unknown;
+  error: { code?: string; message?: string } | null;
+}
+
+const grupoInvalido = () => invalido('grupo_invalido', 'Grupo não encontrado nesta conta.');
+
+/** Como `ok`; nome de grupo repetido na conta → 409 grupo_duplicado. */
+function semGrupoDuplicado<R extends RespostaDb>(r: R): NonNullable<R['data']> {
+  if (r.error?.code === '23505') throw conflito('grupo_duplicado', 'Já existe um grupo com esse nome.');
+  return ok(r);
+}
+
+/** Como `ok`; grupo apagado entre a conferência e a gravação (FK) → 422 grupo_invalido. */
+function semGrupoInvalido<R extends RespostaDb>(r: R): NonNullable<R['data']> {
+  if (r.error?.code === '23503') throw grupoInvalido();
+  return ok(r);
+}
 
 /** Colunas da execução que o front pode ler (as mesmas do grant por coluna; sem o lease do worker). */
 const COLUNAS_EXECUCAO =
@@ -78,6 +115,33 @@ export function rotasAutomacoes(deps: Deps): Router {
     return a;
   }
 
+  /** Grupo informado no corpo: de outra conta ou inexistente → 422. */
+  async function conferirGrupo(contaId: string, grupoId: string): Promise<void> {
+    const g = talvez(
+      await deps.supabase.from('automacao_grupos').select('id').eq('id', grupoId).eq('conta_id', contaId).maybeSingle(),
+    );
+    if (!g) throw grupoInvalido();
+  }
+
+  /** 409 rascunho_alterado com quem salvou por último e quando (para "Fulano alterou este fluxo agora"). */
+  async function erroRascunhoAlterado(contaId: string, rascunho: Linha<'automacao_rascunhos'>): Promise<ErroApi> {
+    let atualizadoPor: { usuarioId: string; nome: string | null } | null = null;
+    if (rascunho.atualizado_por) {
+      const m = talvez(
+        await deps.supabase
+          .from('membros')
+          .select('nome')
+          .eq('conta_id', contaId)
+          .eq('usuario_id', rascunho.atualizado_por)
+          .maybeSingle(),
+      );
+      atualizadoPor = { usuarioId: rascunho.atualizado_por, nome: m?.nome ?? null };
+    }
+    return new ErroApi(409, 'rascunho_alterado', 'Este fluxo foi alterado por outra pessoa depois que você o abriu.', {
+      extra: { atualizadoEm: rascunho.atualizado_em, atualizadoPor },
+    });
+  }
+
   async function rascunhoDe(contaId: string, automacaoId: string): Promise<Linha<'automacao_rascunhos'>> {
     const rasc = talvez(
       await deps.supabase
@@ -100,9 +164,14 @@ export function rotasAutomacoes(deps: Deps): Router {
     };
     const forma = validarRascunho(grafo);
     if (!forma.grafo) throw invalido('grafo_invalido', forma.erros.map((e) => e.mensagem).join(' '));
+    if (corpo.grupoId) await conferirGrupo(membro.contaId, corpo.grupoId);
 
-    const automacao = ok(
-      await deps.supabase.from('automacoes').insert({ conta_id: membro.contaId, nome: corpo.nome }).select('*').single(),
+    const automacao = semGrupoInvalido(
+      await deps.supabase
+        .from('automacoes')
+        .insert({ conta_id: membro.contaId, nome: corpo.nome, grupo_id: corpo.grupoId ?? null })
+        .select('*')
+        .single(),
     );
     const rasc = await deps.supabase
       .from('automacao_rascunhos')
@@ -111,6 +180,7 @@ export function rotasAutomacoes(deps: Deps): Router {
         conta_id: membro.contaId,
         grafo: grafo as unknown as NonNullable<Json>,
         gatilho_tipo: corpo.gatilho.tipo,
+        atualizado_por: membro.usuarioId,
       })
       .select('*')
       .single();
@@ -135,59 +205,70 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(201).json({ path: caminho, mime, nome: nomeOriginal(arquivo.originalname) });
   });
 
+  // Salva o rascunho e/ou nome e grupo. Com baseAtualizadoEm, o rascunho só é gravado se não mudou desde
+  // então (comparação atômica em salvar_rascunho_automacao); senão 409 rascunho_alterado, a não ser com forcar.
   r.patch('/automacoes/:id', editar, async (req, res) => {
     const membro = membroDe(res);
     const automacao = await automacaoDaConta(membro.contaId, idDe(req));
     const corpo = validar(corpoEditar, req.body);
 
-    const mudancas: Atualizacao<'automacao_rascunhos'> = {};
+    let grafo: Grafo | undefined;
+    let gatilhoTipo: TipoGatilho | undefined;
     if (corpo.grafo !== undefined) {
       const forma = validarRascunho(corpo.grafo);
       if (!forma.grafo) {
         throw new ErroApi(422, 'grafo_invalido', 'O fluxo tem um formato inválido.', { extra: { erros: forma.erros } });
       }
-      mudancas.grafo = forma.grafo as unknown as NonNullable<Json>;
-      const tipo = tipoGatilhoDe(forma.grafo);
-      if (tipo) mudancas.gatilho_tipo = tipo;
+      grafo = forma.grafo;
+      gatilhoTipo = tipoGatilhoDe(forma.grafo) ?? undefined;
     }
-    if (corpo.reentrada !== undefined) mudancas.reentrada = corpo.reentrada;
-    if (corpo.saida !== undefined) mudancas.saida = corpo.saida as NonNullable<Json>;
+    if (corpo.grupoId) await conferirGrupo(membro.contaId, corpo.grupoId);
 
+    const mudaRascunho = grafo !== undefined || corpo.reentrada !== undefined || corpo.saida !== undefined;
     let rascunho: Linha<'automacao_rascunhos'>;
-    if (Object.keys(mudancas).length > 0) {
-      mudancas.atualizado_em = new Date().toISOString();
-      const linhas = ok(
-        await deps.supabase
-          .from('automacao_rascunhos')
-          .update(mudancas)
-          .eq('automacao_id', automacao.id)
-          .eq('conta_id', membro.contaId)
-          .select('*'),
-      );
-      if (!linhas[0]) throw naoEncontrado('Rascunho não encontrado.');
-      rascunho = linhas[0];
+    if (mudaRascunho || corpo.baseAtualizadoEm !== undefined) {
+      const r = ok(
+        await deps.supabase.rpc('salvar_rascunho_automacao', {
+          p_conta_id: membro.contaId,
+          p_automacao_id: automacao.id,
+          p_usuario_id: membro.usuarioId,
+          ...(grafo !== undefined ? { p_grafo: grafo as unknown as NonNullable<Json> } : {}),
+          ...(gatilhoTipo !== undefined ? { p_gatilho_tipo: gatilhoTipo } : {}),
+          ...(corpo.reentrada !== undefined ? { p_reentrada: corpo.reentrada } : {}),
+          ...(corpo.saida !== undefined ? { p_saida: corpo.saida as NonNullable<Json> } : {}),
+          ...(corpo.baseAtualizadoEm !== undefined ? { p_base_atualizado_em: corpo.baseAtualizadoEm } : {}),
+          p_forcar: corpo.forcar ?? false,
+        }),
+        MSG_AUTOMACAO,
+      ) as unknown as ResultadoSalvar;
+      if (r.conflito) throw await erroRascunhoAlterado(membro.contaId, r.rascunho);
+      rascunho = r.rascunho;
     } else {
       rascunho = await rascunhoDe(membro.contaId, automacao.id);
     }
 
+    const mudancas: Atualizacao<'automacoes'> = {};
+    if (corpo.nome !== undefined) mudancas.nome = corpo.nome;
+    if (corpo.grupoId !== undefined) mudancas.grupo_id = corpo.grupoId;
     let atual = automacao;
-    if (corpo.nome !== undefined) {
-      atual = ok(
+    if (Object.keys(mudancas).length > 0) {
+      atual = semGrupoInvalido(
         await deps.supabase
           .from('automacoes')
-          .update({ nome: corpo.nome, atualizado_em: new Date().toISOString() })
+          .update({ ...mudancas, atualizado_em: new Date().toISOString() })
           .eq('id', automacao.id)
           .eq('conta_id', membro.contaId)
           .select('*')
           .single(),
       );
     }
-    res.json({ ...atual, rascunho });
+    res.json({ ...atual, rascunho, atualizadoEm: rascunho.atualizado_em });
   });
 
   r.post('/automacoes/:id/publicar', editar, async (req, res) => {
     const membro = membroDe(res);
     const automacao = await automacaoDaConta(membro.contaId, idDe(req));
+    const corpo = validar(corpoPublicar, req.body);
     const rascunho = await rascunhoDe(membro.contaId, automacao.id);
 
     const v = validarPublicacao(rascunho.grafo, rascunho.saida);
@@ -196,21 +277,42 @@ export function rotasAutomacoes(deps: Deps): Router {
       throw new ErroApi(422, 'grafo_invalido', 'O fluxo tem problemas que impedem a publicação.', { extra: { erros } });
     }
     const { tipo, ...gatilhoConfig } = v.gatilho;
-    const versaoId = ok(
-      await deps.supabase.rpc('publicar_automacao', {
-        p_conta_id: membro.contaId,
-        p_automacao_id: automacao.id,
-        p_grafo: v.grafo as unknown as NonNullable<Json>,
-        p_gatilho_tipo: tipo,
-        p_gatilho_config: gatilhoConfig as NonNullable<Json>,
-        p_reentrada: rascunho.reentrada,
-        p_saida: rascunho.saida,
-        p_usuario_id: membro.usuarioId,
-      }),
-      MSG_AUTOMACAO,
+    // Base: a do editor, se veio; senão o rascunho que acabou de ser validado. O banco recusa se o rascunho
+    // mudou desde ela (assim não publica nem sobrescreve um rascunho salvo por outra pessoa no meio).
+    const pub = await deps.supabase.rpc('publicar_automacao', {
+      p_conta_id: membro.contaId,
+      p_automacao_id: automacao.id,
+      p_grafo: v.grafo as unknown as NonNullable<Json>,
+      p_gatilho_tipo: tipo,
+      p_gatilho_config: gatilhoConfig as NonNullable<Json>,
+      p_reentrada: rascunho.reentrada,
+      p_saida: rascunho.saida,
+      p_usuario_id: membro.usuarioId,
+      p_base_atualizado_em: corpo.baseAtualizadoEm ?? rascunho.atualizado_em,
+    });
+    if (pub.error?.message === 'rascunho_alterado') {
+      throw await erroRascunhoAlterado(membro.contaId, await rascunhoDe(membro.contaId, automacao.id));
+    }
+    const versaoId = ok(pub, MSG_AUTOMACAO);
+    const versao = ok(
+      await deps.supabase
+        .from('automacao_versoes')
+        .select('publicado_em')
+        .eq('id', versaoId)
+        .eq('conta_id', membro.contaId)
+        .single(),
     );
     const atual = await automacaoDaConta(membro.contaId, automacao.id);
-    res.json({ ...atual, versaoId });
+    // O rascunho como a publicação o deixou (grafo normalizado; atualizado_em = publicado_em). Montado do que foi
+    // gravado, e não relido, para não entregar ao editor a base de um salvamento de outra pessoa logo depois.
+    const rascunhoPublicado: Linha<'automacao_rascunhos'> = {
+      ...rascunho,
+      grafo: v.grafo as unknown as NonNullable<Json>,
+      gatilho_tipo: tipo,
+      atualizado_em: versao.publicado_em,
+      atualizado_por: membro.usuarioId,
+    };
+    res.json({ ...atual, versaoId, rascunho: rascunhoPublicado, atualizadoEm: versao.publicado_em });
   });
 
   // Pausar e ativar mudam o fluxo e as execuções dele (tira/põe na fila do worker) numa transação só.
@@ -241,7 +343,11 @@ export function rotasAutomacoes(deps: Deps): Router {
     const sufixo = ' (cópia)';
     const nome = `${automacao.nome.slice(0, 120 - sufixo.length)}${sufixo}`;
     const nova = ok(
-      await deps.supabase.from('automacoes').insert({ conta_id: membro.contaId, nome }).select('id').single(),
+      await deps.supabase
+        .from('automacoes')
+        .insert({ conta_id: membro.contaId, nome, grupo_id: automacao.grupo_id })
+        .select('id')
+        .single(),
     );
     const rasc = await deps.supabase.from('automacao_rascunhos').insert({
       automacao_id: nova.id,
@@ -250,6 +356,7 @@ export function rotasAutomacoes(deps: Deps): Router {
       gatilho_tipo: rascunho.gatilho_tipo,
       reentrada: rascunho.reentrada,
       saida: rascunho.saida,
+      atualizado_por: membro.usuarioId,
     });
     if (rasc.error) {
       await deps.supabase.from('automacoes').delete().eq('id', nova.id).eq('conta_id', membro.contaId);
@@ -324,6 +431,46 @@ export function rotasAutomacoes(deps: Deps): Router {
         .single(),
     );
     res.json(atual);
+  });
+
+  // Grupos (pastas da lista de automações). Exige automacoes.editar; o front lê pela RLS (automacoes.ver).
+  r.post('/automacao-grupos', editar, async (req, res) => {
+    const membro = membroDe(res);
+    const { nome } = validar(corpoGrupo, req.body);
+    const grupo = semGrupoDuplicado(
+      await deps.supabase.from('automacao_grupos').insert({ conta_id: membro.contaId, nome }).select('*').single(),
+    );
+    res.status(201).json(grupo);
+  });
+
+  r.patch('/automacao-grupos/:id', editar, async (req, res) => {
+    const membro = membroDe(res);
+    const { nome } = validar(corpoGrupo, req.body);
+    const linhas = semGrupoDuplicado(
+      await deps.supabase
+        .from('automacao_grupos')
+        .update({ nome })
+        .eq('id', idDe(req))
+        .eq('conta_id', membro.contaId)
+        .select('*'),
+    );
+    if (!linhas[0]) throw naoEncontrado('Grupo não encontrado.');
+    res.json(linhas[0]);
+  });
+
+  // Os fluxos do grupo voltam para "Sem grupo" (FK on delete set null).
+  r.delete('/automacao-grupos/:id', editar, async (req, res) => {
+    const membro = membroDe(res);
+    const linhas = ok(
+      await deps.supabase
+        .from('automacao_grupos')
+        .delete()
+        .eq('id', idDe(req))
+        .eq('conta_id', membro.contaId)
+        .select('id'),
+    );
+    if (!linhas[0]) throw naoEncontrado('Grupo não encontrado.');
+    res.status(204).end();
   });
 
   r.put('/horario-comercial', editar, async (req, res) => {

@@ -37,6 +37,9 @@ vi.mock('@/features/config/UsuariosPagina', () => ({ UsuariosPagina: () => <p>P�
 vi.mock('@/features/config/FunisPagina', () => ({ FunisPagina: () => <p>Página Funis</p> }))
 vi.mock('@/features/config/TagsPagina', () => ({ TagsPagina: () => <p>Página Tags</p> }))
 vi.mock('@/features/cargos/CargosPagina', () => ({ CargosPagina: () => <p>Página Cargos</p> }))
+vi.mock('@/features/config/HorarioPagina', () => ({ HorarioPagina: () => <p>Página Horário</p> }))
+vi.mock('@/features/automacoes/AutomacoesPagina', () => ({ AutomacoesPagina: () => <p>Página Automações</p> }))
+vi.mock('@/features/automacoes/EditorPagina', () => ({ EditorPagina: () => <p>Página Editor</p> }))
 
 /** `useMidiaQuery` lê `matchMedia`; `true` simula tela md+ (desktop). */
 function tela(desktop: boolean) {
@@ -78,11 +81,11 @@ describe('rotas de Configurações', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
-  it('coluna na ordem Conexões, Usuários, Cargos, Funis, Tags, com o item ativo marcado', async () => {
+  it('coluna na ordem Conexões, Usuários, Cargos, Funis, Tags, Horário comercial, com o item ativo marcado', async () => {
     montar('/configuracoes/funis')
     expect(await screen.findByText('Página Funis')).toBeInTheDocument()
     const links = within(colunaConfig()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Conexões', 'Usuários', 'Cargos', 'Funis', 'Tags'])
+    expect(links.map((l) => l.textContent)).toEqual(['Conexões', 'Usuários', 'Cargos', 'Funis', 'Tags', 'Horário comercial'])
     expect(within(colunaConfig()).getByRole('link', { name: 'Funis' })).toHaveAttribute('aria-current', 'page')
     expect(within(colunaConfig()).getByRole('link', { name: 'Usuários' })).not.toHaveAttribute('aria-current')
   })
@@ -97,7 +100,7 @@ describe('rotas de Configurações', () => {
     tela(false)
     const router = montar('/configuracoes')
     expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
-    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(5)
+    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(6)
     expect(router.state.location.pathname).toBe('/configuracoes')
     expect(screen.queryByText('Página Conexões')).not.toBeInTheDocument()
   })
@@ -143,6 +146,21 @@ describe('rotas de Configurações', () => {
     expect(h.aviso).toHaveBeenCalled()
   })
 
+  it('Horário comercial com automacoes.editar; só automacoes.ver não abre', async () => {
+    cargo('automacoes.ver', 'automacoes.editar')
+    montar('/configuracoes/horario')
+    expect(await screen.findByText('Página Horário')).toBeInTheDocument()
+    expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Horário comercial'])
+  })
+
+  it('sem automacoes.editar, /configuracoes/horario volta com aviso', async () => {
+    cargo('automacoes.ver', 'tags.gerenciar')
+    const router = montar('/configuracoes/horario')
+    expect(await screen.findByText('Página Tags')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/tags')
+    expect(h.aviso).toHaveBeenCalled()
+  })
+
   it('Cargos só com acesso total', async () => {
     cargo('conexoes.gerenciar', 'funis.gerenciar', 'tags.gerenciar')
     const router = montar('/configuracoes/cargos')
@@ -172,6 +190,23 @@ describe('telas por permissão', () => {
     cargo('funil.ver', 'leads.ver')
     montar(caminho)
     expect(await screen.findByText(caminho === '/funil' ? 'Página Funil' : 'Página Leads')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/automacoes', 'Página Automações'],
+    ['/automacoes/a1', 'Página Editor'],
+  ])('com automacoes.ver, %s abre', async (caminho, texto) => {
+    cargo('automacoes.ver')
+    montar(caminho)
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+  })
+
+  it.each(['/automacoes', '/automacoes/a1'])('sem automacoes.ver, %s volta para a primeira tela, com aviso', async (caminho) => {
+    cargo('mensagens.ver')
+    const router = montar(caminho)
+    expect(await screen.findByText('Página Mensagens')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/mensagens')
+    expect(h.aviso).toHaveBeenCalled()
   })
 
   it.each(['/', '/mensagens', '/configuracoes', '/qualquer'])('nenhuma tela permitida: %s mostra o aviso fixo', async (caminho) => {

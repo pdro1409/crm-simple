@@ -1,11 +1,12 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { DefinirSenhaPagina, EntrarPagina, EsqueciSenhaPagina } from '@/features/auth/paginas'
 import { RotaProtegida, RotaPublica } from '@/features/auth/rotas'
-import { CargosPagina, ConfigIndice, ConfigLayout, FunisPagina, TagsPagina, UsuariosPagina } from '@/features/config/ConfigPaginas'
+import { CargosPagina, ConfigIndice, ConfigLayout, FunisPagina, HorarioPagina, TagsPagina, UsuariosPagina } from '@/features/config/ConfigPaginas'
 import { CAMINHO_CONEXOES } from '@/features/config/secoes'
 import { ConexoesPagina } from '@/features/conexoes/ConexoesPagina'
 import { FunilPagina } from '@/features/funil/FunilPagina'
 import { LeadsPagina } from '@/features/leads/LeadsPagina'
+import { AutomacoesPagina } from '@/features/automacoes/AutomacoesPagina'
 import { MensagensPagina } from '@/features/mensagens/MensagensPagina'
 import { AppLayout } from './AppLayout'
 import { ExigePermissao, Inicio } from './guardas'
@@ -25,6 +26,8 @@ export const rotas: RouteObject[] = [
   { path: '/definir-senha', element: <DefinirSenhaPagina /> },
   {
     element: <RotaProtegida />,
+    // Primeira carga direto numa rota lazy (o editor): tela vazia até o pedaço chegar.
+    hydrateFallbackElement: <div className="h-dvh bg-superficie-2" aria-busy="true" />,
     children: [
       {
         element: <AppLayout />,
@@ -54,6 +57,29 @@ export const rotas: RouteObject[] = [
               </ExigePermissao>
             ),
           },
+          {
+            path: '/automacoes',
+            element: (
+              <ExigePermissao chave="automacoes.ver">
+                <AutomacoesPagina />
+              </ExigePermissao>
+            ),
+          },
+          // O editor (React Flow) vem num pedaço separado: só quem abre um fluxo no computador baixa.
+          // `automacoes.ver` aqui; o próprio editor exige `automacoes.editar` (sem ela, volta para a lista).
+          {
+            path: '/automacoes/:id',
+            lazy: async () => {
+              const { EditorPagina } = await import('@/features/automacoes/EditorPagina')
+              return {
+                Component: () => (
+                  <ExigePermissao chave="automacoes.ver">
+                    <EditorPagina />
+                  </ExigePermissao>
+                ),
+              }
+            },
+          },
           { path: '/conexoes', element: <Navigate to={CAMINHO_CONEXOES} replace /> },
           {
             path: '/configuracoes',
@@ -65,6 +91,7 @@ export const rotas: RouteObject[] = [
               { path: 'cargos', element: <CargosPagina /> },
               { path: 'funis', element: <FunisPagina /> },
               { path: 'tags', element: <TagsPagina /> },
+              { path: 'horario', element: <HorarioPagina /> },
               { path: '*', element: <Navigate to="/configuracoes" replace /> },
             ],
           },
