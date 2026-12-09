@@ -296,3 +296,76 @@
     }
   }
 }
+
+/* Editor de automações (React Flow): o tema padrão da lib com os tokens do Atendy. */
+@layer components {
+  .fluxo-atendy {
+    --xy-edge-stroke: var(--color-zinc-400);
+    --xy-edge-stroke-selected: var(--color-primaria);
+    --xy-edge-stroke-width: 1.5;
+    --xy-connectionline-stroke: var(--color-primaria);
+    --xy-connectionline-stroke-width: 1.5;
+    --xy-handle-background-color: var(--color-superficie);
+    --xy-handle-border-color: var(--color-zinc-400);
+    --xy-background-color: var(--color-superficie-2);
+    --xy-background-pattern-color: var(--color-zinc-300);
+    --xy-minimap-background-color: var(--color-superficie);
+    --xy-minimap-mask-background-color: rgb(244 244 245 / 0.7);
+    --xy-minimap-node-background-color: var(--color-zinc-300);
+    --xy-minimap-node-stroke-color: transparent;
+    --xy-controls-button-background-color: var(--color-superficie);
+    --xy-controls-button-background-color-hover: var(--color-hover);
+    --xy-controls-button-color: var(--color-texto-2);
+    --xy-controls-button-color-hover: var(--color-texto);
+    --xy-controls-button-border-color: var(--color-borda);
+    --xy-controls-box-shadow: var(--shadow-cartao);
+    --xy-attribution-background-color: rgb(255 255 255 / 0.6);
+    font-family: inherit;
+  }
+  .fluxo-atendy .react-flow__controls {
+    overflow: hidden;
+    border: 1px solid var(--color-borda);
+    border-radius: var(--radius-ui);
+  }
+  .fluxo-atendy .react-flow__controls-button {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .fluxo-atendy .react-flow__controls-button:last-child {
+    border-bottom: 0;
+  }
+  .fluxo-atendy .react-flow__controls-button svg {
+    max-width: 14px;
+    max-height: 14px;
+  }
+  .fluxo-atendy .react-flow__controls-button:focus-visible {
+    outline: 2px solid var(--color-foco);
+    outline-offset: -2px;
+  }
+  .fluxo-atendy .react-flow__minimap {
+    overflow: hidden;
+    border: 1px solid var(--color-borda);
+    border-radius: var(--radius-ui);
+    box-shadow: var(--shadow-cartao);
+  }
+  .fluxo-atendy .react-flow__node:focus-visible {
+    outline: none;
+  }
+  .fluxo-atendy .react-flow__handle {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+  .fluxo-atendy .react-flow__handle.connectingto,
+  .fluxo-atendy .react-flow__handle.valid,
+  .fluxo-atendy .react-flow__handle-connecting {
+    background: var(--color-primaria);
+    border-color: var(--color-primaria);
+  }
+  .fluxo-atendy .react-flow__edge.selected .react-flow__edge-path,
+  .fluxo-atendy .react-flow__edge:focus-visible .react-flow__edge-path {
+    stroke: var(--color-primaria);
+    stroke-width: 2;
+  }
+}

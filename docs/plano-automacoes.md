@@ -87,8 +87,8 @@ A checagem é feita **ao acordar, antes de cada nó**. Quando uma condição val
 - Funções: `horario_comercial_aberto(conta, instante)` e `proxima_abertura(conta, instante)`. A segunda devolve o próprio instante se o horário já está aberto, e procura até 14 dias à frente.
 
 ### Edição, versões e ciclo de vida
-- Só **admin** cria, edita, publica, pausa, ativa, duplica e exclui. O atendente vê os fluxos `ativa` e dispara os de gatilho `manual` nos leads que ele pode ver.
-- **Rascunho:** fica em `automacao_rascunhos`, visível só para admin.
+- Só quem tem **`automacoes.editar`** cria, edita, publica, pausa, ativa, duplica e exclui (antes dos cargos: só admin). Sem `automacoes.ver`, a pessoa vê só os fluxos `ativa`; com `mensagens.enviar`, dispara os de gatilho `manual` nos leads que pode ver.
+- **Rascunho:** fica em `automacao_rascunhos`, visível só com `automacoes.ver`.
 - **Publicar** cria uma `automacao_versoes` imutável (numero N+1), com o grafo, o gatilho, a reentrada e a saída. Se o fluxo estava em `rascunho`, ele vira `ativa`; se estava `pausada`, continua pausada.
 - **Versão nova:** cada execução continua na versão em que começou.
 - **Pausar:** não cria execuções novas, e as em andamento ficam congeladas (o worker não pega execução de fluxo pausado). **Ativar** exige uma versão publicada.
@@ -128,17 +128,17 @@ A checagem é feita **ao acordar, antes de cada nó**. Quando uma condição val
 
 | Método | Rota | Quem | Corpo / efeito |
 |---|---|---|---|
-| POST | `/api/automacoes` | admin | `{ nome, gatilho: { tipo, ... } }` → cria o fluxo `rascunho` com o rascunho só com o nó gatilho |
-| PATCH | `/api/automacoes/:id` | admin | `{ nome?, grafo?, reentrada?, saida? }`. Salva o rascunho (validação de forma, ainda não de publicação; teto de 256 KB) |
-| POST | `/api/automacoes/:id/publicar` | admin | valida tudo; 422 `grafo_invalido` com `{ erros: [{ noId?, mensagem }] }` |
-| POST | `/api/automacoes/:id/pausar` | admin | |
-| POST | `/api/automacoes/:id/ativar` | admin | 409 sem versão publicada |
-| POST | `/api/automacoes/:id/duplicar` | admin | → `{ id }` |
-| DELETE | `/api/automacoes/:id` | admin | 409 se estiver `ativa` |
-| POST | `/api/automacoes/midia` | admin | multipart `arquivo`, `tipo` (`imagem` \| `documento`) → `{ path, mime, nome }` em `midias/{conta}/automacoes/{uuid}.{ext}` |
-| POST | `/api/leads/:id/automacoes/:automacaoId/disparar` | quem vê o lead | `{ conversaId? }`. Só fluxo `ativa` com gatilho `manual` |
+| POST | `/api/automacoes` | `automacoes.editar` | `{ nome, gatilho: { tipo, ... } }` → cria o fluxo `rascunho` com o rascunho só com o nó gatilho |
+| PATCH | `/api/automacoes/:id` | `automacoes.editar` | `{ nome?, grafo?, reentrada?, saida? }`. Salva o rascunho (validação de forma, ainda não de publicação; teto de 256 KB) |
+| POST | `/api/automacoes/:id/publicar` | `automacoes.editar` | valida tudo; 422 `grafo_invalido` com `{ erros: [{ noId?, mensagem }] }` |
+| POST | `/api/automacoes/:id/pausar` | `automacoes.editar` | |
+| POST | `/api/automacoes/:id/ativar` | `automacoes.editar` | 409 sem versão publicada |
+| POST | `/api/automacoes/:id/duplicar` | `automacoes.editar` | → `{ id }` |
+| DELETE | `/api/automacoes/:id` | `automacoes.editar` | 409 se estiver `ativa` |
+| POST | `/api/automacoes/midia` | `automacoes.editar` | multipart `arquivo`, `tipo` (`imagem` \| `documento`) → `{ path, mime, nome }` em `midias/{conta}/automacoes/{uuid}.{ext}` |
+| POST | `/api/leads/:id/automacoes/:automacaoId/disparar` | `mensagens.enviar` + lead visível | `{ conversaId? }`. Só fluxo `ativa` com gatilho `manual` |
 | POST | `/api/automacao-execucoes/:id/parar` | quem vê o lead | cancela a execução (motivo "parada por <nome>") |
-| PUT | `/api/horario-comercial` | admin | `{ faixas: [{ diaSemana, inicio: 'HH:MM', fim: 'HH:MM' }] }` (substitui tudo; sem sobreposição; `inicio < fim`) |
+| PUT | `/api/horario-comercial` | `automacoes.editar` | `{ faixas: [{ diaSemana, inicio: 'HH:MM', fim: 'HH:MM' }] }` (substitui tudo; sem sobreposição; `inicio < fim`) |
 
 ## Banco: o que muda no que já existe
 - `movimento_motivo` ganha o valor `automacao`, e `mensagem_origem` ganha `automacao`. Os dois ficam numa migration própria, antes das que usam os valores.
@@ -147,8 +147,8 @@ A checagem é feita **ao acordar, antes de cada nó**. Quando uma condição val
 - `registrar_mensagem_recebida` insere o evento `lead_novo` quando cria o lead.
 
 ## RLS (só select; escrita só pela API)
-- `automacoes`: admin vê tudo da conta; atendente vê `status = 'ativa' and excluido_em is null`.
-- `automacao_rascunhos`, `automacao_versoes` e `automacao_gatilhos_ignorados`: só admin.
+- `automacoes`: com `automacoes.ver` vê tudo da conta; sem ela, `status = 'ativa' and excluido_em is null` (desde `20261209000511_cargos.sql`; antes, admin/atendente).
+- `automacao_rascunhos`, `automacao_versoes` e `automacao_gatilhos_ignorados`: só com `automacoes.ver`.
 - `automacao_execucoes` e `automacao_passos`: admin, ou `pode_ver_lead(lead_id)`.
 - `horarios_comerciais`: qualquer membro da conta.
 - `automacao_eventos`, `automacao_rodizio_ponteiros` e `conexao_ritmo_envio`: sem policy (só service role).
@@ -223,3 +223,66 @@ O que a implementação decidiu onde o plano não descia ao detalhe, ou onde fic
 ### Pendências
 
 - **Mídia de automação:** cota de armazenamento por conta e limpeza da mídia órfã (arquivos em `{conta}/automacoes/` que nenhum rascunho ou versão usa, e cópias de envio que ficaram sem mensagem quando a remoção falhou ou foi pulada na dúvida).
+
+## PR 2: grupos e conflito de edição
+
+Parte de backend da PR 2 (o editor e a lista vêm depois, no front). Migration `20261209080221_automacoes_grupos_rascunho.sql` (padrão `begin` + `lock_timeout`; trava só `automacoes` e `automacao_rascunhos`, nessa ordem, a mesma de `publicar_automacao`). Testes: `supabase/tests/automacoes_grupos_test.sql` e `apps/api/test/automacoes-grupos.test.ts`.
+
+A migration nasceu como `20261208173135_…` e foi renomeada para `20261209080221_…` quando a main recebeu os cargos (`20261209000511_cargos.sql` e `20261209000512_cargos_storage.sql`): precisa rodar depois deles. Ela parte do estado da main: não redefine `sou_admin`, `tenho_permissao`, `pode_ver_lead`, `pode_ver_conversa` nem as policies de automação (que a de cargos trocou para `automacoes.ver`); só cria `automacao_grupos`, colunas novas, `salvar_rascunho_automacao` e a nova assinatura de `publicar_automacao` (que a de cargos não tocou).
+
+### Permissões (cargos)
+Segue o catálogo de `docs/decisoes/cargos.md` (o papel `admin`/`atendente` saiu; o Administrador é o cargo de sistema com acesso total):
+- **API**: todas as rotas de escrita de automação (criar, salvar rascunho, nome e grupo, mídia, publicar, pausar, ativar, duplicar, excluir), as de grupos (`/api/automacao-grupos`) e `PUT /api/horario-comercial` exigem `automacoes.editar` (`exigir('automacoes.editar')`; acesso total sempre passa). Disparo manual: `mensagens.enviar` + lead visível. Parar execução: lead visível (sem chave), como a main deixou.
+- **RLS**: sem mudança nesta PR. `automacoes` (todas), `automacao_rascunhos`, `automacao_versoes` e mídia do fluxo com `automacoes.ver` (sem ela, só os fluxos ativos, para o disparo manual). `automacao_grupos`: qualquer membro da conta, como os fluxos ativos (o nome do grupo não é sensível).
+- **Web**: menu e rota `/automacoes` por `automacoes.ver` (`ExigePermissao`, como Mensagens/Funil/Leads); o editor `/automacoes/:id` também exige `automacoes.ver` na rota e, dentro, `automacoes.editar` (sem ela volta para a lista: não há editor só de leitura). Na lista, `automacoes.ver` mostra tudo (todos os status, grupos vazios, selos, filtro, gatilho e data) e `automacoes.editar` libera "Nova automação", os menus da linha e do grupo e o link para o editor. Configurações › Horário comercial pela chave `automacoes.editar` (`secoes.ts`).
+- Quem só tem `automacoes.ver` (ex.: Supervisor padrão) vê a lista em modo leitura e não abre o editor. Escolha conservadora: o editor só de leitura fica para depois, se for pedido.
+
+### Grupos (decisão de produto)
+- Pastas criadas por quem tem `automacoes.editar`, com nome livre (1 a 60 caracteres, único por conta sem diferenciar maiúsculas nem espaços nas pontas, como as tags). Cada fluxo fica em no máximo um grupo; sem grupo = "Sem grupo".
+- `automacao_grupos (id, conta_id, nome, criado_em)`; `automacoes.grupo_id` com FK composta `(grupo_id, conta_id)` e `on delete set null (grupo_id)`: apagar o grupo devolve os fluxos para "Sem grupo".
+- RLS: qualquer membro da conta lê os grupos (sem `automacoes.ver`, a RLS ainda mostra os fluxos ativos; o front esconde grupo sem fluxo visível). Escrita só pela API.
+- Duplicar mantém o grupo da original.
+
+### Conflito de edição do rascunho (decisão: detectar, não sobrescrever em silêncio)
+- O editor guarda o `automacao_rascunhos.atualizado_em` que carregou (string, **exatamente como veio** do Supabase ou da API; reformatar com `Date` perde os microssegundos e gera conflito falso) e manda como `baseAtualizadoEm` ao salvar e ao publicar.
+- `salvar_rascunho_automacao` (SQL) trava a linha do rascunho e compara: mudou desde a base e sem `forcar` → não grava e devolve o atual. Conteúdo igual ao salvo não grava (o `atualizado_em` não muda). Quando grava: `atualizado_em = max(clock_timestamp(), anterior + 1 µs)` e `atualizado_por` = quem salvou.
+- `publicar_automacao` ganhou `p_base_atualizado_em`: sob a trava do fluxo e depois a do rascunho, recusa (`rascunho_alterado`) se o rascunho mudou desde a base. A API sempre manda uma base: a do editor ou, sem ela, a do rascunho que acabou de validar. Assim a publicação não publica nem sobrescreve um rascunho que outra pessoa salvou no meio. Grava `atualizado_por` = quem publicou.
+- Na tela: 409 `rascunho_alterado` → "Fulano alterou este fluxo agora" (`atualizadoPor.nome`), com as opções recarregar ou salvar por cima (`forcar: true`).
+
+### "Alterações não publicadas"
+Sem coluna nova: o front compara dois instantes que já existem.
+
+```
+versao_publicada_id is not null
+and automacao_rascunhos.atualizado_em > automacao_versoes.publicado_em   -- a versão é a versao_publicada_id
+```
+
+Publicar grava os dois com o mesmo `now()`; salvar só muda `atualizado_em` quando o conteúdo muda, sempre para depois. Consulta do front (`automacoes.ver`, pela RLS):
+
+```ts
+supabase.from('automacoes').select(
+  '*, rascunho:automacao_rascunhos(atualizado_em, atualizado_por), ' +
+  'versao:automacao_versoes!automacoes_versao_publicada_fk(numero, publicado_em)')
+```
+
+(`rascunho` pode vir como objeto ou lista de um item, conforme o PostgREST classifique a relação; tratar os dois.) Nunca publicado (`versao_publicada_id` nulo) é "Rascunho", não "alterações não publicadas". O nome e o grupo não fazem parte da versão e não contam.
+
+### O que o editor lê direto do Supabase (RLS, só select)
+- Com `automacoes.ver`: `automacoes` (todas as colunas, inclusive `grupo_id`), `automacao_rascunhos` (`grafo`, `gatilho_tipo`, `reentrada`, `saida`, `atualizado_em`, `atualizado_por`), `automacao_versoes` (todas), `automacao_grupos`, `horarios_comerciais`, `funis`, `etapas`, `tags`, `membros`, `conexoes`, `usuario_conexoes`, e a mídia do fluxo em `midias/{conta}/automacoes/`.
+- Sem `automacoes.ver`: `automacoes` ativas e não excluídas, `automacao_grupos`, `horarios_comerciais` e o resto da fundação; não lê rascunho nem versões.
+- Nada faltava para o editor; a migration só acrescenta a tabela de grupos e as colunas novas.
+
+### Contrato das rotas novas e alteradas (todas exigem `automacoes.editar`; sem ela → 403)
+
+| Método | Rota | Corpo | Resposta | Erros |
+|---|---|---|---|---|
+| POST | `/api/automacao-grupos` | `{ nome }` (1..60, aparado) | 201 com o grupo `{ id, conta_id, nome, criado_em }` | 422 `corpo_invalido`; 409 `grupo_duplicado` "Já existe um grupo com esse nome." |
+| PATCH | `/api/automacao-grupos/:id` | `{ nome }` | 200 com o grupo | 404 (outra conta ou inexistente); 409 `grupo_duplicado`; 422 |
+| DELETE | `/api/automacao-grupos/:id` | | 204; os fluxos ficam sem grupo | 404 |
+| POST | `/api/automacoes` | `{ nome, gatilho, grupoId? }` (uuid ou null) | 201 como antes (com `grupo_id`) | 422 `grupo_invalido` "Grupo não encontrado nesta conta." (outra conta ou inexistente) |
+| PATCH | `/api/automacoes/:id` | `{ nome?, grafo?, reentrada?, saida?, grupoId?: uuid \| null, baseAtualizadoEm?: ISO com fuso, forcar?: boolean }` | 200 `{ ...automacao, rascunho, atualizadoEm }` (`atualizadoEm` = `rascunho.atualizado_em`, a base para o próximo salvamento) | 404; 422 `grafo_invalido`/`grupo_invalido`/`corpo_invalido`; **409 `rascunho_alterado`** com `{ erro, atualizadoEm, atualizadoPor: { usuarioId, nome \| null } \| null }` |
+| POST | `/api/automacoes/:id/publicar` | `{ baseAtualizadoEm? }` | 200 `{ ...automacao, versaoId, rascunho, atualizadoEm }` (o rascunho como a publicação deixou: grafo normalizado, `atualizado_em = publicado_em`) | como antes, mais **409 `rascunho_alterado`** (mesmo corpo do PATCH) |
+
+- Com `baseAtualizadoEm`, a checagem vale para o pedido todo: no 409 nada é gravado, nem nome nem grupo. Sem `baseAtualizadoEm`, o PATCH salva como antes (compatível).
+- Mover de grupo (`grupoId`) e renomear não mexem no rascunho nem no `atualizado_em` dele.
+- Nome e grupo continuam num `update` separado depois do rascunho (não fazem parte da comparação atômica).

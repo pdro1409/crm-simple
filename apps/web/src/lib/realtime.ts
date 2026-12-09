@@ -15,6 +15,9 @@ type Tabela =
   | 'mensagens_agendadas'
   | 'lead_telefones'
   | 'lead_anotacoes'
+  | 'automacoes'
+  | 'automacao_grupos'
+  | 'automacao_rascunhos'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

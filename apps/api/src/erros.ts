@@ -63,6 +63,7 @@ const MENSAGENS: Record<string, string> = {
   substituto_invalido: 'O cargo substituto precisa ser outro cargo desta conta.',
   lead_conversas_mudaram: 'O lead recebeu uma conversa nova. Confira e tente de novo.',
   conta_sem_administrador: 'A conta precisa de ao menos um usuário no cargo Administrador.',
+  rascunho_alterado: 'Este fluxo foi alterado por outra pessoa depois que você o abriu.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {

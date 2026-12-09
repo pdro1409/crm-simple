@@ -34,7 +34,7 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Salvando**: aplica. **Salvo**: entra direto no sistema.
 
 ## 4. Layout / barra lateral
-- **Padrão**: aplica. Logo "A" azul, itens Mensagens · Funil · Leads · Configurações (Conexões fica dentro de Configurações), item ativo com fundo e barra azul, e o avatar com menu (nome, e-mail, empresa, Meu perfil, Sair) embaixo.
+- **Padrão**: aplica. Logo "A" azul, itens Mensagens · Funil · Leads · Automações · Configurações (Conexões fica dentro de Configurações), item ativo com fundo e barra azul, e o avatar com menu (nome, e-mail, empresa, Meu perfil, Sair) embaixo.
 - **Contador de não lidas no item Mensagens**: aplica. Badge com o total de conversas com mensagens não lidas.
 - **Título da aba**: aplica. `(N) Atendy CRM` com o mesmo total do badge; sem não lidas, `Atendy CRM`.
 - **Som de nova mensagem**: aplica. "Plim" curto quando chega mensagem do lead com a aba oculta ou em outra conversa; no máximo um a cada 3 s; mudo até o primeiro clique ou tecla na página. Toggle "Som de novas mensagens" (ligado por padrão) em Configurações › Meu perfil.
@@ -123,13 +123,63 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Excluir com conversas**: aplica (explica por que está bloqueado).
 
 ## 9. Configurações
-- **Layout**: coluna de seções à esquerda (Meu perfil · Conexões · Usuários · Funis · Tags · Empresa), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` (desktop) abre em Conexões para o admin e em Meu perfil para o atendente. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: o atendente vê só "Meu perfil"; qualquer outra seção leva a ela.
+- **Layout**: coluna de seções à esquerda (Meu perfil · Conexões · Usuários · Cargos · Funis · Tags · Horário comercial · Empresa), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` (desktop) abre em Conexões para o admin e em Meu perfil para o atendente. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: o atendente vê só "Meu perfil"; qualquer outra seção leva a ela.
 - **Meu perfil** (todos): nome, papel e e-mail só leitura; "Nome da assinatura" (vazio = o nome; até 60, sem asterisco, erro inline e "Salvar" desabilitado), prévia em bolha e o texto `*Nome:*`; salvo com toast "Assinatura salva". Toggle "Som de novas mensagens". Carregando (skeleton) e erro ("Não foi possível carregar o perfil." + "Tentar de novo").
 - **Empresa** (admin): toggle "Assinar mensagens por padrão", com toast ao salvar; erro volta o toggle e mostra toast.
 - **Usuários**: lista com nome, e-mail, papel e status (convite pendente / ativo). Convidar abre um dialog. Estados: convidando, convite recusado (409), lista com um usuário só ("Você é o único usuário. Convide sua equipe.").
 - **Tags**: lista com cor e nome, renomear inline e excluir com confirmação. Vazio: "Nenhuma tag ainda. Tags são criadas no painel do lead."
 - **Funis**: lista de funis com etapas e uso (quantos leads e conexões). Excluir é bloqueado quando há leads ou conexão, com explicação.
 - **Carregando / erro**: aplica em cada seção.
+
+## 10. Automações — lista (`/automacoes`)
+- **Padrão (`automacoes.editar`)**: aplica. Cabeçalho "N automações" com "Nova automação". Busca pelo nome (ignora acento) e filtro de status (Todos, Ativa, Pausada, Rascunho, Precisa de revisão). Uma seção recolhível por grupo, em ordem alfabética, com contagem; "Sem grupo" fica por último. Cada linha mostra o nome, o gatilho em texto curto ("Entrou em Novo · Atendimento"), os selos (Ativa verde, Pausada cinza com ícone, Rascunho contorno, "Precisa de revisão" âmbar, "Alterações não publicadas" azul), "editada 08/12 13:54" e o menu.
+- **Menu da linha**: aplica. Duplicar (toast "Cópia criada" com Abrir), Mover para grupo (com "Novo grupo…"), Pausar/Ativar e Excluir. Ativar fica desabilitado com a dica "Publique no editor antes" num fluxo nunca publicado. Excluir fica desabilitado com "Pause antes de excluir" num fluxo ativo; nos outros casos pede confirmação ("As execuções em andamento serão canceladas.").
+- **Menu do grupo**: aplica. Renomear (dialog) e Excluir, que confirma com "Os N fluxos vão para Sem grupo." ("O fluxo vai…" / "O grupo está vazio.").
+- **Grupo recolhido**: aplica. Fica guardado no navegador (localStorage).
+- **Grupo vazio**: aplica (sem filtro): "Nenhuma automação neste grupo".
+- **Vazio, primeira vez**: aplica. "Nenhuma automação ainda", com explicação curta e, com `automacoes.editar`, "Nova automação".
+- **Vazio por filtro**: aplica. "Nenhuma automação encontrada" com "Limpar filtros"; a barra mostra "N de M · Limpar".
+- **Carregando**: aplica (skeleton de 2 seções × 4 linhas). **Erro**: aplica ("Não foi possível carregar as automações." + "Tentar de novo").
+- **Nome longo**: aplica. Trunca em 1 linha e mostra tooltip só quando está cortado. **Muitas**: aplica (rolagem da área de seções).
+- **Tempo real**: aplica. Mudanças de outra pessoa (status, grupos, rascunho) atualizam a lista sozinhas. Exclusão de grupo que não está na tela (de outra conta) é ignorada.
+- **Cargo**: aplica. A tela exige `automacoes.ver`: sem ela, Automações some do menu e `/automacoes` volta para a primeira tela permitida, com o aviso "Seu cargo não dá acesso a essa tela.". Só com `automacoes.ver` (ex.: Supervisor): vê todos os fluxos, grupos, selos, filtro de status, gatilho e data, sem "Nova automação", sem os menus da linha e do grupo, e a linha não abre o editor. `automacoes.editar` libera criar, editar, publicar, pausar/ativar, duplicar, mover, excluir e os grupos.
+- **Celular**: aplica. Busca e filtro quebram em duas linhas; a data some; os selos ficam.
+
+## 11. Nova automação (dialog)
+- **Padrão**: aplica. Nome, Gatilho (5 cartões em 2 colunas, cada um com uma frase) e Grupo opcional (select com "Sem grupo" + "Criar grupo" inline).
+- **Erros inline**: aplica. "Dê um nome", "Escolha um gatilho", "Já existe um grupo com esse nome" (conferido antes, e de novo se a API recusar).
+- **Criando**: aplica. Spinner no Criar sem mudar de largura; ao terminar, abre o editor.
+- **Falha da API**: aplica. Aviso de erro no dialog, que continua aberto com os campos preenchidos.
+
+## 12. Editor de automação (`/automacoes/:id`)
+- **Padrão**: aplica. Barra do topo (voltar, nome editável, grupo, status, "Alterações não publicadas", indicador de salvamento, Opções, Pausar/Ativar, Publicar). Paleta à esquerda (232 px, grupos Ações e Controle, arrastar ou clicar). Canvas com zoom, ajustar à tela e minimapa. Painel à direita (340 px).
+- **Nada selecionado**: aplica. O painel mostra o resumo do fluxo (gatilho, reentrada, saídas, botão "Reentrada e saídas") e a configuração do gatilho.
+- **Nó selecionado**: aplica. O painel mostra o formulário do nó e o botão de remover (o gatilho não se remove).
+- **Fluxo só com o gatilho**: aplica. Dica "Arraste uma ação da esquerda para começar".
+- **Ligação recusada**: aplica. Toast explicando: ciclo, saída já ligada, ligação para o gatilho, nó nele mesmo.
+- **Salvamento**: aplica. "Salvando…", "Salvo às 13:54", "Não salvo" com "Tentar de novo", "Sem conexão: as alterações serão salvas quando voltar". O salvamento automático espera cerca de 800 ms. "Sem conexão" só quando o navegador está offline; servidor fora do ar ou sem resposta com o navegador online é "Não salvo · Tentar de novo", com nova tentativa automática (2 s, 4 s, 8 s… até 1 min).
+- **Editar durante a publicação**: aplica. O salvamento automático espera a publicação terminar; o que foi editado nesse tempo fica na tela e é salvo depois, sem conflito.
+- **Releitura com erro**: aplica. Com o editor aberto, só um toast ("Não foi possível atualizar a automação…"); o editor, o desfazer e as alterações continuam. A tela de erro só aparece quando nada foi carregado ainda.
+- **Renomeada por outra pessoa**: aplica. O nome no topo muda sozinho, a menos que haja edição do nome ainda não salva.
+- **Conflito**: aplica. Faixa "Fulano alterou este fluxo agora. Suas últimas alterações não foram salvas." com Recarregar e Manter o meu.
+- **Publicar**: aplica. Destacado quando há alterações; desabilitado sem rede ou em conflito; spinner; toast "Versão N publicada". Com erro, os nós afetados ficam com borda vermelha e ícone, e uma faixa "N problemas impedem a publicação" lista os itens; clicar num item centraliza o nó.
+- **Referência quebrada**: aplica, mesmo antes de publicar. O nó mostra "Etapa excluída: escolha outra" (e equivalentes para tag, pessoa e conexão).
+- **Pausada**: aplica. Faixa "Pausada. Nenhum lead novo entra; os que estão no fluxo ficam parados."
+- **Sair com alteração pendente**: aplica. Salva antes de sair; se não conseguir, pergunta "Sair sem salvar?". Confirmado, nada mais é enviado (nem a nova tentativa automática). Saindo sem pergunta, vai no máximo um envio final, sem novas tentativas (se um envio estava em voo, o que mudou durante ele vai nesse envio final). Voltar durante a publicação espera ela terminar e salva com a base nova. Fechar a aba avisa pelo navegador.
+- **Reabrir**: aplica. Cada abertura relê o fluxo do servidor (sem cache de uma visita anterior), com skeleton enquanto carrega.
+- **Não encontrada**: aplica. "Automação não encontrada" com Voltar.
+- **Carregando**: aplica (skeleton da barra, da paleta, de um nó e do painel). **Erro**: aplica ("Não foi possível abrir a automação." + "Tentar de novo").
+- **Celular (< 1024 px)**: aplica. "Abra no computador para editar este fluxo" com Voltar.
+- **Cargo**: aplica. Sem `automacoes.ver`, volta para a primeira tela permitida, com aviso; com `automacoes.ver` e sem `automacoes.editar`, é levado para a lista (não há editor só de leitura).
+- **Mídia na mensagem**: aplica. Enviando, falhou (com tentar de novo) e pronto (prévia, Trocar, remover).
+
+## 13. Configurações → Horário comercial (`automacoes.editar`)
+- **Padrão**: aplica. Uma linha por dia com chave Aberto/Fechado e faixas de horário (seleção a cada 30 min, até 24:00), "+ Faixa", "Horário de Brasília" e Salvar no rodapé.
+- **Nunca configurado**: aplica. Aviso "Sem horário definido: as automações consideram sempre aberto", com seg–sex 08:00–18:00 pré-preenchidos.
+- **Tudo fechado**: aplica (aviso no mesmo tom).
+- **Erros**: aplica. Fim antes do início e faixas sobrepostas, marcados na faixa, depois da primeira alteração ou ao salvar; "Corrija os horários marcados." no rodapé.
+- **Salvando / salvo / erro**: aplica ("Salvo às 13:54", toast "Horário salvo", aviso de erro).
+- **Carregando**: aplica (7 linhas). **Cargo**: só com `automacoes.editar`; sem ela a seção não aparece e `/configuracoes/horario` volta com aviso.
 
 ## Em aberto
 1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.

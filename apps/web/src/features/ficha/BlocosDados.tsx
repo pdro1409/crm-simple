@@ -168,7 +168,7 @@ export function BlocoPessoal({ lead }: { lead: LeadDetalhe }) {
 /** Mensagem do 409 `documento_duplicado`, com link para o lead que já tem o documento. */
 export function ErroDocumentoDuplicado({ erro }: { erro: unknown }) {
   if (!(erro instanceof ApiError) || erro.codigo !== 'documento_duplicado') return null
-  const leadId = typeof erro.extra.leadId === 'string' ? erro.extra.leadId : null
+  const leadId = typeof erro.dados.leadId === 'string' ? erro.dados.leadId : null
   const tipo = erro.message.includes('CNPJ') ? 'CNPJ' : 'CPF'
   return (
     <span>

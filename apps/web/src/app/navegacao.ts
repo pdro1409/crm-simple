@@ -1,4 +1,4 @@
-import { KanbanSquare, MessageSquare, Settings, Users, type LucideIcon } from 'lucide-react'
+import { KanbanSquare, MessageSquare, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
 import { secoesDoCargo, secoesPermitidas } from '@/features/config/secoes'
 
@@ -9,6 +9,7 @@ const ITENS: (ItemNavegacao & { chave: Chave | null })[] = [
   { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare, chave: 'mensagens.ver' },
   { to: '/funil', rotulo: 'Funil', icone: KanbanSquare, chave: 'funil.ver' },
   { to: '/leads', rotulo: 'Leads', icone: Users, chave: 'leads.ver' },
+  { to: '/automacoes', rotulo: 'Automações', icone: Workflow, chave: 'automacoes.ver' },
   { to: '/configuracoes', rotulo: 'Configurações', icone: Settings, chave: null },
 ]
 
