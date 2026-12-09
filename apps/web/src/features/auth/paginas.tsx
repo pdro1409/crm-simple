@@ -21,7 +21,9 @@ import {
 import { MolduraAuth } from './MolduraAuth'
 import { sair, useNomeConta, useSessao } from './sessao'
 
-const classeLink = 'font-medium text-primaria-texto underline-offset-4 hover:underline'
+// No toque, 44 px de área (a margem negativa evita empurrar o layout).
+const classeLink =
+  'font-medium text-primaria-texto underline-offset-4 hover:underline pointer-coarse:-my-3 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
 
 function Aviso({ children }: { children: React.ReactNode }) {
   return (

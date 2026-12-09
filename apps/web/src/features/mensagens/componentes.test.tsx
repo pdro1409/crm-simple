@@ -42,7 +42,7 @@ describe('FiltrosInbox', () => {
   it('busca e limpar busca', async () => {
     const aoMudar = vi.fn()
     render(<FiltrosControlado aoMudar={aoMudar} />)
-    await userEvent.type(screen.getByLabelText('Buscar por nome ou telefone'), 'ana')
+    await userEvent.type(screen.getByLabelText('Buscar por nome, telefone, e-mail ou CPF'), 'ana')
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'ana' }))
     await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }))
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: '' }))
@@ -91,6 +91,24 @@ describe('ItemConversa', () => {
     expect(screen.getByText('+1')).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute('href', '/mensagens/cv1')
   })
+
+  it('prévia sem os marcadores do WhatsApp, só texto (sem formatar)', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ul>
+          <ItemConversa
+            conversa={{ ...conversa, previa: 'O *frete é grátis* e _rápido_' }}
+            selecionada={false}
+            agora={new Date(2026, 11, 8, 15, 0)}
+            tags={[]}
+          />
+        </ul>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('O frete é grátis e rápido')).toBeInTheDocument()
+    expect(container.querySelector('strong, em')).toBeNull()
+    expect(container.textContent).not.toContain('*')
+  })
 })
 
 const msg = (extra: Partial<MensagemVista>): MensagemVista => ({
@@ -108,6 +126,10 @@ const msg = (extra: Partial<MensagemVista>): MensagemVista => ({
   externo_id: null,
   enviado_por: null,
   erro: null,
+  assinatura: null,
+  responde_a_id: null,
+  citacao_externo_id: null,
+  citacao_previa: null,
   criado_em: new Date(2026, 11, 8, 10, 30).toISOString(),
   tentado_em: new Date(2026, 11, 8, 10, 30).toISOString(),
   ...extra,
@@ -122,6 +144,16 @@ describe('Bolha', () => {
   ] as const)('status %s', (status, rotulo) => {
     render(<Bolha mensagem={msg({ status })} />)
     expect(screen.getByLabelText(rotulo)).toBeInTheDocument()
+  })
+
+  it('formata texto no estilo WhatsApp, nas duas direções e na legenda', () => {
+    const { rerender, container } = render(<Bolha mensagem={msg({ texto: '*oi* _tudo_ bem?' })} />)
+    expect(container.querySelector('strong')).toHaveTextContent('oi')
+    expect(container.querySelector('em')).toHaveTextContent('tudo')
+    rerender(<Bolha mensagem={msg({ direcao: 'entrada', origem: 'lead', status: 'recebida', texto: 'veja www.site.com' })} />)
+    expect(screen.getByRole('link', { name: 'www.site.com' })).toHaveAttribute('href', 'https://www.site.com/')
+    rerender(<Bolha mensagem={msg({ tipo: 'documento', midia_path: null, midia_nome: 'a.pdf', texto: '~velho~' })} />)
+    expect(container.querySelector('s')).toHaveTextContent('velho')
   })
 
   it('falhou mostra erro e Reenviar', async () => {

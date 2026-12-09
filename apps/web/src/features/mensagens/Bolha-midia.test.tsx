@@ -43,6 +43,10 @@ const msg = (extra: Partial<MensagemVista>): MensagemVista => ({
   externo_id: null,
   enviado_por: null,
   erro: null,
+  assinatura: null,
+  responde_a_id: null,
+  citacao_externo_id: null,
+  citacao_previa: null,
   criado_em: '2026-12-08T10:00:00+00:00',
   tentado_em: '2026-12-08T10:00:00+00:00',
   ...extra,
@@ -65,6 +69,9 @@ describe('mídia com URL assinada', () => {
     await waitFor(() => expect(container.querySelector('audio')).toHaveAttribute('src', 'https://storage.test/u1'))
     fireEvent.error(container.querySelector('audio')!)
     await waitFor(() => expect(container.querySelector('audio')).toHaveAttribute('src', 'https://storage.test/u2'))
+    fireEvent.error(container.querySelector('audio')!)
+    expect(await screen.findByText('Não foi possível tocar o áudio')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Baixar' })).toBeInTheDocument()
   })
 
   it('documento pede a URL (como anexo) só no clique', async () => {

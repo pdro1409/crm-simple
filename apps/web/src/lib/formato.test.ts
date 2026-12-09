@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dataCompleta,
   descreverMovimento,
   duracao,
   formatarTelefone,
@@ -38,6 +39,17 @@ describe('nomeOuTelefone e iniciais', () => {
     expect(iniciais('Pedro')).toBe('P')
     expect(iniciais('(11) 98765-4321')).toBe('#')
     expect(iniciais('')).toBe('?')
+  })
+
+  it('iniciais por grafema, ignorando emoji e símbolos', () => {
+    expect(iniciais('Juliana 🌸')).toBe('J')
+    expect(iniciais('🌸 Juliana Prado')).toBe('JP')
+    expect(iniciais('Ana 💼 Souza ✨')).toBe('AS')
+    expect(iniciais('Érica — Loja')).toBe('ÉL')
+    expect(iniciais('E\u0301rica Lima')).toBe('ÉL')
+    expect(iniciais('🌸🌸')).toBe('?')
+    expect(iniciais('—')).toBe('—')
+    expect(iniciais('João (Vendas)')).toBe('JV')
   })
 })
 
@@ -153,5 +165,25 @@ describe('tempoCurto (último contato no card)', () => {
     expect(tempoCurto(null, agora)).toBe('')
     expect(tempoCurto('não é data', agora)).toBe('')
     expect(tempoCurto(new Date(agora.getTime() + 60_000), agora)).toBe('agora')
+  })
+})
+
+describe('dataCompleta', () => {
+  it('dd/MM/yyyy', () => {
+    expect(dataCompleta(new Date(2026, 11, 8, 23, 59))).toBe('08/12/2026')
+    expect(dataCompleta('não é data')).toBe('')
+  })
+})
+
+describe('descreverMovimento (eventos da ficha)', () => {
+  const base = { motivo: null, para_etapa_nome: null, usuario_id: 'u' }
+  it('dado alterado, documento revelado, telefones e anotações, sem valores', () => {
+    expect(descreverMovimento({ ...base, tipo: 'dado_alterado', campo: 'email' }, 'Maria')).toBe('Maria alterou o e-mail')
+    expect(descreverMovimento({ ...base, tipo: 'documento_revelado', campo: 'cpf' }, 'Maria')).toBe('Maria revelou o CPF')
+    expect(descreverMovimento({ ...base, tipo: 'documento_revelado', campo: 'cnpj' }, 'Maria')).toBe('Maria revelou o CNPJ')
+    expect(descreverMovimento({ ...base, tipo: 'anotacao_adicionada', campo: null }, 'Maria')).toBe(
+      'Maria adicionou uma anotação',
+    )
+    expect(descreverMovimento({ ...base, tipo: 'telefone_removido', campo: null }, null)).toBe('Alguém removeu um telefone')
   })
 })

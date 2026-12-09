@@ -1,5 +1,4 @@
 import type { KeyboardEvent, SyntheticEvent } from 'react'
-import { useNavigate } from 'react-router'
 import { MoreHorizontal, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -9,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
 import type { Conexao, Etapa, Funil, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { SeloAniversario } from '../ficha/SeloAniversario'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, dataCadastro } from './filtros'
 import type { LinhaLeadDados } from './hooks'
@@ -38,15 +38,13 @@ const COLUNAS = [
 
 const VAZIO = <span className="text-texto-3">—</span>
 
-/** O que a linha oferece além de abrir a conversa. */
+/** O que a linha oferece além de abrir a ficha. */
 export type AcoesLinha = {
-  /** `mensagens.ver`: clicar na linha abre a conversa. */
-  podeAbrir: boolean
   /** `leads.excluir`: coluna de ações com "Excluir lead". */
   aoExcluir?: (lead: LinhaLeadDados, nome: string) => void
 }
 
-const ACOES_PADRAO: AcoesLinha = { podeAbrir: true }
+const ACOES_PADRAO: AcoesLinha = {}
 
 export function TabelaLeads({
   itens,
@@ -55,9 +53,12 @@ export function TabelaLeads({
   agora,
   acoes = ACOES_PADRAO,
   className,
+  aoAbrir,
 }: {
   itens: LinhaLeadDados[]
   mapas: MapasLeads
+  /** Abre a ficha do lead. */
+  aoAbrir: (leadId: string) => void
   /** Mostra 10 linhas de esqueleto no lugar dos itens. */
   carregando?: boolean
   agora?: Date
@@ -66,7 +67,7 @@ export function TabelaLeads({
 }) {
   const comAcoes = Boolean(acoes.aoExcluir)
   return (
-    <Table className={cn('min-w-[1080px] table-fixed text-[13px]', className)}>
+    <Table className={cn('min-w-[1200px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
         <TableRow className="hover:bg-transparent">
           {COLUNAS.map((c, i) => (
@@ -88,7 +89,7 @@ export function TabelaLeads({
       <TableBody>
         {carregando
           ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} comAcoes={comAcoes} />)
-          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} />)}
+          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} aoAbrir={aoAbrir} />)}
       </TableBody>
     </Table>
   )
@@ -101,43 +102,36 @@ export function LinhaLead({
   mapas,
   agora,
   acoes = ACOES_PADRAO,
+  aoAbrir,
 }: {
   lead: LinhaLeadDados
   mapas: MapasLeads
   agora?: Date
   acoes?: AcoesLinha
+  aoAbrir: (leadId: string) => void
 }) {
-  const navigate = useNavigate()
   const conversa = conversaMaisRecente(lead.conversas)
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
   const etapa = mapas.etapas.get(lead.etapa_id)
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const responsavel = conversa?.responsavel_id ? mapas.membros.get(conversa.responsavel_id) : undefined
   const conexao = conversa ? mapas.conexoes.get(conversa.conexao_id) : undefined
-  const destino = conversa && acoes.podeAbrir ? `/mensagens/${conversa.id}` : null
 
-  function abrir() {
-    if (destino) void navigate(destino)
-  }
   function aoTeclar(e: KeyboardEvent<HTMLTableRowElement>) {
-    if (e.key === 'Enter' && destino) {
+    if (e.key === 'Enter') {
       e.preventDefault()
-      abrir()
+      aoAbrir(lead.id)
     }
   }
 
   return (
     <TableRow
-      onClick={destino ? abrir : undefined}
-      onKeyDown={destino ? aoTeclar : undefined}
-      tabIndex={destino ? 0 : undefined}
-      aria-label={destino ? `Abrir conversa de ${nome}` : undefined}
-      data-sem-conversa={destino ? undefined : ''}
-      className={cn(
-        'h-[52px] border-borda hover:bg-hover',
-        destino &&
-          'cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria',
-      )}
+      onClick={() => aoAbrir(lead.id)}
+      onKeyDown={aoTeclar}
+      tabIndex={0}
+      aria-label={`Abrir ficha de ${nome}`}
+      data-sem-conversa={conversa ? undefined : ''}
+      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
     >
       <TableCell className="pl-5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -150,6 +144,7 @@ export function LinhaLead({
           <span className="truncate font-medium text-texto" title={nome}>
             {nome}
           </span>
+          <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} agora={agora} />
         </div>
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</TableCell>

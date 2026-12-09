@@ -7,11 +7,13 @@ import { autenticar, exigirMembro } from './auth.js';
 import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
 import { ErroApi } from './erros.js';
 import { descreverErro, logConsole } from './log.js';
+import { rotasAgendadas } from './rotas/agendadas.js';
 import { rotasAutomacoes } from './rotas/automacoes.js';
 import { rotasCargos } from './rotas/cargos.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
+import { rotasFichaLead } from './rotas/ficha-lead.js';
 import { rotasFunis } from './rotas/funis.js';
 import { rotasLeads } from './rotas/leads.js';
 import { rotasTags } from './rotas/tags.js';
@@ -108,7 +110,25 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conversas/:id/midia', limiteMidia);
   api.post('/automacoes/midia', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
+  // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
+  // tem contador separado: buscar (o web guarda o resultado por termo na sessão) não gasta o do revelar.
+  const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
+  api.post('/leads/:id/documento/revelar', limiteDocumento);
+  api.post('/leads/busca-documento', limitador(limites.buscaDocumentoPorMinuto, MINUTO, chaveUsuario));
+  // Gravar o documento também conta (mesmo contador): senão o 409 documento_duplicado viraria um oráculo de CPFs.
+  api.patch('/leads/:id', (req, res, next) => {
+    const corpo: unknown = req.body;
+    if (corpo && typeof corpo === 'object' && 'documento' in corpo) {
+      limiteDocumento(req, res, next);
+      return;
+    }
+    next();
+  });
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
+  api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
+  const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
+  api.post('/conversas/:id/agendadas', limiteAgendadas);
+  api.post('/agendadas/:id/enviar-agora', limiteAgendadas);
   // Disparo manual: cada um vira um evento e, depois, mensagens; limite próprio por usuário e por conta.
   api.post(
     '/leads/:id/automacoes/:automacaoId/disparar',
@@ -120,6 +140,8 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasCargos(deps));
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
+  api.use(rotasAgendadas(deps));
+  api.use(rotasFichaLead(deps));
   api.use(rotasLeads(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));

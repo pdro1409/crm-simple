@@ -118,7 +118,19 @@ describe('filtroBuscaLeads', () => {
   })
 
   it('tira os caracteres que quebram o `or` do PostgREST', () => {
-    expect(filtroBuscaLeads('ana,telefone.eq.1')).toBe('nome.ilike.*ana telefone eq 1*')
+    expect(filtroBuscaLeads('ana,telefone.eq.1')).toBe('nome.ilike.*ana telefone eq 1*,email.ilike.*anatelefone_eq_1*')
+  })
+
+  it('acha por e-mail (o ponto vira o curinga "_") e pelo id do lead achado pelo CPF', () => {
+    expect(filtroBuscaLeads('maria@example.test')).toBe('nome.ilike.*maria@example test*,email.ilike.*maria@example_test*')
+    const id = '00000000-0000-0000-0000-000000000001'
+    // Texto que é CPF/CNPJ não vira filtro de nome: o id do lead achado pela API e o telefone com os dígitos.
+    expect(filtroBuscaLeads('384.719.265-55', id)).toBe(`id.eq.${id},telefone.like.*38471926555*`)
+    expect(filtroBuscaLeads('11.222.333/0001-81', id)).toBe(`id.eq.${id},telefone.like.*11222333000181*`)
+    // Sem lead achado (ou ainda buscando), só o telefone: um celular que bate com o DV continua achado.
+    expect(filtroBuscaLeads('38471926555')).toBe('telefone.like.*38471926555*')
+    expect(filtroBuscaLeads('11987654374')).toBe('telefone.like.*11987654374*')
+    expect(filtroBuscaLeads('', 'nao-e-uuid')).toBeNull()
   })
 })
 

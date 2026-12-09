@@ -50,6 +50,12 @@ const MENSAGENS: Record<string, string> = {
   faixas_sobrepostas: 'Há faixas de horário sobrepostas no mesmo dia.',
   grafo_invalido: 'O fluxo é inválido.',
   versao_imutavel: 'Uma versão publicada não pode ser alterada.',
+  citacao_invalida: 'A mensagem citada não pode ser respondida.',
+  telefone_inexistente: 'Telefone não encontrado.',
+  anotacao_inexistente: 'Anotação não encontrada.',
+  limite_telefones: 'O lead já tem 10 telefones extras.',
+  sem_permissao: 'Sem permissão para esta ação.',
+  dados_invalidos: 'Dados inválidos.',
   cargo_inexistente: 'Cargo não encontrado.',
   cargo_sistema: 'O cargo Administrador não pode ser alterado nem excluído.',
   chave_invalida: 'Permissão desconhecida.',
@@ -61,6 +67,7 @@ const MENSAGENS: Record<string, string> = {
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {
+  '42501': { status: 403, codigo: 'proibido', mensagem: 'Sem permissão para esta ação.' },
   P0002: { status: 404, codigo: 'nao_encontrado', mensagem: 'Não encontrado.' },
   '22023': { status: 422, codigo: 'parametro_invalido', mensagem: 'Parâmetro inválido.' },
   '22P02': { status: 422, codigo: 'parametro_invalido', mensagem: 'Parâmetro inválido.' },

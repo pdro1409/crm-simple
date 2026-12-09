@@ -136,7 +136,7 @@ describe('LeadsPagina', () => {
   it('busca vai para a URL depois do debounce e volta para a página 1', async () => {
     useLeads.mockReturnValue(resultado({ data: { itens: [lead(1)], total: 120, foraDoFim: false } }))
     renderizar('/leads?pagina=3')
-    await userEvent.type(screen.getByLabelText('Buscar por nome ou telefone'), 'ana')
+    await userEvent.type(screen.getByLabelText('Buscar por nome, telefone, e-mail ou CPF'), 'ana')
     expect(url()).toBe('?pagina=3')
     await vi.waitFor(() => expect(url()).toBe('?q=ana'))
   })

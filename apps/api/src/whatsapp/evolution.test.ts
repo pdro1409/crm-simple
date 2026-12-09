@@ -74,6 +74,66 @@ describe('provedor Evolution v2', () => {
     ]);
   });
 
+  it('responder: manda quoted { key: { id, remoteJid, fromMe }, message: { conversation } } em texto, mídia e áudio', async () => {
+    const { f, chamadas } = fetchFalso({});
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    const citacao = { externoId: 'ORIG-1', fromMe: false, texto: 'qual o preço?' };
+    await p.enviarTexto('5511987654321', 'R$ 10', citacao);
+    await p.enviarMidia(
+      '5511987654321',
+      { tipo: 'imagem', base64: 'QQ==', mime: 'image/png', nomeArquivo: 'a.png', legenda: 'foto' },
+      { ...citacao, fromMe: true },
+    );
+    await p.enviarAudio('5511987654321', 'QQ==', citacao);
+    await p.enviarTexto('5511987654321', 'sem citar', null);
+    const quoted = (fromMe: boolean) => ({
+      key: { id: 'ORIG-1', remoteJid: '5511987654321@s.whatsapp.net', fromMe },
+      message: { conversation: 'qual o preço?' },
+    });
+    expect(chamadas.map((c) => c.corpo)).toEqual([
+      { number: '5511987654321', text: 'R$ 10', quoted: quoted(false) },
+      {
+        number: '5511987654321',
+        mediatype: 'image',
+        mimetype: 'image/png',
+        media: 'QQ==',
+        fileName: 'a.png',
+        caption: 'foto',
+        quoted: quoted(true),
+      },
+      { number: '5511987654321', audio: 'QQ==', encoding: true, quoted: quoted(false) },
+      { number: '5511987654321', text: 'sem citar' },
+    ]);
+  });
+
+  it('envia vídeo como mediatype video', async () => {
+    const { f, chamadas } = fetchFalso({ 'POST /message/sendMedia/minha%20loja': { corpo: { key: { id: 'V1' } } } });
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    expect(
+      await p.enviarMidia('5511987654321', { tipo: 'video', base64: 'QQ==', mime: 'video/mp4', nomeArquivo: 'v.mp4', legenda: null }),
+    ).toEqual({ externoId: 'V1' });
+    expect(chamadas[0]!.corpo).toMatchObject({ mediatype: 'video', mimetype: 'video/mp4', caption: '' });
+  });
+
+  it('reage com sendReaction: key da mensagem alvo e reaction (vazio remove)', async () => {
+    const { f, chamadas } = fetchFalso({ 'POST /message/sendReaction/minha%20loja': { corpo: { key: { id: 'R1' } } } });
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    await p.enviarReacao({ numero: '5511987654321', fromMe: false, externoId: 'ABC' }, '👍');
+    await p.enviarReacao({ numero: '5511987654321', fromMe: true, externoId: 'DEF' }, '');
+    expect(chamadas.map((c) => [c.metodo, new URL(c.url).pathname, c.corpo])).toEqual([
+      [
+        'POST',
+        '/message/sendReaction/minha%20loja',
+        { key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe: false, id: 'ABC' }, reaction: '👍' },
+      ],
+      [
+        'POST',
+        '/message/sendReaction/minha%20loja',
+        { key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe: true, id: 'DEF' }, reaction: '' },
+      ],
+    ]);
+  });
+
   it('configura o webhook com os eventos, base64 desligado e o token no header', async () => {
     const { f, chamadas } = fetchFalso({});
     await criarProvedorEvolution(dados, opcoes(f)).configurarWebhook('https://api.example.test/webhooks/evolution/x?token=t', 't');

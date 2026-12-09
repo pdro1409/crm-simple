@@ -237,7 +237,8 @@ function LinhaEtapa({ etapa, cor, outras, unica }: { etapa: Etapa; cor: string; 
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'relative flex items-center gap-2 rounded-ui border border-borda bg-superficie p-1.5',
+        // Estreito (celular): tipo e lixeira descem para uma segunda linha, à direita, e o nome fica inteiro.
+        'relative flex flex-wrap items-center justify-end gap-2 rounded-ui border border-borda bg-superficie p-1.5',
         isDragging && 'z-10 shadow-flutuante',
       )}
     >
@@ -258,7 +259,7 @@ function LinhaEtapa({ etapa, cor, outras, unica }: { etapa: Etapa; cor: string; 
       />
       <Input
         aria-label={`Nome da etapa ${etapa.nome}`}
-        className="h-8 min-w-0"
+        className="h-8 min-w-0 flex-1 basis-32"
         value={nome}
         maxLength={60}
         onChange={(e) => setNome(e.target.value)}
@@ -266,7 +267,7 @@ function LinhaEtapa({ etapa, cor, outras, unica }: { etapa: Etapa; cor: string; 
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
       <Select value={etapa.tipo} onValueChange={(v) => editar.mutate({ id: etapa.id, tipo: v as EtapaTipo })}>
-        <SelectTrigger aria-label={`Tipo da etapa ${etapa.nome}`} className="h-8 w-28 shrink-0">
+        <SelectTrigger aria-label={`Tipo da etapa ${etapa.nome}`} className="h-8 w-32 shrink-0">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

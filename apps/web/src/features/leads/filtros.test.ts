@@ -26,6 +26,10 @@ class Fake implements ConsultaLeads<Fake> {
     this.chamadas.push(['gte', c, v])
     return this
   }
+  in(c: string, v: number[]) {
+    this.chamadas.push(['in', c, v])
+    return this
+  }
   or(f: string) {
     this.chamadas.push(['or', f])
     return this
@@ -60,7 +64,7 @@ describe('aplicarFiltrosLeads', () => {
 
   it('busca por nome', () => {
     const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '  Maria  ' }, AGORA)
-    expect(filtrosDe(q)).toEqual([['or', 'nome.ilike.*Maria*']])
+    expect(filtrosDe(q)).toEqual([['or', 'nome.ilike.*Maria*,email.ilike.*maria*']])
   })
 
   it('busca com dígitos procura também no telefone', () => {
@@ -70,7 +74,7 @@ describe('aplicarFiltrosLeads', () => {
 
   it('saneia caracteres que quebram o or do PostgREST', () => {
     const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: 'ana,(silva)*' }, AGORA)
-    expect(filtrosDe(q)).toEqual([['or', 'nome.ilike.*ana silva*']])
+    expect(filtrosDe(q)).toEqual([['or', 'nome.ilike.*ana silva*,email.ilike.*anasilva*']])
   })
 
   it('busca só com caracteres reservados não filtra', () => {
@@ -101,14 +105,14 @@ describe('aplicarFiltrosLeads', () => {
   it('combina todos os filtros antes da ordenação', () => {
     const q = aplicarFiltrosLeads(
       new Fake(),
-      { busca: 'João', funilId: null, etapaId: 'e1', tagId: 't1', periodo: 'hoje', ordem: 'ultima_mensagem' },
+      { busca: 'João', funilId: null, etapaId: 'e1', tagId: 't1', periodo: 'hoje', aniversario: 'todos', ordem: 'ultima_mensagem' },
       AGORA,
     )
     expect(q.chamadas).toEqual([
       ['eq', 'etapa_id', 'e1'],
       ['eq', 'filtro.tag_id', 't1'],
       ['gte', 'criado_em', new Date(2026, 11, 8).toISOString()],
-      ['or', 'nome.ilike.*João*'],
+      ['or', 'nome.ilike.*João*,email.ilike.*joão*'],
       ...ORDEM_PADRAO,
     ])
   })
@@ -191,22 +195,83 @@ describe('conversaMaisRecente', () => {
 
 describe('URL', () => {
   it('ida e volta', () => {
-    const f = { busca: 'ana', funilId: null, etapaId: 'e1', tagId: 't1', periodo: '30d' as const, ordem: 'cadastro' as const }
+    const f = {
+      busca: 'ana',
+      funilId: null,
+      etapaId: 'e1',
+      tagId: 't1',
+      periodo: '30d' as const,
+      aniversario: 'semana' as const,
+      ordem: 'cadastro' as const,
+    }
     const p = urlDosFiltros(f, 3)
     expect(filtrosDaUrl(p)).toEqual({ filtros: f, pagina: 3 })
   })
   it('padrões não poluem a URL e valores inválidos caem no padrão', () => {
     expect(urlDosFiltros(FILTROS_INICIAIS, 1).toString()).toBe('')
-    expect(filtrosDaUrl(new URLSearchParams('periodo=x&ordem=y&pagina=-2'))).toEqual({ filtros: FILTROS_INICIAIS, pagina: 1 })
+    expect(filtrosDaUrl(new URLSearchParams('periodo=x&aniv=z&ordem=y&pagina=-2'))).toEqual({
+      filtros: FILTROS_INICIAIS,
+      pagina: 1,
+    })
   })
   it('filtrosAtivos ignora a ordenação', () => {
     expect(filtrosAtivos({ ...FILTROS_INICIAIS, ordem: 'cadastro' })).toBe(false)
     expect(filtrosAtivos({ ...FILTROS_INICIAIS, periodo: 'hoje' })).toBe(true)
+    expect(filtrosAtivos({ ...FILTROS_INICIAIS, aniversario: 'mes' })).toBe(true)
+  })
+})
+
+describe('filtro de aniversariantes (data de São Paulo)', () => {
+  const md = (f: Fake) => f.chamadas.find(([m]) => m === 'in')
+  it('hoje: só o código do dia', () => {
+    // 09/12/2026 02:00 UTC = 08/12 23:00 em São Paulo.
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, aniversario: 'hoje' }, new Date('2026-12-09T02:00:00Z'))
+    expect(md(q)).toEqual(['in', 'aniversario_md', [1208]])
+  })
+  it('esta semana: domingo a sábado, atravessando o mês', () => {
+    // Quarta, 30/12/2026 em São Paulo: semana de 27/12 a 02/01.
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, aniversario: 'semana' }, new Date('2026-12-30T15:00:00Z'))
+    expect(md(q)).toEqual(['in', 'aniversario_md', [1227, 1228, 1229, 1230, 1231, 101, 102]])
+  })
+  it('este mês: o mês inteiro', () => {
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, aniversario: 'mes' }, new Date('2026-04-10T15:00:00Z'))
+    const codigos = md(q)![2] as number[]
+    expect(codigos[0]).toBe(401)
+    expect(codigos.at(-1)).toBe(430)
+  })
+  it('29/02 entra em 28/02 nos anos não bissextos', () => {
+    const naoBissexto = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, aniversario: 'hoje' }, new Date('2027-02-28T15:00:00Z'))
+    expect(md(naoBissexto)).toEqual(['in', 'aniversario_md', [228, 229]])
+    const bissexto = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, aniversario: 'hoje' }, new Date('2028-02-28T15:00:00Z'))
+    expect(md(bissexto)).toEqual(['in', 'aniversario_md', [228]])
   })
 })
 
 describe('dataCadastro', () => {
   it('formata dd/mm/aaaa', () => {
     expect(dataCadastro(new Date(2026, 11, 8, 13, 54).toISOString())).toBe('08/12/2026')
+  })
+})
+
+describe('busca por CPF/CNPJ', () => {
+  it('o documento nunca vai para ?q= da URL; nome e telefone vão', () => {
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '384.719.265-55' }, 1).has('q')).toBe(false)
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11222333000181' }, 1).has('q')).toBe(false)
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: 'Maria' }, 1).get('q')).toBe('Maria')
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11 98765-4321' }, 1).get('q')).toBe('11 98765-4321')
+  })
+
+  it('texto que é documento não vira filtro de nome: o id do lead achado e o telefone com os dígitos', () => {
+    const id = '00000000-0000-0000-0000-000000000001'
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '384.719.265-55' }, AGORA, id)
+    expect(JSON.stringify(q.chamadas)).not.toContain('nome.ilike')
+    expect(JSON.stringify(q.chamadas)).toContain(`id.eq.${id},telefone.like.*38471926555*`)
+  })
+
+  it('celular de 11 dígitos que bate com o DV de CPF: acha pelo telefone e não vai para a URL', () => {
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '11987654374' }, AGORA, null)
+    expect(JSON.stringify(q.chamadas)).toContain('telefone.like.*11987654374*')
+    expect(JSON.stringify(q.chamadas)).not.toContain('nome.ilike')
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11987654374' }, 1).has('q')).toBe(false)
   })
 })

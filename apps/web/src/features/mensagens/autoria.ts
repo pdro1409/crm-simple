@@ -1,0 +1,47 @@
+import type { Mensagem } from '@/lib/tipos'
+import { ehTemporaria } from './reconciliar-mensagens'
+
+/**
+ * Quem enviou cada bolha enviada. O autor vem de `mensagens.origem` + `mensagens.enviado_por`
+ * (preenchido por `registrar_mensagem_enviada` com quem enviou, ou com quem agendou no envio agendado).
+ *  - `crm`: o atendente (`enviado_por`). Assinada, o nome já aparece na assinatura e não se repete.
+ *  - `automacao`: "Automação".
+ *  - `celular`: eco do WhatsApp sem correspondência no CRM, "Pelo celular".
+ */
+
+type MensagemAutoria = Pick<Mensagem, 'id' | 'direcao' | 'origem' | 'enviado_por' | 'assinatura'>
+
+export type ContextoAutoria = {
+  euId: string
+  nomeMembro: (usuarioId: string) => string | null
+  /** Membros da conta já carregados; antes disso, ninguém vira "Ex-atendente". */
+  membrosCarregados: boolean
+}
+
+export type RotuloAutor = { tipo: 'membro' | 'ex' | 'automacao' | 'celular'; texto: string }
+
+export const TEXTO_EX_ATENDENTE = 'Ex-atendente'
+
+/** A bolha otimista ainda não tem `enviado_por`: é sempre de quem está enviando. */
+function quemEnviou(m: MensagemAutoria, euId: string): string | null {
+  return m.enviado_por ?? (ehTemporaria(m.id) ? euId : null)
+}
+
+/** Chave do autor para o agrupamento: bolhas seguidas com a mesma chave formam um grupo. */
+export function chaveAutor(m: MensagemAutoria, euId: string): string {
+  if (m.direcao === 'entrada') return 'lead'
+  if (m.origem === 'crm') return `crm:${quemEnviou(m, euId) ?? '-'}`
+  return m.origem
+}
+
+/** Rótulo do autor no topo da bolha enviada; null quando não há o que mostrar. */
+export function rotuloAutor(m: MensagemAutoria, ctx: ContextoAutoria): RotuloAutor | null {
+  if (m.direcao !== 'saida') return null
+  if (m.origem === 'automacao') return { tipo: 'automacao', texto: 'Automação' }
+  if (m.origem === 'celular') return { tipo: 'celular', texto: 'Pelo celular' }
+  if (m.origem !== 'crm' || m.assinatura) return null
+  const usuarioId = quemEnviou(m, ctx.euId)
+  const nome = usuarioId ? ctx.nomeMembro(usuarioId) : null
+  if (nome) return { tipo: 'membro', texto: nome }
+  return ctx.membrosCarregados ? { tipo: 'ex', texto: TEXTO_EX_ATENDENTE } : null
+}

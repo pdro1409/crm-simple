@@ -5,7 +5,33 @@ import { supabase } from '@/lib/supabase'
 import type { CorTag, Lead } from '@/lib/tipos'
 import { useUsuariosDaConexao } from '../conexoes/hooks'
 
-export type LeadDetalhe = Pick<Lead, 'id' | 'nome' | 'telefone' | 'funil_id' | 'etapa_id' | 'foto_path'> & { lead_tags: { tag_id: string }[] }
+/** Colunas da ficha. O documento inteiro não está em `leads` (fica em `lead_documentos`, sem acesso do front). */
+export const COLUNAS_FICHA =
+  'id, nome, telefone, funil_id, etapa_id, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf'
+
+export type LeadDetalhe = Pick<
+  Lead,
+  | 'id'
+  | 'nome'
+  | 'telefone'
+  | 'funil_id'
+  | 'etapa_id'
+  | 'foto_path'
+  | 'criado_em'
+  | 'email'
+  | 'aniversario_dia'
+  | 'aniversario_mes'
+  | 'aniversario_ano'
+  | 'documento_mascarado'
+  | 'empresa'
+  | 'cep'
+  | 'logradouro'
+  | 'numero'
+  | 'complemento'
+  | 'bairro'
+  | 'cidade'
+  | 'uf'
+> & { lead_tags: { tag_id: string }[] }
 
 /** DELETE de `lead_tags` (sem filtro): tira a tag do lead em cache; qualquer outro lead ou tag é ignorado. */
 export function removerTagDoCache(
@@ -25,7 +51,7 @@ export function useLead(leadId: string | undefined) {
     queryFn: async (): Promise<LeadDetalhe | null> => {
       const { data, error } = await supabase
         .from('leads')
-        .select('id, nome, telefone, funil_id, etapa_id, foto_path, lead_tags(tag_id)')
+        .select(`${COLUNAS_FICHA}, lead_tags(tag_id)`)
         .eq('id', leadId!)
         .maybeSingle()
       if (error) throw error

@@ -23,10 +23,18 @@ export interface Limites {
   fotoPorMinuto: number | null;
   /** POST /api/leads/:id/conversas, por usuário. */
   iniciarConversaPorMinuto: number | null;
+  /** POST /api/mensagens/:id/reacao, por usuário. */
+  reacaoPorMinuto: number | null;
+  /** POST /api/conversas/:id/agendadas e POST /api/agendadas/:id/enviar-agora, por usuário. */
+  agendadasPorMinuto: number | null;
   /** POST /api/leads/:id/automacoes/:automacaoId/disparar, por usuário. */
   disparosPorMinutoUsuario: number | null;
   /** POST /api/leads/:id/automacoes/:automacaoId/disparar, por conta. */
   disparosPorMinutoConta: number | null;
+  /** POST /api/leads/:id/documento/revelar e PATCH /api/leads/:id com documento, por usuário. */
+  documentoPorMinuto: number | null;
+  /** POST /api/leads/busca-documento, por usuário (contador próprio: a busca não gasta o do revelar). */
+  buscaDocumentoPorMinuto: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -38,8 +46,12 @@ export const LIMITES_PADRAO: Limites = {
   midiaPorMinuto: 60,
   fotoPorMinuto: 10,
   iniciarConversaPorMinuto: 30,
+  reacaoPorMinuto: 60,
+  agendadasPorMinuto: 30,
   disparosPorMinutoUsuario: 30,
   disparosPorMinutoConta: 120,
+  documentoPorMinuto: 30,
+  buscaDocumentoPorMinuto: 30,
 };
 
 export interface Deps {

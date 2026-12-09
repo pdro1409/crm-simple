@@ -17,6 +17,7 @@ import { Dica } from '@/components/ui/tooltip'
 import { formatarTelefone, nomeOuTelefone, tempoCurto, dataHora } from '@/lib/formato'
 import type { Etapa, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { textoSemMarcadores } from '../mensagens/formatar-whatsapp'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, type CardLead } from './hooks-quadro'
 
@@ -147,8 +148,8 @@ function CorpoCard({
         </div>
 
         {conversa?.previa ? (
-          <p className="truncate text-[13px] leading-5 text-texto-2" title={conversa.previa}>
-            {conversa.previa}
+          <p className="truncate text-[13px] leading-5 text-texto-2" title={textoSemMarcadores(conversa.previa)}>
+            {textoSemMarcadores(conversa.previa)}
           </p>
         ) : null}
 
@@ -206,12 +207,15 @@ function CorpoCard({
                 onMouseDown={parar}
                 onTouchStart={parar}
                 className={cn(
-                  'relative inline-flex size-7 items-center justify-center rounded-[5px] bg-primaria text-sobre-primaria shadow-ui transition-transform after:absolute after:-inset-1',
-                  'hover:bg-primaria-hover active:scale-95 disabled:pointer-events-none disabled:opacity-40',
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:after:-inset-2',
+                  // No toque, o botão tem 44 px (área transparente) e o quadrado azul continua com 28 px.
+                  'group/abrir relative inline-flex size-7 items-center justify-center rounded-[5px] after:absolute after:-inset-1 pointer-coarse:size-11 pointer-coarse:after:hidden',
+                  'disabled:pointer-events-none disabled:opacity-40',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
                 )}
               >
-                <MessageCircle className="size-3.5" aria-hidden />
+                <span className="inline-flex size-7 items-center justify-center rounded-[5px] bg-primaria text-sobre-primaria shadow-ui transition-transform group-hover/abrir:bg-primaria-hover group-active/abrir:scale-95">
+                  <MessageCircle className="size-3.5" aria-hidden />
+                </span>
               </button>
             ) : (
               <span aria-hidden className="inline-flex size-7 items-center justify-center rounded-[5px] bg-primaria text-sobre-primaria">
@@ -248,9 +252,9 @@ function MenuCard({
           aria-label={`Ações de ${nome}`}
           {...bloquear}
           className={cn(
-            'relative inline-flex size-7 items-center justify-center rounded-[5px] text-texto-3 transition-colors after:absolute after:-inset-1',
+            'relative inline-flex size-7 items-center justify-center rounded-[5px] text-texto-3 transition-colors after:absolute after:-inset-1 pointer-coarse:size-11 pointer-coarse:after:hidden',
             'hover:bg-hover hover:text-texto data-[state=open]:bg-hover data-[state=open]:text-texto',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:after:-inset-2',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
           )}
         >
           <MoreHorizontal className="size-4" aria-hidden />

@@ -100,6 +100,22 @@ async function processarEvento(
       return;
     case 'mensagem':
       return processarMensagem(deps, conexao, evento.mensagem, midiasEmAndamento);
+    case 'reacao': {
+      // Não passa por registrar_mensagem_recebida: reação não é mensagem, não reabre o lead nem conta como não lida.
+      const resultado = ok(
+        await deps.supabase.rpc('registrar_reacao', {
+          p_conexao_id: conexao.id,
+          p_telefone: evento.reacao.telefone,
+          p_alvo_externo_id: evento.reacao.alvoExternoId,
+          p_from_me: evento.reacao.fromMe,
+          p_emoji: evento.reacao.emoji,
+        }),
+      );
+      if (resultado === 'nao_encontrada') {
+        deps.log.info('reação ignorada: mensagem não encontrada', { conexaoId: conexao.id });
+      }
+      return;
+    }
     case 'status':
       ok(
         await deps.supabase.rpc('atualizar_status_mensagem', {
@@ -142,6 +158,9 @@ async function processarMensagem(
       p_tipo: m.tipo,
       p_texto: m.texto as string,
       ...(m.criadoEm ? { p_criado_em: m.criadoEm.toISOString() } : {}),
+      ...(m.citacao
+        ? { p_citacao_externo_id: m.citacao.externoId, ...(m.citacao.previa ? { p_citacao_previa: m.citacao.previa } : {}) }
+        : {}),
     });
   let resposta = await registrar();
   if (resposta.error && ERROS_TRANSITORIOS.has(resposta.error.code ?? '')) {

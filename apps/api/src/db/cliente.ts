@@ -3,7 +3,14 @@ import type { Database } from './tipos.js';
 import { erroDoBanco } from '../erros.js';
 
 export type Supabase = SupabaseClient<Database>;
-export type Linha<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Row'];
+type Tabelas = Database['public']['Tables'];
+/**
+ * Linha como `select('*')` devolve: sem os campos calculados do PostgREST (ex.: `leads.aniversario_md`), que os
+ * tipos gerados põem em `Row` mas só vêm quando pedidos pelo nome.
+ */
+export type Linha<T extends keyof Tabelas> = Tabelas[T] extends { ComputedFields: infer C extends string }
+  ? Omit<Tabelas[T]['Row'], C>
+  : Tabelas[T]['Row'];
 export type Enum<T extends keyof Database['public']['Enums']> = Database['public']['Enums'][T];
 
 export function criarSupabaseAdmin(url: string, serviceRoleKey: string): Supabase {

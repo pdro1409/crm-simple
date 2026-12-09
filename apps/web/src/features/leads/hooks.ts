@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import type { Lead } from '@/lib/tipos'
+import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosLeads, intervaloPagina, selectLeads, type FiltrosLeads } from './filtros'
 
 export type ConversaDoLead = {
@@ -17,6 +18,8 @@ export type LinhaLeadDados = Pick<
 > & {
   /** Opcional nos testes; a consulta sempre traz. */
   foto_path?: string | null
+  aniversario_dia?: number | null
+  aniversario_mes?: number | null
   lead_tags: { tag_id: string }[]
   conversas: ConversaDoLead[]
 }
@@ -29,6 +32,7 @@ export type PaginaLeads = {
 }
 
 export function useLeads(filtros: FiltrosLeads, pagina: number) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: ['leads', filtros, pagina],
     placeholderData: keepPreviousData,
@@ -37,7 +41,8 @@ export function useLeads(filtros: FiltrosLeads, pagina: number) {
         .from('leads')
         .select(selectLeads(Boolean(filtros.tagId)), { count: 'exact' })
         .abortSignal(signal)
-      const q = aplicarFiltrosLeads(base, filtros, new Date())
+      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const q = aplicarFiltrosLeads(base, filtros, new Date(), documentoLeadId)
       const { de, ate } = intervaloPagina(pagina)
       const { data, error, count } = await q.range(de, ate)
       if (error) {

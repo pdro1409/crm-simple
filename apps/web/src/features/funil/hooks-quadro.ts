@@ -14,6 +14,7 @@ import { previaDoEmbed } from '@/lib/previas'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Lead } from '@/lib/tipos'
+import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosQuadro, chaveFiltros, selectCards, temFiltro, type FiltrosQuadro } from './filtros-funil'
 
 export { filtroBuscaLeads, SEM_FILTROS, temFiltro, type FiltrosQuadro } from './filtros-funil'
@@ -77,6 +78,7 @@ export function conversaMaisRecente<C extends Pick<ConversaCard, 'ultima_mensage
 }
 
 export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemColuna = 'recentes', comPrevia = true) {
+  const qc = useQueryClient()
   return useInfiniteQuery({
     queryKey: chaveColuna(etapaId, filtros, ordem, comPrevia),
     placeholderData: keepPreviousData,
@@ -87,7 +89,8 @@ export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemC
         .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
         .eq('etapa_id', etapaId)
         .abortSignal(signal)
-      const { data, error, count } = await aplicarFiltrosQuadro(base, filtros, new Date())
+      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const { data, error, count } = await aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId)
         .order('ultima_mensagem_em', { ascending: ordem === 'antigos', nullsFirst: false })
         .order('id')
         .range(pageParam, pageParam + TAMANHO_COLUNA - 1)

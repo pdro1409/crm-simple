@@ -7,12 +7,32 @@ export interface QrConexao {
 }
 
 export interface MidiaEnvio {
-  tipo: 'imagem' | 'documento';
+  tipo: 'imagem' | 'video' | 'documento';
   /** base64 puro, sem prefixo data: */
   base64: string;
   mime: string;
   nomeArquivo: string;
   legenda?: string | null;
+}
+
+/** Mensagem que recebe a reação: a conversa (telefone), quem mandou e o id no WhatsApp. */
+export interface AlvoReacao {
+  numero: string;
+  /** true quando a mensagem foi enviada pelo número da conexão (CRM ou celular). */
+  fromMe: boolean;
+  externoId: string;
+}
+
+/**
+ * Mensagem citada numa resposta ("Responder" do WhatsApp). O WhatsApp cita pelo id da mensagem;
+ * `texto` é o conteúdo mostrado no bloco citado de quem recebe.
+ */
+export interface Citacao {
+  /** externo_id da mensagem citada. */
+  externoId: string;
+  /** true quando a citada foi enviada pelo número da conexão. */
+  fromMe: boolean;
+  texto: string;
 }
 
 export interface ResultadoEnvio {
@@ -31,9 +51,11 @@ export interface ProvedorWhatsApp {
   desconectar(): Promise<void>;
   /** Aponta o webhook da instância para `url`, mandando `token` no header x-webhook-token. */
   configurarWebhook(url: string, token: string): Promise<void>;
-  enviarTexto(numero: string, texto: string): Promise<ResultadoEnvio>;
-  enviarMidia(numero: string, midia: MidiaEnvio): Promise<ResultadoEnvio>;
-  enviarAudio(numero: string, base64: string): Promise<ResultadoEnvio>;
+  enviarTexto(numero: string, texto: string, citacao?: Citacao | null): Promise<ResultadoEnvio>;
+  enviarMidia(numero: string, midia: MidiaEnvio, citacao?: Citacao | null): Promise<ResultadoEnvio>;
+  enviarAudio(numero: string, base64: string, citacao?: Citacao | null): Promise<ResultadoEnvio>;
+  /** Reage a uma mensagem; emoji vazio remove a reação. */
+  enviarReacao(alvo: AlvoReacao, emoji: string): Promise<void>;
   baixarMidia(mensagemKeyId: string): Promise<MidiaBaixada>;
   /** URL da foto de perfil do contato; null sem foto ou com privacidade ligada. */
   buscarFotoPerfil(numero: string): Promise<string | null>;

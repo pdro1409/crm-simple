@@ -10,6 +10,8 @@ import { criarSupabaseAdmin, type Supabase } from '../src/db/cliente.js';
 import { logSilencioso } from '../src/log.js';
 import {
   ErroProvedor,
+  type AlvoReacao,
+  type Citacao,
   type DadosConexaoProvedor,
   type EstadoConexao,
   type MidiaEnvio,
@@ -45,9 +47,10 @@ export class ProvedorFake implements ProvedorWhatsApp {
   fotoPerfil: string | null = null;
   fotosBuscadas: string[] = [];
   dados: DadosConexaoProvedor[] = [];
-  enviosTexto: { numero: string; texto: string }[] = [];
-  enviosMidia: { numero: string; midia: MidiaEnvio }[] = [];
-  enviosAudio: { numero: string; base64: string }[] = [];
+  enviosTexto: { numero: string; texto: string; citacao?: Citacao }[] = [];
+  enviosMidia: { numero: string; midia: MidiaEnvio; citacao?: Citacao }[] = [];
+  enviosAudio: { numero: string; base64: string; citacao?: Citacao }[] = [];
+  reacoes: { alvo: AlvoReacao; emoji: string }[] = [];
   midiasBaixadas: string[] = [];
   private seq = 0;
 
@@ -78,21 +81,25 @@ export class ProvedorFake implements ProvedorWhatsApp {
     this.webhookUrl = url;
     this.webhookToken = token;
   }
-  async enviarTexto(numero: string, texto: string) {
+  async enviarTexto(numero: string, texto: string, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosTexto.push({ numero, texto });
+    this.enviosTexto.push({ numero, texto, ...(citacao ? { citacao } : {}) });
     if (this.antesDeConfirmar && r.externoId) await this.antesDeConfirmar(r.externoId, numero, texto);
     return r;
   }
-  async enviarMidia(numero: string, midia: MidiaEnvio) {
+  async enviarMidia(numero: string, midia: MidiaEnvio, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosMidia.push({ numero, midia });
+    this.enviosMidia.push({ numero, midia, ...(citacao ? { citacao } : {}) });
     return r;
   }
-  async enviarAudio(numero: string, base64: string) {
+  async enviarAudio(numero: string, base64: string, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosAudio.push({ numero, base64 });
+    this.enviosAudio.push({ numero, base64, ...(citacao ? { citacao } : {}) });
     return r;
+  }
+  async enviarReacao(alvo: AlvoReacao, emoji: string) {
+    if (this.falharEnvio) throw new ErroProvedor('http', 'A Evolution respondeu 500.', 500);
+    this.reacoes.push({ alvo, emoji });
   }
   async baixarMidia(id: string) {
     this.midiasBaixadas.push(id);
@@ -131,6 +138,7 @@ export class Ambiente {
   readonly admin: Supabase;
   readonly fake = new ProvedorFake();
   readonly cdn = new CdnFotoFake();
+  /** As mesmas dependências do app (para chamar o agendador e o worker direto nos testes). */
   readonly deps: Deps;
   readonly app;
   private pendentes: Promise<void>[] = [];
@@ -302,7 +310,10 @@ export class Ambiente {
     await this.aguardarTarefas().catch(() => {});
     for (const contaId of this.contas) {
       const { data: arquivos } = await this.admin.from('mensagens').select('midia_path').eq('conta_id', contaId);
-      const caminhos = (arquivos ?? []).map((a) => a.midia_path).filter((p): p is string => !!p);
+      const { data: agendadas } = await this.admin.from('mensagens_agendadas').select('midia_path').eq('conta_id', contaId);
+      const caminhos = [...(arquivos ?? []), ...(agendadas ?? [])]
+        .map((a) => a.midia_path)
+        .filter((p): p is string => !!p);
       if (caminhos.length > 0) await this.admin.storage.from('midias').remove(caminhos);
       const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
       const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);

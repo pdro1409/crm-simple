@@ -1,6 +1,7 @@
 import { fetch as fetchUndici, type Dispatcher } from 'undici';
 import {
   ErroProvedor,
+  type Citacao,
   type DadosConexaoProvedor,
   type EstadoConexao,
   type ProvedorWhatsApp,
@@ -139,6 +140,21 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
 
   const resultadoEnvio = (r: unknown): ResultadoEnvio => ({ externoId: str(obj(obj(r).key).id) });
 
+  /**
+   * Campo `quoted` da Evolution v2 (sendText, sendMedia e sendWhatsAppAudio):
+   * { key: { id, remoteJid, fromMe }, message: { conversation } }. Com `message` presente, a Evolution
+   * monta a citação sem buscar a original no próprio banco. Sem citação, o campo não vai.
+   */
+  const quoted = (numero: string, c: Citacao | null | undefined) =>
+    c
+      ? {
+          quoted: {
+            key: { id: c.externoId, remoteJid: `${numero}@s.whatsapp.net`, fromMe: c.fromMe },
+            message: { conversation: c.texto },
+          },
+        }
+      : {};
+
   return {
     async estado(): Promise<EstadoConexao> {
       const r = obj(await chamar('GET', `/instance/connectionState/${inst}`));
@@ -168,25 +184,41 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
         },
       });
     },
-    async enviarTexto(numero, texto) {
-      return resultadoEnvio(await chamar('POST', `/message/sendText/${inst}`, { number: numero, text: texto }));
+    async enviarTexto(numero, texto, citacao) {
+      return resultadoEnvio(
+        await chamar('POST', `/message/sendText/${inst}`, { number: numero, text: texto, ...quoted(numero, citacao) }),
+      );
     },
-    async enviarMidia(numero, m) {
+    async enviarMidia(numero, m, citacao) {
       return resultadoEnvio(
         await chamar('POST', `/message/sendMedia/${inst}`, {
           number: numero,
-          mediatype: m.tipo === 'imagem' ? 'image' : 'document',
+          mediatype: m.tipo === 'imagem' ? 'image' : m.tipo === 'video' ? 'video' : 'document',
           mimetype: m.mime,
           media: m.base64,
           fileName: m.nomeArquivo,
           caption: m.legenda ?? '',
+          ...quoted(numero, citacao),
         }),
       );
     },
-    async enviarAudio(numero, base64) {
+    async enviarAudio(numero, base64, citacao) {
       return resultadoEnvio(
-        await chamar('POST', `/message/sendWhatsAppAudio/${inst}`, { number: numero, audio: base64, encoding: true }),
+        await chamar('POST', `/message/sendWhatsAppAudio/${inst}`, {
+          number: numero,
+          audio: base64,
+          encoding: true,
+          ...quoted(numero, citacao),
+        }),
       );
+    },
+    async enviarReacao(alvo, emoji) {
+      // Evolution v2: POST /message/sendReaction/{instancia} { key: { remoteJid, fromMe, id }, reaction }.
+      // reaction vazio remove a reação.
+      await chamar('POST', `/message/sendReaction/${inst}`, {
+        key: { remoteJid: `${alvo.numero}@s.whatsapp.net`, fromMe: alvo.fromMe, id: alvo.externoId },
+        reaction: emoji,
+      });
     },
     async baixarMidia(mensagemKeyId) {
       const r = obj(

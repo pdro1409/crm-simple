@@ -1,10 +1,10 @@
 import { KanbanSquare, MessageSquare, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
-import { secoesPermitidas } from '@/features/config/secoes'
+import { secoesDoCargo, secoesPermitidas } from '@/features/config/secoes'
 
 export type ItemNavegacao = { to: string; rotulo: string; icone: LucideIcon }
 
-/** `chave: null` = Configurações, que aparece se alguma seção dela é permitida. */
+/** `chave: null` = Configurações, que aparece se alguma seção dela é permitida ("Meu perfil" é de todos). */
 const ITENS: (ItemNavegacao & { chave: Chave | null })[] = [
   { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare, chave: 'mensagens.ver' },
   { to: '/funil', rotulo: 'Funil', icone: KanbanSquare, chave: 'funil.ver' },
@@ -20,9 +20,13 @@ export function itensPrincipais(eu: ComPermissoes): ItemNavegacao[] {
   )
 }
 
-/** Primeira tela que o cargo libera (`null` = nenhuma). */
+/**
+ * Primeira tela que o cargo libera (`null` = nenhuma). "Meu perfil" (todo membro) não conta: sem nenhuma
+ * tela do cargo, o app mostra o estado "seu cargo não dá acesso a nenhuma tela".
+ */
 export function primeiraTela(eu: ComPermissoes): string | null {
-  return itensPrincipais(eu)[0]?.to ?? null
+  const item = ITENS.find((i) => (i.chave ? pode(eu, i.chave) : secoesDoCargo(eu).length > 0))
+  return item?.to ?? null
 }
 
 /** Nome acessível do item, com o contador e o alerta (os marcadores visuais ficam ocultos do leitor de tela). */

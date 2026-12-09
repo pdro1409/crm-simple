@@ -16,6 +16,7 @@ import {
   aplicarRespostaEnvio,
   aplicarUpdate,
   ehLinhaMensagem,
+  ehTemporaria,
   existe,
   filtroCursor,
   inserirNoTopo,
@@ -37,7 +38,7 @@ export function opcoesMensagens(conversaId: string) {
   return infiniteQueryOptions({
     queryKey: chave(conversaId),
     initialPageParam: null as CursorMensagens | null,
-    queryFn: async ({ pageParam, signal }): Promise<PaginaMensagens> => {
+    queryFn: async ({ pageParam, signal, client }): Promise<PaginaMensagens> => {
       let q = supabase.from('mensagens').select('*').eq('conversa_id', conversaId)
       if (pageParam) q = q.or(filtroCursor(pageParam))
       const { data, error } = await q
@@ -47,15 +48,25 @@ export function opcoesMensagens(conversaId: string) {
         .abortSignal(signal)
       if (error) throw error
       const ultima = data[data.length - 1]
+      // A busca não conhece as bolhas otimistas (`tmp-…`): as que estão no cache agora seguem no topo
+      // até a API ou o Realtime trocá-las (`aplicarRespostaEnvio` e `aplicarInsert` casam com a linha real).
+      const temporarias = pageParam ? [] : temporariasNoCache(client.getQueryData<CacheMensagens>(chave(conversaId)))
       return {
-        itens: data,
+        itens: [...temporarias, ...data],
         proximo:
           data.length === TAMANHO_PAGINA_MENSAGENS && ultima ? { criado_em: ultima.criado_em, id: ultima.id } : null,
       }
     },
     getNextPageParam: (ultima: PaginaMensagens) => ultima.proximo ?? undefined,
+    // Em dia pelo Realtime enquanto a conversa está aberta. Ao voltar para ela (cache ainda vivo, sem
+    // Realtime no meio tempo), busca de novo: as mensagens recebidas com ela fechada aparecem.
     staleTime: Infinity,
+    refetchOnMount: 'always',
   })
+}
+
+function temporariasNoCache(d: CacheMensagens | undefined): MensagemVista[] {
+  return d?.pages.flatMap((p) => p.itens.filter((m) => ehTemporaria(m.id))) ?? []
 }
 
 export function useMensagens(conversaId: string) {
@@ -110,7 +121,9 @@ function mensagemTemporaria(
   conversaId: string,
   tipo: MensagemTipo,
   texto: string | null,
-  extra: Partial<Mensagem> = {},
+  extra: Partial<
+    Pick<Mensagem, 'midia_nome' | 'midia_mime' | 'assinatura' | 'responde_a_id' | 'citacao_externo_id' | 'citacao_previa'>
+  > = {},
 ): MensagemVista {
   const agora = new Date().toISOString()
   return {
@@ -128,23 +141,57 @@ function mensagemTemporaria(
     externo_id: null,
     enviado_por: null,
     erro: null,
+    assinatura: null,
+    responde_a_id: null,
+    citacao_externo_id: null,
+    citacao_previa: null,
     criado_em: agora,
     tentado_em: agora,
     ...extra,
   }
 }
 
-export type EnvioVars =
-  | { tipo: 'texto'; texto: string }
-  | { tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string }
+/**
+ * `assinar` vai para a API (ausente = padrão da conta). `assinatura` é só o nome mostrado na bolha
+ * otimista enquanto a linha real não chega. Áudio nunca leva assinatura.
+ */
+type Assinar = { assinar?: boolean; assinatura?: string | null }
 
-function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
-  if (vars.tipo === 'texto') return api.post(`/api/conversas/${conversaId}/mensagens`, { texto: vars.texto })
+/**
+ * Mensagem citada: `respondeA` vai para a API; `citada` (externo_id e trecho) é só para a bolha
+ * otimista mostrar a citação enquanto a linha real não chega.
+ */
+type Responder = { respondeA?: string; citada?: { externoId: string | null; previa: string } }
+
+export type EnvioVars =
+  | ({ tipo: 'texto'; texto: string } & Assinar & Responder)
+  | ({ tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string } & Assinar & Responder)
+
+/** Corpo do envio: JSON para texto, multipart para mídia (`assinar` como 'true'/'false'). */
+export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia'; corpo: unknown } {
+  const assinar = vars.tipo === 'audio' ? false : vars.assinar
+  if (vars.tipo === 'texto') {
+    return {
+      caminho: 'mensagens',
+      corpo: {
+        texto: vars.texto,
+        ...(assinar === undefined ? {} : { assinar }),
+        ...(vars.respondeA ? { respondeA: vars.respondeA } : {}),
+      },
+    }
+  }
   const form = new FormData()
   form.append('arquivo', vars.arquivo, vars.arquivo.name)
   form.append('tipo', vars.tipo)
   if (vars.legenda) form.append('legenda', vars.legenda)
-  return api.post(`/api/conversas/${conversaId}/midia`, form)
+  if (assinar !== undefined) form.append('assinar', assinar ? 'true' : 'false')
+  if (vars.respondeA) form.append('respondeA', vars.respondeA)
+  return { caminho: 'midia', corpo: form }
+}
+
+function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
+  const { caminho, corpo } = corpoEnvio(vars)
+  return api.post(`/api/conversas/${conversaId}/${caminho}`, corpo)
 }
 
 /**
@@ -153,12 +200,22 @@ function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
  * também para a primeira mensagem de uma conversa recém-criada, enviada enquanto a tela troca de conversa.
  */
 export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioVars): void {
+  const assinatura = vars.tipo !== 'audio' && vars.assinar && vars.assinatura ? vars.assinatura : null
+  const citacao = vars.respondeA
+    ? {
+        responde_a_id: vars.respondeA,
+        citacao_externo_id: vars.citada?.externoId ?? null,
+        citacao_previa: vars.citada?.previa ?? null,
+      }
+    : {}
   const temp =
     vars.tipo === 'texto'
-      ? mensagemTemporaria(conversaId, 'texto', vars.texto)
+      ? mensagemTemporaria(conversaId, 'texto', vars.texto, { assinatura, ...citacao })
       : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
           midia_nome: vars.arquivo.name,
           midia_mime: vars.arquivo.type,
+          assinatura,
+          ...citacao,
         })
   const tempId = temp.id
   qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))

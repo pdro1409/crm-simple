@@ -2,30 +2,48 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { carregarAcesso, conversaVisivel, podeAtender, podeTransferir } from '../acesso.js';
+import { resolverAssinatura } from '../assinatura.js';
 import { carregarMembro, exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
-import { despacharMensagem } from '../envio.js';
+import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
-import { esquemaUuid, idDe, validar } from '../validacao.js';
+import { provedorDaConexao } from '../whatsapp/conexao.js';
+import { booleanoForm, esquemaUuid, idDe, validar } from '../validacao.js';
 
 export const LIMITE_UPLOAD = 50 * 1024 * 1024;
-const MIMES_AUDIO = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg']);
+export type TipoMidiaEnvio = 'imagem' | 'video' | 'documento' | 'audio';
+export const MIMES_AUDIO = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg']);
 export const MIMES_IMAGEM = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+export const MIMES_VIDEO = new Set(['video/mp4', 'video/3gpp', 'video/quicktime']);
 /** Mensagem pendente há mais que isto (provável timeout do provedor) pode ser reenviada. */
 export const PENDENTE_REENVIAVEL_MS = 2 * 60_000;
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
 
-const corpoTexto = z.object({ texto: z.string().trim().min(1).max(4096) });
+const corpoTexto = z.object({
+  texto: z.string().trim().min(1).max(4096),
+  assinar: z.boolean().optional(),
+  respondeA: esquemaUuid.optional(),
+});
 const corpoMidia = z.object({
-  tipo: z.enum(['imagem', 'documento', 'audio']),
+  tipo: z.enum(['imagem', 'video', 'documento', 'audio']),
   legenda: z.string().trim().max(1024).optional(),
+  assinar: booleanoForm.optional(),
+  respondeA: esquemaUuid.optional(),
 });
 const corpoTransferir = z.object({ usuarioId: esquemaUuid });
+/** Um emoji (com modificadores, ZWJ, bandeiras e keycaps). String vazia remove a reação. */
+const corpoReacao = z.object({
+  emoji: z
+    .string()
+    .trim()
+    .max(32)
+    .refine((v) => v === '' || ehEmoji(v), 'precisa ser um emoji'),
+});
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_UPLOAD, files: 1 } });
+export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_UPLOAD, files: 1 } });
 
 export function rotasConversas(deps: Deps): Router {
   const r = Router();
@@ -33,14 +51,17 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/mensagens', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    const { texto } = validar(corpoTexto, req.body);
+    const { texto, assinar, respondeA } = validar(corpoTexto, req.body);
+    if (respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, respondeA);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto', assinar);
     const mensagemId = ok(
-      await deps.supabase.rpc('registrar_mensagem_enviada', {
-        p_conta_id: membro.contaId,
-        p_conversa_id: conversa.id,
-        p_usuario_id: membro.usuarioId,
-        p_tipo: 'texto',
-        p_texto: texto,
+      await registrarEnvio(deps, membro.contaId, {
+        conversaId: conversa.id,
+        usuarioId: membro.usuarioId,
+        tipo: 'texto',
+        texto,
+        assinatura,
+        respondeA,
       }),
     );
     res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId));
@@ -53,29 +74,23 @@ export function rotasConversas(deps: Deps): Router {
     const arquivo = req.file;
     if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie um arquivo.');
 
-    // Lista fechada: fora dela vira application/octet-stream (.bin). A extensão vem do mime, nunca do nome.
-    const mime = mimeAceito(arquivo.mimetype);
-    if (corpo.tipo === 'audio' && !MIMES_AUDIO.has(mime)) {
-      throw invalido('formato_invalido', 'Formato de áudio não aceito. Use webm, ogg, mp4 ou mpeg.');
-    }
-    if (corpo.tipo === 'imagem' && !MIMES_IMAGEM.has(mime)) {
-      throw invalido('formato_invalido', 'Formato de imagem não aceito. Use jpeg, png, webp ou gif.');
-    }
+    const mime = conferirMime(corpo.tipo, arquivo.mimetype);
+    if (corpo.respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, corpo.respondeA);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo, corpo.assinar);
 
     // O nome original só vai para midia_nome (exibição e envio ao WhatsApp).
     const nome = nomeOriginal(arquivo.originalname);
     const caminho = caminhoMidia(membro.contaId, conversa.id, mime);
     await subirMidia(deps, caminho, arquivo.buffer, mime);
 
-    const reg = await deps.supabase.rpc('registrar_mensagem_enviada', {
-      p_conta_id: membro.contaId,
-      p_conversa_id: conversa.id,
-      p_usuario_id: membro.usuarioId,
-      p_tipo: corpo.tipo,
-      p_texto: (corpo.tipo === 'audio' ? null : corpo.legenda || null) as string,
-      p_midia_path: caminho,
-      p_midia_mime: mime,
-      p_midia_nome: nome,
+    const reg = await registrarEnvio(deps, membro.contaId, {
+      conversaId: conversa.id,
+      usuarioId: membro.usuarioId,
+      tipo: corpo.tipo,
+      texto: corpo.tipo === 'audio' ? null : corpo.legenda || null,
+      midia: { path: caminho, mime, nome },
+      assinatura,
+      respondeA: corpo.respondeA,
     });
     if (reg.error) {
       await removerMidia(deps, caminho).catch((e) => deps.log.warn('falha ao remover mídia órfã', descreverErro(e)));
@@ -118,6 +133,72 @@ export function rotasConversas(deps: Deps): Router {
     );
     if (marcada.length === 0) throw conflito('status_invalido', MSG_NAO_REENVIAVEL);
     res.json(await despacharMensagem(deps, msg.id, membro.contaId));
+  });
+
+  /**
+   * Reage a uma mensagem pelo número da conexão. Emoji vazio remove. O WhatsApp guarda uma reação por
+   * número: a do CRM é uma só por mensagem (a última, com quem reagiu em usuario_id).
+   */
+  r.post('/mensagens/:id/reacao', exigir('mensagens.enviar'), async (req, res) => {
+    const membro = membroDe(res);
+    const msg = talvez(
+      await deps.supabase
+        .from('mensagens')
+        .select('id, conversa_id, externo_id, direcao')
+        .eq('id', idDe(req))
+        .eq('conta_id', membro.contaId)
+        .maybeSingle(),
+    );
+    if (!msg) throw naoEncontrado('Mensagem não encontrada.');
+    await conversaVisivel(deps, membro, msg.conversa_id);
+    const { emoji } = validar(corpoReacao, req.body);
+    if (!msg.externo_id) {
+      throw conflito('mensagem_sem_id', 'Esta mensagem ainda não foi confirmada pelo WhatsApp. Tente de novo em instantes.');
+    }
+    const conversa = ok(
+      await deps.supabase
+        .from('conversas')
+        .select('id, lead:leads!inner(telefone), conexao:conexoes!inner(id, conta_id, evolution_url, instancia)')
+        .eq('id', msg.conversa_id)
+        .eq('conta_id', membro.contaId)
+        .single(),
+    );
+    const provedor = await provedorDaConexao(deps, conversa.conexao);
+    await provedor.enviarReacao(
+      { numero: conversa.lead.telefone, fromMe: msg.direcao === 'saida', externoId: msg.externo_id },
+      emoji,
+    );
+
+    if (!emoji) {
+      ok(
+        await deps.supabase
+          .from('mensagem_reacoes')
+          .delete()
+          .eq('conta_id', membro.contaId)
+          .eq('mensagem_id', msg.id)
+          .eq('autor', 'usuario'),
+      );
+      res.json({ reacao: null });
+      return;
+    }
+    const reacao = ok(
+      await deps.supabase
+        .from('mensagem_reacoes')
+        .upsert(
+          {
+            conta_id: membro.contaId,
+            mensagem_id: msg.id,
+            conversa_id: msg.conversa_id,
+            autor: 'usuario',
+            usuario_id: membro.usuarioId,
+            emoji,
+          },
+          { onConflict: 'mensagem_id,autor' },
+        )
+        .select('*')
+        .single(),
+    );
+    res.json({ reacao });
   });
 
   r.post('/conversas/:id/lida', exigir('mensagens.ver'), async (req, res) => {
@@ -172,6 +253,32 @@ export function rotasConversas(deps: Deps): Router {
   });
 
   return r;
+}
+
+const EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\u20e3)+$/u;
+const EMOJI_BASE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+
+/** Só emoji (sem texto comum), com ao menos um pictograma, bandeira ou keycap. */
+export function ehEmoji(v: string): boolean {
+  return EMOJI.test(v) && EMOJI_BASE.test(v);
+}
+
+/**
+ * Mime aceito para o tipo de envio. Lista fechada: fora dela vira application/octet-stream (.bin);
+ * a extensão vem do mime, nunca do nome. 422 se o tipo exige um formato e o arquivo não é dele.
+ */
+export function conferirMime(tipo: TipoMidiaEnvio, mimeEnviado: string): string {
+  const mime = mimeAceito(mimeEnviado);
+  if (tipo === 'audio' && !MIMES_AUDIO.has(mime)) {
+    throw invalido('formato_invalido', 'Formato de áudio não aceito. Use webm, ogg, mp4 ou mpeg.');
+  }
+  if (tipo === 'imagem' && !MIMES_IMAGEM.has(mime)) {
+    throw invalido('formato_invalido', 'Formato de imagem não aceito. Use jpeg, png, webp ou gif.');
+  }
+  if (tipo === 'video' && !MIMES_VIDEO.has(mime)) {
+    throw invalido('formato_invalido', 'Formato de vídeo não aceito. Use mp4, 3gp ou mov.');
+  }
+  return mime;
 }
 
 /** Multer entrega o nome em latin1; o navegador manda UTF-8. */

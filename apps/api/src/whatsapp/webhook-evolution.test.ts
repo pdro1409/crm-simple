@@ -19,6 +19,7 @@ describe('interpretarWebhook', () => {
           tipo: 'texto',
           texto: 'Oi, tudo bem?',
           midia: null,
+          citacao: null,
         },
       },
     ]);
@@ -30,6 +31,44 @@ describe('interpretarWebhook', () => {
       tipo: 'mensagem',
       mensagem: { fromMe: true, telefone: '5511987654321', nome: null, texto: 'Respondendo do celular', tipo: 'texto' },
     });
+  });
+
+  it('resposta com citação: lê contextInfo.stanzaId e a prévia do quotedMessage', () => {
+    const base = (message: unknown, extra: Record<string, unknown> = {}) => ({
+      event: 'messages.upsert',
+      data: { key: { remoteJid: '5511987654321@s.whatsapp.net', id: 'R1' }, message, ...extra },
+    });
+    const ctx = (quotedMessage: unknown) => ({ stanzaId: 'ORIG', participant: '5511987654321@s.whatsapp.net', quotedMessage });
+    const citacao = (corpo: unknown) => {
+      const [ev] = interpretarWebhook(corpo);
+      return ev?.tipo === 'mensagem' ? ev.mensagem.citacao : undefined;
+    };
+
+    expect(citacao(base({ extendedTextMessage: { text: 'sim', contextInfo: ctx({ conversation: 'Tem azul?' }) } }))).toEqual({
+      externoId: 'ORIG',
+      previa: 'Tem azul?',
+    });
+    // Legenda de imagem respondendo a uma foto sem legenda.
+    expect(
+      citacao(base({ imageMessage: { caption: 'esta', mimetype: 'image/jpeg', contextInfo: ctx({ imageMessage: {} }) } })),
+    ).toEqual({ externoId: 'ORIG', previa: '📷 Foto' });
+    expect(citacao(base({ extendedTextMessage: { text: 'ok', contextInfo: ctx({ audioMessage: { seconds: 12 } }) } }))).toEqual({
+      externoId: 'ORIG',
+      previa: '🎤 Áudio (0:12)',
+    });
+    expect(
+      citacao(base({ conversation: 'x' }, { contextInfo: ctx({ documentMessage: { fileName: 'proposta.pdf' } }) })),
+    ).toEqual({ externoId: 'ORIG', previa: '📄 proposta.pdf' });
+    // Prévia cortada em 140; sem quotedMessage, prévia nula.
+    expect(
+      citacao(base({ extendedTextMessage: { text: 'a', contextInfo: ctx({ conversation: 'x'.repeat(300) }) } }))?.previa,
+    ).toHaveLength(140);
+    expect(citacao(base({ extendedTextMessage: { text: 'a', contextInfo: { stanzaId: 'ORIG' } } }))).toEqual({
+      externoId: 'ORIG',
+      previa: null,
+    });
+    // Encaminhada/sem stanzaId: sem citação.
+    expect(citacao(base({ extendedTextMessage: { text: 'a', contextInfo: { isForwarded: true } } }))).toBeNull();
   });
 
   it('@lid usa remoteJidAlt; sem número alternativo é ignorado', () => {
@@ -91,7 +130,27 @@ describe('interpretarWebhook', () => {
     expect(comTipo('eventMessage')).toMatchObject({ mensagem: { tipo: 'nao_suportada', texto: 'Mensagem não suportada' } });
   });
 
-  it.each(['reactionMessage', 'protocolMessage', 'senderKeyDistributionMessage', 'editedMessage', 'pollUpdateMessage'])(
+  it('reactionMessage vira reação (emoji, alvo e fromMe); text vazio remove; sem alvo é ignorada', () => {
+    const corpo = (reactionMessage: unknown, fromMe = false) => ({
+      event: 'messages.upsert',
+      data: {
+        key: { remoteJid: '5511987654321@s.whatsapp.net', fromMe, id: 'R1' },
+        message: { reactionMessage },
+        messageType: 'reactionMessage',
+      },
+    });
+    expect(interpretarWebhook(corpo({ text: '👍', key: { id: 'ALVO', fromMe: true } }))).toEqual([
+      { tipo: 'reacao', reacao: { telefone: '5511987654321', fromMe: false, alvoExternoId: 'ALVO', emoji: '👍' } },
+    ]);
+    expect(interpretarWebhook(corpo({ text: '', key: { id: 'ALVO' } }, true))[0]).toEqual({
+      tipo: 'reacao',
+      reacao: { telefone: '5511987654321', fromMe: true, alvoExternoId: 'ALVO', emoji: '' },
+    });
+    expect(interpretarWebhook(corpo({ key: { id: 'ALVO' } }))[0]).toMatchObject({ reacao: { emoji: '' } });
+    expect(interpretarWebhook(corpo({ text: '👍' }))[0]).toMatchObject({ tipo: 'ignorado' });
+  });
+
+  it.each(['protocolMessage', 'senderKeyDistributionMessage', 'editedMessage', 'pollUpdateMessage'])(
     '%s é ignorado (não grava nem reabre o lead)',
     (messageType) => {
       const corpo = {

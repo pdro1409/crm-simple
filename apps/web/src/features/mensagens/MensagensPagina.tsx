@@ -5,31 +5,45 @@ import { EstadoErro, EstadoVazio } from '@/components/estado'
 import { Monograma } from '@/components/logo'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { casaMidia, useMidiaQuery } from '@/lib/midia-query'
+import { useMidiaQuery } from '@/lib/midia-query'
 import { cn } from '@/lib/utils'
 import { pode, useEuObrigatorio } from '../auth/sessao'
 import { useConexoesTempoReal } from '../conexoes/hooks'
 import { Chat } from './Chat'
 import { FILTROS_INICIAIS, type FiltrosInbox } from './filtros'
 import { useConversa } from './hooks-conversas'
+import { decidirModoLead, LARGURA_GAVETA, useLarguraElemento, usePainelRecolhido } from './layout-lead'
 import { ListaConversas } from './ListaConversas'
 import { PainelLead } from './PainelLead'
 
-/** O painel do lead fica ao lado do chat a partir de 1280 px; abaixo disso abre por cima (Sheet). */
-const PAINEL_AO_LADO = '(min-width: 1280px)'
-/** Aberto por padrão a partir de 1440 px. */
-const PAINEL_ABERTO_PADRAO = '(min-width: 1440px)'
+/** Celular: o painel do lead abre em tela cheia, com voltar. */
+const CELULAR = '(max-width: 767px)'
 
 export function MensagensPagina() {
   const { conversaId } = useParams()
   const eu = useEuObrigatorio()
   const [filtros, setFiltros] = useState<FiltrosInbox>(FILTROS_INICIAIS)
-  const [painelAberto, setPainelAberto] = useState(() => casaMidia(PAINEL_ABERTO_PADRAO))
-  const painelAoLado = useMidiaQuery(PAINEL_AO_LADO)
   const conversa = useConversa(conversaId)
   useConexoesTempoReal()
 
+  // A coluna do lead depende da largura da área chat + lead, não da janela.
+  const [area, setArea] = useState<HTMLDivElement | null>(null)
+  const largura = useLarguraElemento(area)
+  const celular = useMidiaQuery(CELULAR)
+  const layout = decidirModoLead(largura, celular)
+  const [recolhido, setRecolhido] = usePainelRecolhido()
+  // Gaveta e tela cheia abrem sob demanda e fecham ao trocar de conversa.
+  const [gavetaPara, setGavetaPara] = useState<string | null>(null)
+
   const temConversa = Boolean(conversaId)
+  const dados = conversa.data
+  const painelVisivel =
+    layout.modo === 'coluna' ? !recolhido : Boolean(conversaId) && gavetaPara === conversaId
+
+  function alternarPainel() {
+    if (layout.modo === 'coluna') setRecolhido(!recolhido)
+    else setGavetaPara(painelVisivel ? null : (conversaId ?? null))
+  }
 
   return (
     <div className="flex h-full min-h-0">
@@ -49,45 +63,57 @@ export function MensagensPagina() {
         />
       </aside>
 
-      <section
-        aria-label="Conversa"
-        className={cn('min-h-0 min-w-0 flex-1 flex-col', temConversa ? 'flex' : 'hidden md:flex')}
-      >
-        {!conversaId ? (
-          <TelaDescanso />
-        ) : conversa.isPending ? (
-          <ChatCarregando />
-        ) : conversa.isError ? (
-          <EstadoErro className="h-full" texto="Não foi possível abrir a conversa." aoTentar={() => void conversa.refetch()} />
-        ) : !conversa.data ? (
-          <EstadoVazio
-            className="h-full"
-            icone={<Lock />}
-            titulo="Conversa indisponível"
-            texto="Ela pode ter sido assumida por outra pessoa ou transferida."
-          />
-        ) : (
-          <Chat
-            key={conversa.data.id}
-            conversa={conversa.data}
-            painelAberto={painelAberto}
-            aoAlternarPainel={() => setPainelAberto((v) => !v)}
-          />
-        )}
-      </section>
+      <div ref={setArea} className={cn('min-h-0 min-w-0 flex-1', temConversa ? 'flex' : 'hidden md:flex')}>
+        <section aria-label="Conversa" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {!conversaId ? (
+            <TelaDescanso />
+          ) : conversa.isPending ? (
+            <ChatCarregando />
+          ) : conversa.isError ? (
+            <EstadoErro className="h-full" texto="Não foi possível abrir a conversa." aoTentar={() => void conversa.refetch()} />
+          ) : !dados ? (
+            <EstadoVazio
+              className="h-full"
+              icone={<Lock />}
+              titulo="Conversa indisponível"
+              texto="Ela pode ter sido assumida por outra pessoa ou transferida."
+            />
+          ) : (
+            <Chat key={dados.id} conversa={dados} painelVisivel={painelVisivel} aoAlternarPainel={alternarPainel} />
+          )}
+        </section>
 
-      {conversa.data && painelAoLado && painelAberto ? (
-        <aside aria-label="Dados do lead" className="flex min-h-0 w-[340px] shrink-0 flex-col border-l border-borda">
-          <PainelLead key={conversa.data.lead_id} conversa={conversa.data} aoFechar={() => setPainelAberto(false)} />
-        </aside>
-      ) : null}
+        {dados && layout.modo === 'coluna' && !recolhido ? (
+          <aside
+            aria-label="Dados do lead"
+            data-testid="coluna-lead"
+            className="flex min-h-0 shrink-0 flex-col border-l border-borda bg-superficie"
+            style={{ width: layout.largura }}
+          >
+            <PainelLead key={dados.lead_id} conversa={dados} variante="coluna" />
+          </aside>
+        ) : null}
+      </div>
 
-      {conversa.data && !painelAoLado ? (
-        <Sheet open={painelAberto} onOpenChange={setPainelAberto}>
-          <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 sm:max-w-[360px]">
+      {dados && layout.modo !== 'coluna' ? (
+        <Sheet open={painelVisivel} onOpenChange={(v) => setGavetaPara(v ? dados.id : null)}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className={cn(
+              'gap-0 bg-superficie p-0',
+              layout.modo === 'tela-cheia' ? 'w-full max-w-none border-l-0 sm:max-w-none' : 'max-w-[calc(100vw-48px)] sm:max-w-none',
+            )}
+            style={layout.modo === 'gaveta' ? { width: LARGURA_GAVETA } : undefined}
+          >
             <SheetTitle className="sr-only">Dados do lead</SheetTitle>
-            <SheetDescription className="sr-only">Etapa, responsável, tags e histórico</SheetDescription>
-            <PainelLead key={conversa.data.lead_id} conversa={conversa.data} aoFechar={() => setPainelAberto(false)} />
+            <SheetDescription className="sr-only">Funil, responsável, número, tags e histórico</SheetDescription>
+            <PainelLead
+              key={dados.lead_id}
+              conversa={dados}
+              variante={layout.modo}
+              aoFechar={() => setGavetaPara(null)}
+            />
           </SheetContent>
         </Sheet>
       ) : null}

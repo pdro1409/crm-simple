@@ -1,4 +1,4 @@
-import type { LeadMovimento, MensagemTipo } from './tipos'
+import type { LeadEventoTipo, LeadMovimento, MensagemTipo } from './tipos'
 
 /** Telefone salvo só com dígitos. BR (55 + DDD) vira "(11) 98765-4321". */
 export function formatarTelefone(telefone: string | null | undefined): string {
@@ -22,10 +22,35 @@ export function iniciais(texto: string | null | undefined): string {
   const limpo = (texto ?? '').trim()
   if (!limpo) return '?'
   if (/^[+(\d]/.test(limpo)) return '#'
-  const partes = limpo.split(/\s+/).filter(Boolean)
-  const primeira = partes[0]?.[0] ?? ''
-  const ultima = partes.length > 1 ? (partes[partes.length - 1]?.[0] ?? '') : ''
-  return (primeira + ultima).toUpperCase()
+  // Por grafema: só palavras que começam com letra ou número contam; emoji e símbolos são ignorados.
+  const partes = limpo
+    .normalize('NFC')
+    .split(/\s+/)
+    .map(primeiraLetra)
+    .filter((l): l is string => Boolean(l))
+  if (partes.length === 0) {
+    // Sem letra: um sinal como "—" (avatar "Sem responsável") fica; emoji vira "?".
+    const g = grafemas(limpo)[0] ?? ''
+    return g && !/\p{Extended_Pictographic}/u.test(g) ? g : '?'
+  }
+  const primeira = partes[0]!
+  const ultima = partes.length > 1 ? partes[partes.length - 1]! : ''
+  return (primeira + ultima).toLocaleUpperCase('pt-BR')
+}
+
+/** Primeira letra (ou dígito) de uma palavra, com o acento junto; `null` se a palavra não tem nenhuma. */
+function primeiraLetra(palavra: string): string | null {
+  for (const g of grafemas(palavra)) {
+    if (/^[\p{L}\p{N}]/u.test(g)) return g
+  }
+  return null
+}
+
+const segmentador =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('pt-BR', { granularity: 'grapheme' }) : null
+
+function grafemas(texto: string): string[] {
+  return segmentador ? Array.from(segmentador.segment(texto), (s) => s.segment) : Array.from(texto)
 }
 
 /** Prévia curta, igual à função SQL `previa_mensagem`. */
@@ -101,15 +126,55 @@ export function chaveDia(data: string | Date): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
+/** "08/12/2026". */
+export function dataCompleta(data: string | Date): string {
+  const d = typeof data === 'string' ? new Date(data) : data
+  if (Number.isNaN(d.getTime())) return ''
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`
+}
+
 export function dataHora(data: string | Date): string {
   const d = typeof data === 'string' ? new Date(data) : data
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${horaCurta(d)}`
 }
 
+const CAMPO_EVENTO: Record<string, string> = {
+  nome: 'o nome',
+  email: 'o e-mail',
+  aniversario: 'o aniversário',
+  cpf: 'o CPF',
+  cnpj: 'o CNPJ',
+  empresa: 'a empresa',
+  endereco: 'o endereço',
+}
+
+const ACAO_EVENTO: Partial<Record<LeadEventoTipo, string>> = {
+  telefone_adicionado: 'adicionou um telefone',
+  telefone_alterado: 'alterou um telefone',
+  telefone_removido: 'removeu um telefone',
+  anotacao_adicionada: 'adicionou uma anotação',
+  anotacao_editada: 'editou uma anotação',
+  anotacao_apagada: 'apagou uma anotação',
+}
+
+/**
+ * Texto de um item do histórico do lead: movimento no funil ("Movido para Ganho por Maria") ou
+ * evento da ficha ("Maria alterou o e-mail", "Maria revelou o CPF", "Maria buscou pelo CPF"). Nunca mostra valores.
+ */
 export function descreverMovimento(
-  mov: Pick<LeadMovimento, 'motivo' | 'para_etapa_nome' | 'usuario_id'>,
+  mov: Pick<LeadMovimento, 'motivo' | 'para_etapa_nome' | 'usuario_id'> &
+    Partial<Pick<LeadMovimento, 'tipo' | 'campo'>>,
   nomeUsuario?: string | null,
 ): string {
+  const tipo = mov.tipo ?? 'movimento'
+  if (tipo !== 'movimento') {
+    const quem = nomeUsuario || 'Alguém'
+    const campo = CAMPO_EVENTO[mov.campo ?? ''] ?? 'um dado'
+    if (tipo === 'dado_alterado') return `${quem} alterou ${campo}`
+    if (tipo === 'documento_revelado') return `${quem} revelou ${campo}`
+    if (tipo === 'documento_buscado') return `${quem} buscou pelo ${mov.campo === 'cnpj' ? 'CNPJ' : 'CPF'}`
+    return `${quem} ${ACAO_EVENTO[tipo] ?? 'alterou a ficha'}`
+  }
   switch (mov.motivo) {
     case 'entrada':
       return `Entrou em ${mov.para_etapa_nome}`

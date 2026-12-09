@@ -1,3 +1,4 @@
+import { executarCicloAgendadas, iniciarLoopAgendadas, type LoopAgendadas } from './agendadas.js';
 import { criarApp, montarDeps } from './app.js';
 import { criarWorker } from './automacoes/worker.js';
 import { lerConfig } from './config.js';
@@ -35,19 +36,33 @@ const server = app.listen(config.port, () => {
   logConsole.info('API no ar', { porta: config.port, workerAutomacoes: !!worker });
 });
 
+// Mensagens agendadas: loop no próprio processo web (sem worker). AGENDADAS_INTERVALO_MS=0 desliga.
+const loopAgendadas: LoopAgendadas | null =
+  config.agendadasIntervaloMs > 0
+    ? iniciarLoopAgendadas(deps, { intervaloMs: config.agendadasIntervaloMs, ciclo: (parando) => executarCicloAgendadas(deps, { parando }) })
+    : null;
+if (!loopAgendadas) logConsole.warn('AGENDADAS_INTERVALO_MS=0: o agendador de mensagens está desligado');
+
 let desligando = false;
 process.on('SIGTERM', () => {
   if (desligando) return;
   desligando = true;
-  logConsole.info('SIGTERM: parando de aceitar conexões e esperando as mídias pendentes');
+  logConsole.info('SIGTERM: parando de aceitar conexões, o agendador e esperando as tarefas pendentes');
   server.close();
   const inicio = Date.now();
-  // O worker termina o lote atual; o lease protege o que ficar pela metade.
-  void (worker ? worker.parar(ESPERA_TAREFAS_MS) : Promise.resolve(true))
-    .then((terminou) => {
-      if (!terminou) logConsole.warn('saindo com lote de automações pela metade (o lease protege)');
-      return agendador.aguardar(Math.max(0, ESPERA_TAREFAS_MS - (Date.now() - inicio)));
-    })
+  const restante = () => Math.max(0, ESPERA_TAREFAS_MS - (Date.now() - inicio));
+  // Agendadas: o ciclo em andamento termina a agendada atual e devolve as outras reservadas para
+  // 'pendente'; o que passar do prazo fica 'enviando' e vira 'falhou' em 10 min.
+  const pararLoop = Promise.race([
+    loopAgendadas?.parar() ?? Promise.resolve(),
+    new Promise<void>((r) => setTimeout(r, ESPERA_TAREFAS_MS).unref()),
+  ]);
+  // Automações: o worker termina o lote atual; o lease protege o que ficar pela metade.
+  const pararWorker = (worker ? worker.parar(ESPERA_TAREFAS_MS) : Promise.resolve(true)).then((terminou) => {
+    if (!terminou) logConsole.warn('saindo com lote de automações pela metade (o lease protege)');
+  });
+  void Promise.all([pararLoop, pararWorker])
+    .then(() => agendador.aguardar(restante()))
     .then((restantes) => {
       if (restantes > 0) logConsole.warn('saindo com tarefas de mídia pendentes', { restantes });
       process.exit(0);

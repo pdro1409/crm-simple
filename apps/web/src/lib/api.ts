@@ -7,7 +7,7 @@ export type ErroApiCorpo = { erro: { codigo: string; mensagem: string } }
 export class ApiError extends Error {
   readonly status: number
   readonly codigo: string
-  /** Corpo completo da resposta de erro (campos extras ao lado de `erro`, ex.: `erros` do grafo, `atualizadoPor`). */
+  /** Corpo completo da resposta de erro (campos extras ao lado de `erro`, ex.: `erros` do grafo, `atualizadoPor`, `leadId` no 409 `documento_duplicado`). */
   readonly dados: Record<string, unknown>
 
   constructor(status: number, codigo: string, mensagem: string, dados: Record<string, unknown> = {}) {

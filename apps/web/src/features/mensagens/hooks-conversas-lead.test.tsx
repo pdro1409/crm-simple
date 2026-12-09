@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/api'
 import { useConvidar } from '../config/hooks'
 import { conversaMudouNoServidor, useAssumir, useTransferir } from './hooks-conversas'
 import { removerTagDoCache, type LeadDetalhe } from './hooks-lead'
+import { leadDeTeste } from '../ficha/lead-de-teste'
 
 const h = vi.hoisted(() => ({ post: vi.fn() }))
 
@@ -16,15 +17,14 @@ vi.mock('@/lib/api', async (original) => {
   return { ...real, api: { ...real.api, post: h.post } }
 })
 
-const lead: LeadDetalhe = {
-  id: 'l1',
+const lead: LeadDetalhe = leadDeTeste({
   nome: null,
   telefone: '5511999999999',
   funil_id: 'f',
   etapa_id: 'e',
-  foto_path: null,
+  criado_em: '2026-01-10T12:00:00Z',
   lead_tags: [{ tag_id: 't1' }, { tag_id: 't2' }],
-}
+})
 
 describe('removerTagDoCache (DELETE de lead_tags sem filtro)', () => {
   it('tira a tag do lead em cache', () => {

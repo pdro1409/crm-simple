@@ -1,9 +1,12 @@
-import { sanitizarBusca } from '../mensagens/filtros'
+import { codigosDoPeriodo, type PeriodoAniversario } from '../ficha/aniversario'
+import { documentoDaBusca, partesBuscaLead } from '../mensagens/filtros'
 
 export const TAMANHO_PAGINA = 50
 
 export type Periodo = 'todos' | 'hoje' | '7d' | '30d' | '90d'
 export type Ordem = 'ultima_mensagem' | 'cadastro'
+/** Aniversariantes (data de São Paulo): hoje, esta semana (domingo a sábado) ou este mês. */
+export type FiltroAniversario = 'todos' | PeriodoAniversario
 
 export type FiltrosLeads = {
   busca: string
@@ -12,6 +15,7 @@ export type FiltrosLeads = {
   etapaId: string | null
   tagId: string | null
   periodo: Periodo
+  aniversario: FiltroAniversario
   ordem: Ordem
 }
 
@@ -21,6 +25,7 @@ export const FILTROS_INICIAIS: FiltrosLeads = {
   etapaId: null,
   tagId: null,
   periodo: 'todos',
+  aniversario: 'todos',
   ordem: 'ultima_mensagem',
 }
 
@@ -30,6 +35,13 @@ export const ROTULO_PERIODO: Record<Periodo, string> = {
   '7d': 'Últimos 7 dias',
   '30d': 'Últimos 30 dias',
   '90d': 'Últimos 90 dias',
+}
+
+export const ROTULO_ANIVERSARIO: Record<FiltroAniversario, string> = {
+  todos: 'Aniversariantes',
+  hoje: 'Aniversário hoje',
+  semana: 'Aniversário esta semana',
+  mes: 'Aniversário este mês',
 }
 
 export const ROTULO_ORDEM: Record<Ordem, string> = {
@@ -50,11 +62,17 @@ export function inicioDoPeriodo(periodo: Periodo, agora: Date): Date | null {
 export interface ConsultaLeads<Q> {
   eq(coluna: string, valor: string): Q
   gte(coluna: string, valor: string): Q
+  in(coluna: string, valores: number[]): Q
   or(filtros: string): Q
   order(coluna: string, opcoes?: { ascending?: boolean; nullsFirst?: boolean }): Q
 }
 
-export function aplicarFiltrosLeads<Q extends ConsultaLeads<Q>>(consulta: Q, filtros: FiltrosLeads, agora: Date): Q {
+export function aplicarFiltrosLeads<Q extends ConsultaLeads<Q>>(
+  consulta: Q,
+  filtros: FiltrosLeads,
+  agora: Date,
+  documentoLeadId?: string | null,
+): Q {
   let q = consulta
   if (filtros.etapaId) q = q.eq('etapa_id', filtros.etapaId)
   else if (filtros.funilId) q = q.eq('funil_id', filtros.funilId)
@@ -64,13 +82,10 @@ export function aplicarFiltrosLeads<Q extends ConsultaLeads<Q>>(consulta: Q, fil
   const inicio = inicioDoPeriodo(filtros.periodo, agora)
   if (inicio) q = q.gte('criado_em', inicio.toISOString())
 
-  const termo = sanitizarBusca(filtros.busca)
-  if (termo) {
-    const partes = [`nome.ilike.*${termo}*`]
-    const digitos = termo.replace(/\D/g, '')
-    if (digitos.length >= 2) partes.push(`telefone.like.*${digitos}*`)
-    q = q.or(partes.join(','))
-  }
+  if (filtros.aniversario !== 'todos') q = q.in('aniversario_md', codigosDoPeriodo(filtros.aniversario, agora))
+
+  const partes = partesBuscaLead(filtros.busca, documentoLeadId)
+  if (partes.length) q = q.or(partes.join(','))
 
   if (filtros.ordem === 'cadastro') q = q.order('criado_em', { ascending: false })
   else q = q.order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
@@ -79,13 +94,15 @@ export function aplicarFiltrosLeads<Q extends ConsultaLeads<Q>>(consulta: Q, fil
 
 /** Select dos leads; o embed `filtro` só existe quando há filtro por tag. */
 export function selectLeads(comFiltroTag: boolean): string {
-  return `id, nome, telefone, funil_id, etapa_id, ultima_mensagem_em, criado_em, foto_path, lead_tags(tag_id), conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)${
+  return `id, nome, telefone, funil_id, etapa_id, ultima_mensagem_em, criado_em, foto_path, aniversario_dia, aniversario_mes, lead_tags(tag_id), conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)${
     comFiltroTag ? ', filtro:lead_tags!inner(tag_id)' : ''
   }`
 }
 
 export function filtrosAtivos(f: FiltrosLeads): boolean {
-  return Boolean(f.busca.trim() || f.funilId || f.etapaId || f.tagId || f.periodo !== 'todos')
+  return Boolean(
+    f.busca.trim() || f.funilId || f.etapaId || f.tagId || f.periodo !== 'todos' || f.aniversario !== 'todos',
+  )
 }
 
 /** Índices (0-based, inclusivos) da página `pagina` (1-based), para `.range()`. Com `total`, `ate` não passa do fim. */
@@ -141,9 +158,11 @@ export function dataCadastro(iso: string): string {
 /* ---------- URL ---------- */
 
 const PERIODOS = Object.keys(ROTULO_PERIODO) as Periodo[]
+const ANIVERSARIOS = Object.keys(ROTULO_ANIVERSARIO) as FiltroAniversario[]
 
 export function filtrosDaUrl(p: URLSearchParams): { filtros: FiltrosLeads; pagina: number } {
   const periodo = p.get('periodo') as Periodo | null
+  const aniversario = p.get('aniv') as FiltroAniversario | null
   const pagina = Number(p.get('pagina'))
   return {
     filtros: {
@@ -152,6 +171,7 @@ export function filtrosDaUrl(p: URLSearchParams): { filtros: FiltrosLeads; pagin
       etapaId: p.get('etapa'),
       tagId: p.get('tag'),
       periodo: periodo && PERIODOS.includes(periodo) ? periodo : 'todos',
+      aniversario: aniversario && ANIVERSARIOS.includes(aniversario) ? aniversario : 'todos',
       ordem: p.get('ordem') === 'cadastro' ? 'cadastro' : 'ultima_mensagem',
     },
     pagina: Number.isInteger(pagina) && pagina > 1 ? pagina : 1,
@@ -160,11 +180,13 @@ export function filtrosDaUrl(p: URLSearchParams): { filtros: FiltrosLeads; pagin
 
 export function urlDosFiltros(f: FiltrosLeads, pagina: number): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.busca) p.set('q', f.busca)
+  // CPF/CNPJ nunca vai para a URL (histórico do navegador, logs, link copiado).
+  if (f.busca && !documentoDaBusca(f.busca)) p.set('q', f.busca)
   if (f.funilId) p.set('funil', f.funilId)
   if (f.etapaId) p.set('etapa', f.etapaId)
   if (f.tagId) p.set('tag', f.tagId)
   if (f.periodo !== 'todos') p.set('periodo', f.periodo)
+  if (f.aniversario !== 'todos') p.set('aniv', f.aniversario)
   if (f.ordem !== 'ultima_mensagem') p.set('ordem', f.ordem)
   if (pagina > 1) p.set('pagina', String(pagina))
   return p

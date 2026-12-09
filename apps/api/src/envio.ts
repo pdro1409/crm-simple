@@ -1,9 +1,79 @@
+import { aplicarAssinatura } from './assinatura.js';
 import type { Deps } from './deps.js';
-import { ok, type Linha } from './db/cliente.js';
+import { ok, talvez, type Enum, type Linha } from './db/cliente.js';
+import { invalido } from './erros.js';
 import { descreverErro } from './log.js';
 import { baixarMidiaStorage, mimeAceito } from './midia.js';
 import { provedorDaConexao } from './whatsapp/conexao.js';
-import { ErroProvedor, type ResultadoEnvio } from './whatsapp/provedor.js';
+import { ErroProvedor, type Citacao, type ResultadoEnvio } from './whatsapp/provedor.js';
+
+export interface NovaMensagem {
+  conversaId: string;
+  usuarioId: string;
+  tipo: Enum<'mensagem_tipo'>;
+  /** Texto ou legenda, sem a assinatura. */
+  texto: string | null;
+  midia?: { path: string; mime: string; nome: string | null };
+  /** Nome da assinatura (já resolvido), ou null. */
+  assinatura: string | null;
+  /** Mensagem citada (já conferida por `conferirCitacao`). */
+  respondeA?: string | null;
+}
+
+/** Passo 1 do envio: registra a mensagem pendente (registrar_mensagem_enviada) e devolve o id. */
+export async function registrarEnvio(deps: Deps, contaId: string, nova: NovaMensagem) {
+  return deps.supabase.rpc('registrar_mensagem_enviada', {
+    p_conta_id: contaId,
+    p_conversa_id: nova.conversaId,
+    p_usuario_id: nova.usuarioId,
+    p_tipo: nova.tipo,
+    p_texto: nova.texto as string,
+    ...(nova.midia ? { p_midia_path: nova.midia.path, p_midia_mime: nova.midia.mime, p_midia_nome: nova.midia.nome as string } : {}),
+    ...(nova.assinatura ? { p_assinatura: nova.assinatura } : {}),
+    ...(nova.respondeA ? { p_responde_a_id: nova.respondeA } : {}),
+  });
+}
+
+export const MENSAGEM_CITACAO_INVALIDA = 'A mensagem citada não pode ser respondida.';
+
+/**
+ * Confere a mensagem citada num envio: da mesma conta e conversa, e com externo_id (o WhatsApp cita
+ * pelo id). Senão, 422 citacao_invalida.
+ */
+export async function conferirCitacao(deps: Deps, contaId: string, conversaId: string, respondeA: string): Promise<void> {
+  const citada = talvez(
+    await deps.supabase
+      .from('mensagens')
+      .select('id, externo_id')
+      .eq('id', respondeA)
+      .eq('conta_id', contaId)
+      .eq('conversa_id', conversaId)
+      .maybeSingle(),
+  );
+  if (!citada || !citada.externo_id) {
+    throw invalido('citacao_invalida', MENSAGEM_CITACAO_INVALIDA);
+  }
+}
+
+/**
+ * Citação que vai ao provedor. Vem da original (responde_a_id); se ela não existe mais, o envio
+ * segue sem citação (o WhatsApp precisa de quem a enviou, que só a original diz).
+ */
+async function citacaoDoEnvio(deps: Deps, msg: Linha<'mensagens'>): Promise<Citacao | null> {
+  if (!msg.responde_a_id) return null;
+  const original = talvez(
+    await deps.supabase
+      .from('mensagens')
+      .select('externo_id, direcao, tipo, texto, assinatura')
+      .eq('id', msg.responde_a_id)
+      .eq('conta_id', msg.conta_id)
+      .eq('conversa_id', msg.conversa_id)
+      .maybeSingle(),
+  );
+  if (!original?.externo_id) return null;
+  const texto = aplicarAssinatura(original.assinatura, original.texto) ?? msg.citacao_previa ?? '';
+  return { externoId: original.externo_id, fromMe: original.direcao === 'saida', texto };
+}
 
 /**
  * Passo 2 em diante do envio: chama o provedor da conexão da conversa para uma mensagem
@@ -32,21 +102,24 @@ export async function despacharMensagem(
   try {
     const provedor = await provedorDaConexao(deps, conversa.conexao);
     const numero = conversa.lead.telefone;
+    // O reenvio passa por aqui também: a citação vem da linha, então "Tentar de novo" a mantém.
+    const citacao = await citacaoDoEnvio(deps, msg);
     if (msg.tipo === 'texto') {
-      resultado = await provedor.enviarTexto(numero, msg.texto ?? '');
+      // O banco guarda o texto sem o prefixo; a assinatura vai só no que sai para o WhatsApp.
+      resultado = await provedor.enviarTexto(numero, aplicarAssinatura(msg.assinatura, msg.texto ?? '') ?? '', citacao);
     } else {
       if (!msg.midia_path) throw new Error('Mensagem de mídia sem arquivo.');
       const base64 = (conteudo ?? (await baixarMidiaStorage(deps, msg.midia_path))).toString('base64');
       if (msg.tipo === 'audio') {
-        resultado = await provedor.enviarAudio(numero, base64);
-      } else if (msg.tipo === 'imagem' || msg.tipo === 'documento') {
+        resultado = await provedor.enviarAudio(numero, base64, citacao);
+      } else if (msg.tipo === 'imagem' || msg.tipo === 'video' || msg.tipo === 'documento') {
         resultado = await provedor.enviarMidia(numero, {
           tipo: msg.tipo,
           base64,
           mime: mimeAceito(msg.midia_mime),
           nomeArquivo: msg.midia_nome ?? msg.midia_path.split('/').pop()!,
-          legenda: msg.texto,
-        });
+          legenda: aplicarAssinatura(msg.assinatura, msg.texto),
+        }, citacao);
       } else {
         throw new Error(`Tipo de mensagem não pode ser enviado: ${msg.tipo}`);
       }

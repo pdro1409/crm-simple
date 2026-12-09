@@ -11,7 +11,11 @@ const ROTULO_ACAO: Record<Exclude<OpcaoNumero['acao'], 'indisponivel'>, string> 
   iniciar: 'Iniciar conversa',
 }
 
-/** Troca o número (conexão) da conversa com o lead. Fica no cabeçalho do chat, ao lado do nome. */
+/**
+ * Troca o número (conexão) da conversa com o lead. Fica no cabeçalho do chat, ao lado do nome.
+ * Com a linha do nome estreita (`@container` de menos de 32rem: celular ou chat apertado), o gatilho é
+ * compacto (ponto de status + seta) e o nome do número aparece só no menu.
+ */
 export function SeletorNumero({
   opcoes,
   atual,
@@ -29,10 +33,11 @@ export function SeletorNumero({
     <Menu>
       <MenuTrigger
         aria-label={`Número: ${selecionada.nome}. Trocar número`}
-        className="inline-flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-ui border border-borda bg-superficie px-2 text-xs font-medium text-texto-2 hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco data-[state=open]:bg-hover pointer-coarse:h-11"
+        className="inline-flex h-7 min-w-20 max-w-44 shrink-[10] items-center gap-1.5 rounded-ui border border-borda bg-superficie px-2 text-xs font-medium text-texto-2 hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco data-[state=open]:bg-hover pointer-coarse:h-11 @max-lg:min-w-11 @max-lg:shrink-0 @max-lg:justify-center @max-lg:gap-1"
       >
         <PontoStatus status={selecionada.status} />
-        <span className="truncate">{selecionada.nome}</span>
+        {/* Linha estreita (celular, chat apertado): só o ponto; o nome do número fica no menu e o do lead ganha a linha. */}
+        <span className="truncate @max-lg:sr-only">{selecionada.nome}</span>
         <ChevronDown className="size-3.5 shrink-0 text-texto-3" aria-hidden />
       </MenuTrigger>
       <MenuContent

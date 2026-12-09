@@ -1,6 +1,6 @@
 import { EMBED_PREVIA } from '@/lib/previas'
 import type { CorTag } from '@/lib/tipos'
-import { sanitizarBusca } from '../mensagens/filtros'
+import { partesBuscaLead, sanitizarBusca } from '../mensagens/filtros'
 
 /** Valor de `responsavel` que pede só leads cuja conversa não tem responsável. */
 export const SEM_RESPONSAVEL = 'nenhum'
@@ -133,14 +133,10 @@ export function chipsAtivos(f: FiltrosQuadro, nomes: NomesFiltros): ChipFiltro[]
 
 /* ---------- Consulta ---------- */
 
-/** Filtro `or` do PostgREST para buscar leads por nome ou telefone; `null` sem termo. */
-export function filtroBuscaLeads(busca: string): string | null {
-  const termo = sanitizarBusca(busca)
-  if (!termo) return null
-  const partes = [`nome.ilike.*${termo}*`]
-  const digitos = termo.replace(/\D/g, '')
-  if (digitos.length >= 2) partes.push(`telefone.like.*${digitos}*`)
-  return partes.join(',')
+/** Filtro `or` do PostgREST para buscar leads por nome, e-mail, telefone ou documento; `null` sem termo. */
+export function filtroBuscaLeads(busca: string, documentoLeadId?: string | null): string | null {
+  const partes = partesBuscaLead(busca, documentoLeadId)
+  return partes.length ? partes.join(',') : null
 }
 
 const camposCard = (comPrevia: boolean) =>
@@ -165,7 +161,12 @@ export interface ConsultaQuadro<Q> {
   or(filtro: string): Q
 }
 
-export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(consulta: Q, f: FiltrosQuadro, agora: Date): Q {
+export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
+  consulta: Q,
+  f: FiltrosQuadro,
+  agora: Date,
+  documentoLeadId?: string | null,
+): Q {
   let q = consulta
   if (f.tagId) q = q.eq('filtro_tag.tag_id', f.tagId)
   if (f.responsavel === SEM_RESPONSAVEL) q = q.is('filtro_conversa.responsavel_id', null)
@@ -175,7 +176,7 @@ export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(consulta: Q, f
     const limite = new Date(agora.getTime() - f.semInteracaoDias * 86_400_000)
     q = q.lt('ultima_mensagem_em', limite.toISOString())
   }
-  const busca = filtroBuscaLeads(f.busca)
+  const busca = filtroBuscaLeads(f.busca, documentoLeadId)
   if (busca) q = q.or(busca)
   return q
 }

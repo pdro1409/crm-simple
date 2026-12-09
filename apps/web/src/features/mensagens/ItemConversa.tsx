@@ -5,7 +5,9 @@ import { Contador } from '@/components/ui/badge'
 import { nomeOuTelefone, tempoRelativo } from '@/lib/formato'
 import type { Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { SeloAniversario } from '../ficha/SeloAniversario'
 import { ListaTags } from '../tags/componentes'
+import { textoSemMarcadores } from './formatar-whatsapp'
 import type { ConversaItem } from './hooks-conversas'
 
 export const ItemConversa = memo(function ItemConversa({
@@ -40,7 +42,10 @@ export const ItemConversa = memo(function ItemConversa({
         <Avatar nome={nome} semente={c.lead_id} src={foto} className="size-12 text-sm" />
         <div className="min-w-0 flex-1 border-b border-borda py-3 pr-3 group-last:border-transparent">
           <div className="flex items-baseline justify-between gap-2">
-            <span className={cn('truncate text-[15px]', naoLidas ? 'font-semibold' : 'font-medium')}>{nome}</span>
+            <span className="flex min-w-0 items-center gap-1">
+              <span className={cn('truncate text-[15px]', naoLidas ? 'font-semibold' : 'font-medium')}>{nome}</span>
+              <SeloAniversario dia={c.lead.aniversario_dia} mes={c.lead.aniversario_mes} agora={agora} className="text-sm" />
+            </span>
             <span
               className={cn('shrink-0 text-xs tabular-nums', naoLidas ? 'font-semibold text-primaria-texto' : 'text-texto-3')}
             >
@@ -50,7 +55,7 @@ export const ItemConversa = memo(function ItemConversa({
           <div className="mt-0.5 flex min-h-5 items-center justify-between gap-2">
             <span className={cn('truncate text-[13px]', naoLidas ? 'text-texto-2' : 'text-texto-3')}>
               {numero ? <span className="font-medium text-texto-3">{numero} · </span> : null}
-              {c.previa || ' '}
+              {textoSemMarcadores(c.previa) || ' '}
             </span>
             <Contador valor={c.nao_lidas} />
           </div>

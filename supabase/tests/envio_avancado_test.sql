@@ -126,9 +126,8 @@ select results_eq(
 -- Prévia (20261209000511_cargos.sql): vai para conversa_previas, nunca para conversas.ultima_mensagem_previa.
 select is((select previa from public.conversa_previas where conversa_id = :'conv'), 'nomeada',
   'enviada grava a prévia em conversa_previas (sem o prefixo da assinatura)');
-select is(
-  (select count(*)::int from public.conversas where conta_id = :'conta' and ultima_mensagem_previa is not null), 0,
-  'conversas.ultima_mensagem_previa não é usada');
+select hasnt_column('public', 'conversas', 'ultima_mensagem_previa',
+  'conversas.ultima_mensagem_previa não existe (removida em 20261209091921_cargos_contracao.sql)');
 select throws_ok(
   format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, p_origem => %L, p_assinatura => %L)',
     :'conta', :'conv', 'texto', 'x', 'lead', 'Ana'),

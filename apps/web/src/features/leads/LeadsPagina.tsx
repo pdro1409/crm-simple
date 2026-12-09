@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowDownWideNarrow, CalendarDays, Search, Users, X } from 'lucide-react'
+import { ArrowDownWideNarrow, Cake, CalendarDays, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import { Cabecalho, EstadoErro, EstadoVazio } from '@/components/estado'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,7 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useFotosLeads } from '@/lib/fotos-leads'
+import { useMidiaQuery } from '@/lib/midia-query'
+import { cn } from '@/lib/utils'
 import { useEhAdmin, usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { useMapaConexoes } from '../conexoes/hooks'
@@ -23,18 +26,22 @@ import {
   FILTROS_INICIAIS,
   filtrosAtivos,
   filtrosDaUrl,
+  ROTULO_ANIVERSARIO,
   ROTULO_ORDEM,
   ROTULO_PERIODO,
   rotuloContagem,
   rotuloIntervalo,
   totalPaginas,
   urlDosFiltros,
+  type FiltroAniversario,
   type FiltrosLeads,
   type Ordem,
   type Periodo,
 } from './filtros'
 import { ExcluirLeadDialog } from './ExcluirLeadDialog'
+import { FichaLeadSheet } from './FichaLeadSheet'
 import { useLeads } from './hooks'
+import { CartoesLeads } from './CartoesLeads'
 import { TabelaLeads, type AcoesLinha, type MapasLeads } from './TabelaLeads'
 
 const TODOS = '__todos__'
@@ -44,12 +51,13 @@ export function LeadsPagina() {
   const { filtros, pagina } = useMemo(() => filtrosDaUrl(params), [params])
   const consulta = useLeads(filtros, pagina)
   const admin = useEhAdmin()
-  const podeAbrir = usePode('mensagens.ver')
+  // Abaixo de `md`, cartões no lugar da tabela e filtros num sheet.
+  const celular = useMidiaQuery('(max-width: 767px)')
   const podeExcluir = usePode('leads.excluir')
   const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
   const acoes = useMemo<AcoesLinha>(
-    () => ({ podeAbrir, aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
-    [podeAbrir, podeExcluir],
+    () => ({ aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
+    [podeExcluir],
   )
   const [clique, setClique] = useState<'anterior' | 'proxima' | null>(null)
 
@@ -62,6 +70,18 @@ export function LeadsPagina() {
 
   const irPara = useCallback(
     (f: FiltrosLeads, p: number) => setParams(urlDosFiltros(f, p), { replace: true }),
+    [setParams],
+  )
+  // Ficha aberta: ?lead=<id> (também é o destino do link "Já existe um lead com este CPF").
+  const leadAberto = params.get('lead')
+  const abrirFicha = useCallback(
+    (leadId: string | null) =>
+      setParams((atual) => {
+        const p = new URLSearchParams(atual)
+        if (leadId) p.set('lead', leadId)
+        else p.delete('lead')
+        return p
+      }),
     [setParams],
   )
   /** Mudar filtro sempre volta para a página 1. */
@@ -106,13 +126,22 @@ export function LeadsPagina() {
       />
     )
   } else {
-    conteudo = (
+    conteudo = celular ? (
+      <CartoesLeads
+        itens={dados?.itens ?? []}
+        mapas={{ ...mapas, fotos }}
+        carregando={primeiraCarga}
+        className={trocando ? 'opacity-60 transition-opacity' : undefined}
+        aoAbrir={abrirFicha}
+      />
+    ) : (
       <TabelaLeads
         itens={dados?.itens ?? []}
         mapas={{ ...mapas, fotos }}
         carregando={primeiraCarga}
         acoes={acoes}
         className={trocando ? 'opacity-60 transition-opacity' : undefined}
+        aoAbrir={abrirFicha}
       />
     )
   }
@@ -131,15 +160,15 @@ export function LeadsPagina() {
           )
         }
       />
-      <BarraFiltros filtros={filtros} filtrar={filtrar} />
+      <BarraFiltros filtros={filtros} filtrar={filtrar} celular={celular} total={dados ? total : null} />
       <div
         aria-busy={primeiraCarga || trocando}
-        className="min-h-0 flex-1 bg-superficie [&>[data-slot=table-container]]:h-full [&>[data-slot=table-container]]:overflow-auto"
+        className="min-h-0 flex-1 overflow-y-auto bg-superficie [&>[data-slot=table-container]]:h-full [&>[data-slot=table-container]]:overflow-auto"
       >
         {conteudo}
       </div>
       {mostrarRodape ? (
-        <footer className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-t border-borda bg-superficie px-5 py-2">
+        <footer className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-t border-borda bg-superficie px-4 py-2 md:px-5">
           <p className="text-[13px] tabular-nums text-texto-2">
             {dados ? (
               rotuloIntervalo(pagina, total)
@@ -175,12 +204,31 @@ export function LeadsPagina() {
           </div>
         </footer>
       ) : null}
+      <FichaLeadSheet leadId={leadAberto} aoFechar={() => abrirFicha(null)} />
       <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
     </div>
   )
 }
 
-function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p: Partial<FiltrosLeads>) => void }) {
+/** Filtros que contam no botão "Filtros" do celular (a ordem não é filtro, a busca fica à mostra). */
+function contarFiltrosLeads(f: FiltrosLeads): number {
+  return [f.funilId || f.etapaId, f.tagId, f.periodo !== 'todos', f.aniversario !== 'todos'].filter(Boolean).length
+}
+
+function BarraFiltros({
+  filtros,
+  filtrar,
+  celular,
+  total,
+}: {
+  filtros: FiltrosLeads
+  filtrar: (p: Partial<FiltrosLeads>) => void
+  /** Abaixo de `md`: só a busca e o botão "Filtros", que abre os seletores num sheet. */
+  celular: boolean
+  total: number | null
+}) {
+  const [painel, setPainel] = useState(false)
+  const ativos = contarFiltrosLeads(filtros)
   const { data: funis = [] } = useFunis()
   const { data: tags = [] } = useTags()
   const mapaEtapas = useMapaEtapas()
@@ -207,34 +255,39 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
   const funil = filtros.funilId ? funis.find((f) => f.id === filtros.funilId) : undefined
   const rotuloFunil = etapa ? `${etapa.funil.nome} · ${etapa.nome}` : funil ? funil.nome : 'Todos os funis'
 
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-borda bg-superficie px-5 py-2.5">
-      <div className="relative w-full sm:w-64">
-        <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
-        <input
-          type="search"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="Nome ou telefone"
-          aria-label="Buscar por nome ou telefone"
-          className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
-        />
-        {texto ? (
-          <button
-            type="button"
-            aria-label="Limpar busca"
-            onClick={() => {
-              setTexto('')
-              setBuscaAplicada('')
-              filtrar({ busca: '' })
-            }}
-            className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-texto-3 hover:bg-hover pointer-coarse:size-9"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : null}
-      </div>
+  const busca = (
+    <div className="relative min-w-0 flex-1 md:w-64 md:flex-none">
+      <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
+      <input
+        type="search"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        placeholder="Nome, telefone, e-mail ou CPF"
+        aria-label="Buscar por nome, telefone, e-mail ou CPF"
+        className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+      />
+      {texto ? (
+        <button
+          type="button"
+          aria-label="Limpar busca"
+          onClick={() => {
+            setTexto('')
+            setBuscaAplicada('')
+            filtrar({ busca: '' })
+          }}
+          className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-texto-3 hover:bg-hover pointer-coarse:size-9"
+        >
+          <X className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  )
 
+  // No sheet do celular, um seletor por linha e com 44 px; no desktop, a barra compacta de 32 px.
+  const classeSeletor = celular ? 'h-11 w-full text-sm' : 'h-8 text-[13px]'
+
+  const seletores = (
+    <>
       <Select
         value={valorFunil}
         onValueChange={(v) => {
@@ -243,7 +296,7 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
           else filtrar({ funilId: null, etapaId: v.slice(2) })
         }}
       >
-        <SelectTrigger aria-label="Filtrar por funil ou etapa" className="h-8 w-[calc(50%-4px)] text-[13px] sm:w-52">
+        <SelectTrigger aria-label="Filtrar por funil ou etapa" className={cn(classeSeletor, 'md:w-52')}>
           <SelectValue>{rotuloFunil}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -264,7 +317,7 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
       </Select>
 
       <Select value={filtros.tagId ?? TODOS} onValueChange={(v) => filtrar({ tagId: v === TODOS ? null : v })}>
-        <SelectTrigger aria-label="Filtrar por tag" className="h-8 w-[calc(50%-4px)] text-[13px] sm:w-40">
+        <SelectTrigger aria-label="Filtrar por tag" className={cn(classeSeletor, 'md:w-40')}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -278,7 +331,7 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
       </Select>
 
       <Select value={filtros.periodo} onValueChange={(v) => filtrar({ periodo: v as Periodo })}>
-        <SelectTrigger aria-label="Período de cadastro" className="h-8 w-[calc(50%-4px)] text-[13px] sm:w-44">
+        <SelectTrigger aria-label="Período de cadastro" className={cn(classeSeletor, 'md:w-44')}>
           <span className="flex min-w-0 items-center gap-1.5">
             <CalendarDays aria-hidden className="size-4 shrink-0 text-texto-3" />
             <SelectValue />
@@ -293,8 +346,24 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
         </SelectContent>
       </Select>
 
+      <Select value={filtros.aniversario} onValueChange={(v) => filtrar({ aniversario: v as FiltroAniversario })}>
+        <SelectTrigger aria-label="Aniversariantes" className={cn(classeSeletor, 'md:w-56')}>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Cake aria-hidden className="size-4 shrink-0 text-texto-3" />
+            <SelectValue />
+          </span>
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(ROTULO_ANIVERSARIO) as FiltroAniversario[]).map((a) => (
+            <SelectItem key={a} value={a}>
+              {ROTULO_ANIVERSARIO[a]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
       <Select value={filtros.ordem} onValueChange={(v) => filtrar({ ordem: v as Ordem })}>
-        <SelectTrigger aria-label="Ordenar por" className="h-8 w-[calc(50%-4px)] text-[13px] sm:ml-auto sm:w-44">
+        <SelectTrigger aria-label="Ordenar por" className={cn(classeSeletor, 'md:ml-auto md:w-48')}>
           <span className="flex min-w-0 items-center gap-1.5">
             <ArrowDownWideNarrow aria-hidden className="size-4 shrink-0 text-texto-3" />
             <SelectValue />
@@ -308,6 +377,55 @@ function BarraFiltros({ filtros, filtrar }: { filtros: FiltrosLeads; filtrar: (p
           ))}
         </SelectContent>
       </Select>
+    </>
+  )
+
+  if (!celular) {
+    return (
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-borda bg-superficie px-5 py-2.5">
+        {busca}
+        {seletores}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-b border-borda bg-superficie px-4 py-2.5">
+      {busca}
+      <Button
+        tamanho="sm"
+        onClick={() => setPainel(true)}
+        className="bg-texto text-superficie hover:bg-texto/85"
+        aria-label={ativos ? `Filtros, ${ativos} ${ativos === 1 ? 'ativo' : 'ativos'}` : 'Filtros'}
+      >
+        <SlidersHorizontal /> Filtros
+        {ativos ? (
+          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-[4px] bg-superficie px-1 text-[11px] font-semibold tabular-nums text-texto">
+            {ativos}
+          </span>
+        ) : null}
+      </Button>
+      <Sheet open={painel} onOpenChange={setPainel}>
+        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-cartao">
+          <SheetHeader className="border-b border-borda px-5 py-4 pr-14">
+            <SheetTitle className="text-base">Filtros</SheetTitle>
+            <SheetDescription className="text-[13px] text-texto-2">Aplicados na hora à lista.</SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">{seletores}</div>
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-borda px-5 py-3">
+            <Button
+              variant="secundaria"
+              disabled={ativos === 0}
+              onClick={() => filtrar({ funilId: null, etapaId: null, tagId: null, periodo: 'todos', aniversario: 'todos' })}
+            >
+              Limpar
+            </Button>
+            <Button onClick={() => setPainel(false)}>
+              {total === null ? 'Ver leads' : `Ver ${total} ${total === 1 ? 'lead' : 'leads'}`}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

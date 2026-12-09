@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Label as LabelBase } from './label'
 
 export const estiloCampo =
-  'w-full rounded-ui border border-borda bg-superficie px-3 text-sm text-texto shadow-ui transition-[border-color,box-shadow] placeholder:text-texto-3 hover:border-borda-forte focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:opacity-70 aria-invalid:border-perigo aria-invalid:focus-visible:ring-perigo/15'
+  'w-full rounded-ui border border-borda bg-superficie px-3 text-sm text-texto shadow-ui pointer-coarse:text-base transition-[border-color,box-shadow] placeholder:text-texto-3 hover:border-borda-forte focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:opacity-70 aria-invalid:border-perigo aria-invalid:focus-visible:ring-perigo/15'
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(estiloCampo, 'h-9 pointer-coarse:h-11', className)} {...props} />

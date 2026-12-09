@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useParams } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Etapa, Funil, Tag } from '@/lib/tipos'
 import type { LinhaLeadDados } from './hooks'
@@ -54,18 +54,13 @@ const leadSemConversa: LinhaLeadDados = {
   conversas: [],
 }
 
-function Conversa() {
-  const { id } = useParams()
-  return <p>conversa {id}</p>
-}
+const aoAbrir = vi.fn()
 
 function renderizar(itens: LinhaLeadDados[], carregando = false) {
+  aoAbrir.mockReset()
   return render(
     <MemoryRouter initialEntries={['/leads']}>
-      <Routes>
-        <Route path="/leads" element={<TabelaLeads itens={itens} mapas={mapas} agora={AGORA} carregando={carregando} />} />
-        <Route path="/mensagens/:id" element={<Conversa />} />
-      </Routes>
+      <TabelaLeads itens={itens} mapas={mapas} agora={AGORA} carregando={carregando} aoAbrir={aoAbrir} />
     </MemoryRouter>,
   )
 }
@@ -88,7 +83,7 @@ describe('TabelaLeads', () => {
 
   it('linha com nome longo, 6 tags, sem responsável na conversa mais recente', () => {
     renderizar([leadCompleto])
-    const linha = screen.getByRole('row', { name: `Abrir conversa de ${NOME_LONGO}` })
+    const linha = screen.getByRole('row', { name: `Abrir ficha de ${NOME_LONGO}` })
     const c = within(linha)
     expect(c.getByTitle(NOME_LONGO)).toHaveClass('truncate')
     expect(c.getByText('(11) 98765-0001')).toBeInTheDocument()
@@ -105,28 +100,28 @@ describe('TabelaLeads', () => {
     expect(c.getByText('02/11/2026')).toBeInTheDocument()
   })
 
-  it('clique abre a conversa mais recente', async () => {
+  it('clique abre a ficha do lead', async () => {
     renderizar([leadCompleto])
     await userEvent.click(screen.getByText('Comercial'))
-    expect(screen.getByText('conversa cv-nova')).toBeInTheDocument()
+    expect(aoAbrir).toHaveBeenCalledWith(leadCompleto.id)
   })
 
-  it('Enter na linha focada abre a conversa', async () => {
+  it('Enter na linha focada abre a ficha', async () => {
     renderizar([leadCompleto])
     await userEvent.tab()
-    expect(screen.getByRole('row', { name: `Abrir conversa de ${NOME_LONGO}` })).toHaveFocus()
+    expect(screen.getByRole('row', { name: `Abrir ficha de ${NOME_LONGO}` })).toHaveFocus()
     await userEvent.keyboard('{Enter}')
-    expect(screen.getByText('conversa cv-nova')).toBeInTheDocument()
+    expect(aoAbrir).toHaveBeenCalledWith(leadCompleto.id)
   })
 
-  it('lead sem nome mostra telefone; sem conversa não navega nem recebe foco', async () => {
+  it('lead sem nome mostra telefone; sem conversa também abre a ficha', async () => {
     renderizar([leadSemConversa])
     const linha = screen.getAllByRole('row')[1]!
-    expect(linha).not.toHaveAttribute('tabindex')
+    expect(linha).toHaveAttribute('tabindex', '0')
     expect(within(linha).getAllByText('(21) 91234-0000')).toHaveLength(2)
     expect(within(linha).getAllByText('—').length).toBeGreaterThanOrEqual(3)
     await userEvent.click(linha)
-    expect(screen.queryByText(/^conversa/)).not.toBeInTheDocument()
+    expect(aoAbrir).toHaveBeenCalledWith(leadSemConversa.id)
   })
 
   it('carregando mostra 10 linhas de esqueleto com 8 colunas', () => {

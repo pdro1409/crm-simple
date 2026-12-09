@@ -12,6 +12,7 @@ import { useRealtime } from '@/lib/realtime'
 import { previaDoEmbed } from '@/lib/previas'
 import { supabase } from '@/lib/supabase'
 import type { Conversa } from '@/lib/tipos'
+import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosConversas, selectConversas, type FiltrosInbox } from './filtros'
 
 export const TAMANHO_PAGINA_CONVERSAS = 30
@@ -21,6 +22,8 @@ export type LeadResumo = {
   nome: string | null
   telefone: string
   foto_path: string | null
+  aniversario_dia?: number | null
+  aniversario_mes?: number | null
   lead_tags: { tag_id: string }[]
 }
 
@@ -34,6 +37,7 @@ export type ConversaItem = Pick<
 }
 
 export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
+  const qc = useQueryClient()
   return useInfiniteQuery({
     queryKey: ['conversas', filtros, usuarioId],
     initialPageParam: 0,
@@ -42,7 +46,8 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
         .from('conversas')
         .select(selectConversas(Boolean(filtros.tagId)))
         .abortSignal(signal)
-      const { data, error } = await aplicarFiltrosConversas(base, filtros, usuarioId)
+      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const { data, error } = await aplicarFiltrosConversas(base, filtros, usuarioId, documentoLeadId)
         .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
         .order('id')
         .range(pageParam, pageParam + TAMANHO_PAGINA_CONVERSAS - 1)
@@ -109,7 +114,14 @@ export function useConversasTempoReal() {
 }
 
 export type ConversaDetalhe = Conversa & {
-  lead: { id: string; nome: string | null; telefone: string; foto_path: string | null }
+  lead: {
+    id: string
+    nome: string | null
+    telefone: string
+    foto_path: string | null
+    aniversario_dia?: number | null
+    aniversario_mes?: number | null
+  }
 }
 
 export function useConversa(conversaId: string | undefined) {
@@ -120,7 +132,7 @@ export function useConversa(conversaId: string | undefined) {
     queryFn: async (): Promise<ConversaDetalhe | null> => {
       const { data, error } = await supabase
         .from('conversas')
-        .select('*, lead:leads!inner(id, nome, telefone, foto_path)')
+        .select('*, lead:leads!inner(id, nome, telefone, foto_path, aniversario_dia, aniversario_mes)')
         .eq('id', conversaId!)
         .maybeSingle()
       if (error) throw error
@@ -145,9 +157,25 @@ export function useConversa(conversaId: string | undefined) {
     'leads',
     (p) => {
       if (p.eventType !== 'UPDATE') return
-      const novo = p.new as { nome: string | null; foto_path?: string | null }
+      const novo = p.new as {
+        nome: string | null
+        foto_path?: string | null
+        aniversario_dia?: number | null
+        aniversario_mes?: number | null
+      }
       qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) =>
-        c ? { ...c, lead: { ...c.lead, nome: novo.nome, foto_path: 'foto_path' in novo ? (novo.foto_path ?? null) : c.lead.foto_path } } : c,
+        c
+          ? {
+              ...c,
+              lead: {
+                ...c.lead,
+                nome: novo.nome,
+                foto_path: 'foto_path' in novo ? (novo.foto_path ?? null) : c.lead.foto_path,
+                aniversario_dia: 'aniversario_dia' in novo ? (novo.aniversario_dia ?? null) : c.lead.aniversario_dia,
+                aniversario_mes: 'aniversario_mes' in novo ? (novo.aniversario_mes ?? null) : c.lead.aniversario_mes,
+              },
+            }
+          : c,
       )
     },
     { filtro: `id=eq.${consulta.data?.lead_id}`, ativo: Boolean(consulta.data?.lead_id), eventos: ['UPDATE'] },
