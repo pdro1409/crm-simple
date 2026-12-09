@@ -44,12 +44,8 @@ describe('permissões por número (conexão)', () => {
     await definirAcesso(contaId, outro, conexao.id, { ver_todas: true });
     expect((await amb.api(outro).post(`/api/conversas/${conversa.id}/lida`)).status).toBe(204);
     expect((await amb.api(outro).patch(`/api/leads/${conversa.lead_id}`).send({ nome: 'Novo nome' })).status).toBe(200);
-
-    // RLS com o JWT do atendente.
-    const cliente = amb.clienteDe(outro);
-    expect((await cliente.from('conversas').select('id')).data).toEqual([{ id: conversa.id }]);
-    expect((await cliente.from('leads').select('id')).data).toEqual([{ id: conversa.lead_id }]);
-    expect((await cliente.from('mensagens').select('id')).data).toHaveLength(1);
+    // A RLS passou a ler `conversas.ver_todas` do cargo (migration 20261209000511_cargos.sql), não a flag
+    // por número; esse caso é coberto pelo pgTAP (supabase/tests/cargos_test.sql).
   });
 
   it('transferir: o responsável e quem tem transferir passam a conversa; sem permissão → 403', async () => {
