@@ -3,6 +3,7 @@ import { api, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { CorTag, Lead } from '@/lib/tipos'
+import { useUsuariosDaConexao } from '../conexoes/hooks'
 
 export type LeadDetalhe = Pick<Lead, 'id' | 'nome' | 'telefone' | 'funil_id' | 'etapa_id' | 'foto_path'> & { lead_tags: { tag_id: string }[] }
 
@@ -148,14 +149,7 @@ export function useRemoverTag() {
   })
 }
 
+/** Quem atende pelo número da conversa (mesma consulta do dialog de Conexões). */
 export function useAcessoConexao(conexaoId: string | undefined) {
-  return useQuery({
-    queryKey: ['usuario-conexoes', conexaoId],
-    enabled: Boolean(conexaoId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from('usuario_conexoes').select('usuario_id').eq('conexao_id', conexaoId!)
-      if (error) throw error
-      return data.map((d) => d.usuario_id)
-    },
-  })
+  return useUsuariosDaConexao(conexaoId)
 }

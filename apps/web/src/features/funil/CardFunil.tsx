@@ -1,7 +1,7 @@
 import { memo, type CSSProperties, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useDraggable } from '@dnd-kit/core'
-import { ArrowRightLeft, GripVertical, MessageCircle, MoreHorizontal, ThumbsDown, Trophy } from 'lucide-react'
+import { ArrowRightLeft, GripVertical, MessageCircle, MoreHorizontal, ThumbsDown, Trash2, Trophy } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import {
   Menu,
@@ -28,6 +28,12 @@ export type AcoesCard = {
   ganho: Etapa | null
   perdido: Etapa | null
   aoMover: (card: CardLead, etapa: Etapa) => void
+  /** `funil.mover`: arrastar e as opções de mover do menu. */
+  podeMover: boolean
+  /** `mensagens.ver`: abrir a conversa do lead. */
+  podeAbrir: boolean
+  /** `leads.excluir`: "Excluir lead" no menu. */
+  aoExcluir?: (card: CardLead, nome: string) => void
 }
 
 type Comum = {
@@ -48,8 +54,12 @@ export const CardFunil = memo(function CardFunil({
   ...p
 }: Comum & { recente: boolean; acoes: AcoesCard }) {
   const navigate = useNavigate()
-  const { listeners, setNodeRef, isDragging } = useDraggable({ id: p.card.id, data: { card: p.card, fotoUrl: p.fotoUrl } satisfies DadosArrasto })
-  const conversa = conversaMaisRecente(p.card)
+  const { listeners, setNodeRef, isDragging } = useDraggable({
+    id: p.card.id,
+    data: { card: p.card, fotoUrl: p.fotoUrl } satisfies DadosArrasto,
+    disabled: !acoes.podeMover,
+  })
+  const conversa = acoes.podeAbrir ? conversaMaisRecente(p.card) : undefined
   const abrir = () => {
     if (conversa) void navigate(`/mensagens/${conversa.id}`)
   }
@@ -105,8 +115,9 @@ function CorpoCard({
       data-card-lead
       aria-label={nome}
       className={cn(
-        'group relative flex cursor-grab overflow-hidden rounded-[5px] border border-borda bg-superficie shadow-card-funil transition-all duration-200',
-        'hover:-translate-y-px hover:border-borda-forte hover:shadow-card-funil-hover active:cursor-grabbing',
+        'group relative flex overflow-hidden rounded-[5px] border border-borda bg-superficie shadow-card-funil transition-all duration-200',
+        'hover:-translate-y-px hover:border-borda-forte hover:shadow-card-funil-hover',
+        acoes?.podeMover !== false && 'cursor-grab active:cursor-grabbing',
         className,
       )}
     >
@@ -127,15 +138,17 @@ function CorpoCard({
               <p className="truncate text-xs leading-4 tabular-nums text-texto-3">{formatarTelefone(card.telefone)}</p>
             ) : null}
           </div>
-          <GripVertical
-            aria-hidden
-            className="size-4 shrink-0 text-texto-3 opacity-0 transition-opacity group-hover:opacity-100"
-          />
+          {acoes?.podeMover !== false ? (
+            <GripVertical
+              aria-hidden
+              className="size-4 shrink-0 text-texto-3 opacity-0 transition-opacity group-hover:opacity-100"
+            />
+          ) : null}
         </div>
 
-        {conversa?.ultima_mensagem_previa ? (
-          <p className="truncate text-[13px] leading-5 text-texto-2" title={conversa.ultima_mensagem_previa}>
-            {conversa.ultima_mensagem_previa}
+        {conversa?.previa ? (
+          <p className="truncate text-[13px] leading-5 text-texto-2" title={conversa.previa}>
+            {conversa.previa}
           </p>
         ) : null}
 
@@ -244,35 +257,47 @@ function MenuCard({
         </button>
       </MenuTrigger>
       <MenuContent {...bloquear} className="w-56">
-        <MenuItem
-          disabled={!acoes.ganho || naEtapa(acoes.ganho)}
-          onSelect={() => acoes.ganho && acoes.aoMover(card, acoes.ganho)}
-        >
-          <Trophy /> {acoes.ganho ? 'Mover para Ganho' : 'Sem etapa de ganho'}
-        </MenuItem>
-        <MenuItem
-          disabled={!acoes.perdido || naEtapa(acoes.perdido)}
-          onSelect={() => acoes.perdido && acoes.aoMover(card, acoes.perdido)}
-        >
-          <ThumbsDown /> {acoes.perdido ? 'Mover para Perdido' : 'Sem etapa de perda'}
-        </MenuItem>
-        <MenuSub>
-          <MenuSubTrigger>
-            <ArrowRightLeft /> Mover para etapa
-          </MenuSubTrigger>
-          <MenuSubContent {...bloquear}>
-            {acoes.etapas.map((e) => (
-              <MenuItem key={e.id} disabled={e.id === card.etapa_id} onSelect={() => acoes.aoMover(card, e)}>
-                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.cor } satisfies CSSProperties} />
-                <span className="truncate">{e.nome}</span>
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
-        <MenuSeparator />
+        {acoes.podeMover ? (
+          <>
+            <MenuItem
+              disabled={!acoes.ganho || naEtapa(acoes.ganho)}
+              onSelect={() => acoes.ganho && acoes.aoMover(card, acoes.ganho)}
+            >
+              <Trophy /> {acoes.ganho ? 'Mover para Ganho' : 'Sem etapa de ganho'}
+            </MenuItem>
+            <MenuItem
+              disabled={!acoes.perdido || naEtapa(acoes.perdido)}
+              onSelect={() => acoes.perdido && acoes.aoMover(card, acoes.perdido)}
+            >
+              <ThumbsDown /> {acoes.perdido ? 'Mover para Perdido' : 'Sem etapa de perda'}
+            </MenuItem>
+            <MenuSub>
+              <MenuSubTrigger>
+                <ArrowRightLeft /> Mover para etapa
+              </MenuSubTrigger>
+              <MenuSubContent {...bloquear}>
+                {acoes.etapas.map((e) => (
+                  <MenuItem key={e.id} disabled={e.id === card.etapa_id} onSelect={() => acoes.aoMover(card, e)}>
+                    <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.cor } satisfies CSSProperties} />
+                    <span className="truncate">{e.nome}</span>
+                  </MenuItem>
+                ))}
+              </MenuSubContent>
+            </MenuSub>
+            <MenuSeparator />
+          </>
+        ) : null}
         <MenuItem disabled={!conversaId} onSelect={() => aoAbrir?.()}>
           <MessageCircle /> Abrir conversa
         </MenuItem>
+        {acoes.aoExcluir ? (
+          <>
+            <MenuSeparator />
+            <MenuItem destrutivo onSelect={() => acoes.aoExcluir?.(card, nome)}>
+              <Trash2 /> Excluir lead
+            </MenuItem>
+          </>
+        ) : null}
       </MenuContent>
     </Menu>
   )

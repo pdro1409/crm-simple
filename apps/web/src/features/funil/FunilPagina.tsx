@@ -19,9 +19,10 @@ import { Cabecalho, EstadoErro, EstadoVazio } from '@/components/estado'
 import { Button } from '@/components/ui/button'
 import type { Etapa } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { useEhAdmin } from '../auth/sessao'
+import { usePode } from '../auth/sessao'
 import { useMapaMembros, useMembros } from '../config/hooks'
 import { useConexoes } from '../conexoes/hooks'
+import { ExcluirLeadDialog } from '../leads/ExcluirLeadDialog'
 import { formatarNumero } from '../leads/filtros'
 import { useMapaTags, useTags } from '../tags/hooks'
 import { AbasFunil } from './AbasFunil'
@@ -67,12 +68,16 @@ function useAgora(intervaloMs = 60_000): Date {
 
 export function FunilPagina() {
   const funis = useFunis()
-  const admin = useEhAdmin()
+  const gerenciaFunis = usePode('funis.gerenciar')
+  const podeMover = usePode('funil.mover')
+  const podeAbrir = usePode('mensagens.ver')
+  const podeExcluir = usePode('leads.excluir')
+  const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [editando, setEditando] = useState(false)
   const [criando, setCriando] = useState(false)
-  useQuadroTempoReal()
+  useQuadroTempoReal(podeAbrir)
 
   const lista = useMemo(() => funis.data ?? [], [funis.data])
   const funilId = params.get('funil')
@@ -183,8 +188,11 @@ export function FunilPagina() {
       ganho,
       perdido,
       aoMover: (card, etapa) => funil && moverPara(card, etapa, funil),
+      podeMover,
+      podeAbrir,
+      aoExcluir: podeExcluir ? (card, nome) => setExcluindo({ id: card.id, nome }) : undefined,
     }),
-    [etapas, ganho, perdido, funil, moverPara],
+    [etapas, ganho, perdido, funil, moverPara, podeMover, podeAbrir, podeExcluir],
   )
   const agora = useAgora()
   const contexto = useMemo<ContextoCards>(
@@ -246,7 +254,7 @@ export function FunilPagina() {
             ) : undefined
           }
         >
-          {admin ? (
+          {gerenciaFunis ? (
             <>
               <Button variant="secundaria" tamanho="sm" onClick={() => setEditando(true)} disabled={!funil}>
                 <Settings2 /> Editar funil
@@ -292,9 +300,9 @@ export function FunilPagina() {
             <EstadoVazio
               icone={<KanbanSquare />}
               titulo="Nenhum funil"
-              texto={admin ? undefined : 'Peça ao administrador para criar um funil.'}
+              texto={gerenciaFunis ? undefined : 'Peça ao administrador para criar um funil.'}
               acao={
-                admin ? (
+                gerenciaFunis ? (
                   <Button onClick={() => setCriando(true)}>
                     <Plus /> Novo funil
                   </Button>
@@ -334,12 +342,13 @@ export function FunilPagina() {
         ) : null}
       </DragOverlay>
 
-      {admin ? (
+      {gerenciaFunis ? (
         <>
           <EditarFunilDialog funil={funil} aberto={editando} aoMudar={setEditando} aoExcluido={() => escolherFunil(null)} />
           <NovoFunilDialog aberto={criando} aoMudar={setCriando} aoCriado={(id) => id && escolherFunil(id)} />
         </>
       ) : null}
+      <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
     </DndContext>
   )
 }

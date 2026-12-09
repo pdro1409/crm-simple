@@ -28,6 +28,19 @@ type Opcoes = {
   signal?: AbortSignal
 }
 
+const ouvintesProibido = new Set<(caminho: string) => void>()
+
+/**
+ * Avisa quando uma chamada volta 403 (o cargo pode ter mudado: é assim que a troca do próprio cargo
+ * é percebida). Devolve a função que cancela.
+ */
+export function aoProibido(ouvinte: (caminho: string) => void): () => void {
+  ouvintesProibido.add(ouvinte)
+  return () => {
+    ouvintesProibido.delete(ouvinte)
+  }
+}
+
 async function tokenAtual(): Promise<string | null> {
   const { data } = await supabase.auth.getSession()
   return data.session?.access_token ?? null
@@ -70,6 +83,7 @@ export async function requisitar<R = unknown>(caminho: string, opcoes: Opcoes = 
   }
 
   if (!resposta.ok) {
+    if (resposta.status === 403) for (const o of ouvintesProibido) o(caminho)
     if (ehErroApi(corpo)) {
       throw new ApiError(resposta.status, corpo.erro.codigo ?? 'erro', corpo.erro.mensagem)
     }
@@ -91,7 +105,7 @@ export const api = {
   post: <R = unknown>(caminho: string, body?: unknown) => requisitar<R>(caminho, { method: 'POST', body }),
   patch: <R = unknown>(caminho: string, body?: unknown) => requisitar<R>(caminho, { method: 'PATCH', body }),
   put: <R = unknown>(caminho: string, body?: unknown) => requisitar<R>(caminho, { method: 'PUT', body }),
-  delete: <R = unknown>(caminho: string) => requisitar<R>(caminho, { method: 'DELETE' }),
+  delete: <R = unknown>(caminho: string, body?: unknown) => requisitar<R>(caminho, { method: 'DELETE', body }),
 }
 
 export function mensagemDeErro(erro: unknown): string {

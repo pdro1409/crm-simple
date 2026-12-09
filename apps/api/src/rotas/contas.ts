@@ -4,9 +4,10 @@ import { permissoesDoMembro } from '../acesso.js';
 import { exigirAdmin, exigirMembro, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
-import { conflito, ErroApi, naoEncontrado } from '../erros.js';
+import { conflito, ErroApi, invalido, naoEncontrado } from '../erros.js';
 import { descreverErro } from '../log.js';
-import { idDe, texto, validar } from '../validacao.js';
+import { CHAVES } from '../permissoes.js';
+import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 
 /** Mesma resposta para "já tem cadastro" e "já é de outra conta", para não revelar quem usa o sistema. */
 const naoConvidavel = () => conflito('convite_recusado', 'Não foi possível convidar este e-mail.');
@@ -14,18 +15,45 @@ const naoConvidavel = () => conflito('convite_recusado', 'Não foi possível con
 const corpoConvite = z.object({
   email: z.email().transform((e) => e.trim().toLowerCase()),
   nome: texto(120),
-  papel: z.enum(['admin', 'atendente']),
+  cargoId: esquemaUuid,
 });
+
+const corpoMembro = z.object({ cargoId: esquemaUuid });
+
+/** Cargo como aparece nas respostas de membros. */
+export interface CargoResumo {
+  id: string;
+  nome: string;
+  acessoTotal: boolean;
+}
+
+/** Cargo da conta; 422 `cargo_invalido` se não existe nela. */
+async function cargoDaConta(deps: Deps, contaId: string, cargoId: string): Promise<CargoResumo> {
+  const c = talvez(
+    await deps.supabase.from('cargos').select('id, nome, acesso_total').eq('id', cargoId).eq('conta_id', contaId).maybeSingle(),
+  );
+  if (!c) throw invalido('cargo_invalido', 'Cargo não encontrado nesta conta.');
+  return { id: c.id, nome: c.nome, acessoTotal: c.acesso_total };
+}
 
 export function rotasContas(deps: Deps): Router {
   const r = Router();
 
   r.get('/eu', exigirMembro, (_req, res) => {
     const m = membroDe(res);
-    res.json({ usuarioId: m.usuarioId, contaId: m.contaId, papel: m.papel, nome: m.nome });
+    res.json({
+      usuarioId: m.usuarioId,
+      contaId: m.contaId,
+      nome: m.nome,
+      cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
+      permissoes: CHAVES.filter((c) => m.permissoes.has(c)),
+    });
   });
 
-  /** Permissões do usuário por conexão. Admin: todas as conexões da conta, com tudo liberado. */
+  /**
+   * Permissões do usuário por número que atende, calculadas do cargo. Acesso total: todos os números da conta,
+   * com tudo liberado.
+   */
   r.get('/eu/permissoes', exigirMembro, async (_req, res) => {
     res.json(await permissoesDoMembro(deps, membroDe(res)));
   });
@@ -33,6 +61,7 @@ export function rotasContas(deps: Deps): Router {
   r.post('/convites', exigirAdmin, async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoConvite, req.body);
+    const cargo = await cargoDaConta(deps, membro.contaId, corpo.cargoId);
 
     const existente = ok(
       await deps.supabase.from('membros').select('conta_id').ilike('email', escaparLike(corpo.email)).limit(1),
@@ -60,7 +89,7 @@ export function rotasContas(deps: Deps): Router {
     const ins = await deps.supabase.from('membros').insert({
       conta_id: membro.contaId,
       usuario_id: usuarioId,
-      papel: corpo.papel,
+      cargo_id: cargo.id,
       nome: corpo.nome,
       email: corpo.email,
     });
@@ -83,7 +112,7 @@ export function rotasContas(deps: Deps): Router {
       );
     }
 
-    res.status(201).json({ usuarioId, email: corpo.email, nome: corpo.nome, papel: corpo.papel });
+    res.status(201).json({ usuarioId, email: corpo.email, nome: corpo.nome, cargo });
   });
 
   r.get('/membros', exigirAdmin, async (_req, res) => {
@@ -91,7 +120,7 @@ export function rotasContas(deps: Deps): Router {
     const linhas = ok(
       await deps.supabase
         .from('membros')
-        .select('usuario_id, nome, email, papel, criado_em')
+        .select('usuario_id, nome, email, criado_em, cargo:cargos!membros_cargo_fk(id, nome, acesso_total)')
         .eq('conta_id', membro.contaId)
         .order('criado_em'),
     );
@@ -110,11 +139,29 @@ export function rotasContas(deps: Deps): Router {
         usuarioId: l.usuario_id,
         nome: l.nome,
         email: l.email,
-        papel: l.papel,
+        cargo: { id: l.cargo.id, nome: l.cargo.nome, acessoTotal: l.cargo.acesso_total },
         status: usuarios[i]?.last_sign_in_at ? 'ativo' : 'pendente',
         criadoEm: l.criado_em,
       })),
     );
+  });
+
+  /** Troca o cargo de um membro. O banco recusa tirar o último Administrador da conta (409). */
+  r.patch('/membros/:usuarioId', exigirAdmin, async (req, res) => {
+    const membro = membroDe(res);
+    const usuarioId = idDe(req, 'usuarioId');
+    const { cargoId } = validar(corpoMembro, req.body);
+    const cargo = await cargoDaConta(deps, membro.contaId, cargoId);
+    const linhas = ok(
+      await deps.supabase
+        .from('membros')
+        .update({ cargo_id: cargo.id })
+        .eq('conta_id', membro.contaId)
+        .eq('usuario_id', usuarioId)
+        .select('usuario_id'),
+    );
+    if (linhas.length === 0) throw naoEncontrado('Usuário não encontrado.');
+    res.json({ usuarioId, cargo });
   });
 
   r.post('/convites/:usuarioId/reenviar', exigirAdmin, async (req, res) => {

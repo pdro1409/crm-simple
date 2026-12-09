@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useFotosLeads } from '@/lib/fotos-leads'
-import { useEhAdmin } from '../auth/sessao'
+import { useEhAdmin, usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { useMapaConexoes } from '../conexoes/hooks'
 import { useFunis, useMapaEtapas } from '../funil/hooks-funis'
@@ -33,8 +33,9 @@ import {
   type Ordem,
   type Periodo,
 } from './filtros'
+import { ExcluirLeadDialog } from './ExcluirLeadDialog'
 import { useLeads } from './hooks'
-import { TabelaLeads, type MapasLeads } from './TabelaLeads'
+import { TabelaLeads, type AcoesLinha, type MapasLeads } from './TabelaLeads'
 
 const TODOS = '__todos__'
 
@@ -43,6 +44,13 @@ export function LeadsPagina() {
   const { filtros, pagina } = useMemo(() => filtrosDaUrl(params), [params])
   const consulta = useLeads(filtros, pagina)
   const admin = useEhAdmin()
+  const podeAbrir = usePode('mensagens.ver')
+  const podeExcluir = usePode('leads.excluir')
+  const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
+  const acoes = useMemo<AcoesLinha>(
+    () => ({ podeAbrir, aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
+    [podeAbrir, podeExcluir],
+  )
   const [clique, setClique] = useState<'anterior' | 'proxima' | null>(null)
 
   const mapas: MapasLeads = {
@@ -103,6 +111,7 @@ export function LeadsPagina() {
         itens={dados?.itens ?? []}
         mapas={{ ...mapas, fotos }}
         carregando={primeiraCarga}
+        acoes={acoes}
         className={trocando ? 'opacity-60 transition-opacity' : undefined}
       />
     )
@@ -166,6 +175,7 @@ export function LeadsPagina() {
           </div>
         </footer>
       ) : null}
+      <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
     </div>
   )
 }

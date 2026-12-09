@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import type { Lead } from '@/lib/tipos'
 import { aplicarFiltrosLeads, intervaloPagina, selectLeads, type FiltrosLeads } from './filtros'
@@ -48,5 +49,44 @@ export function useLeads(filtros: FiltrosLeads, pagina: number) {
       const total = count ?? itens.length
       return { itens, total, foraDoFim: pagina > 1 && itens.length === 0 && total > 0 }
     },
+  })
+}
+
+/** Prefixos das consultas que mostram leads, conversas ou contagens (invalidadas ao excluir um lead). */
+const AFETADAS_POR_EXCLUSAO = [
+  'leads',
+  'lead',
+  'movimentos',
+  'conversas',
+  'conversa',
+  'conversas-lead',
+  'nao-lidas',
+  'funil-leads',
+  'funil-contagens',
+] as const
+
+/** Exclui o lead de vez (conversas, mensagens, tags e mídias vão junto). Exige `leads.excluir`. */
+export function useExcluirLead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (leadId: string) => api.delete(`/api/leads/${leadId}`),
+    onSuccess: (_r, leadId) => {
+      qc.removeQueries({ queryKey: ['lead', leadId] })
+      for (const prefixo of AFETADAS_POR_EXCLUSAO) void qc.invalidateQueries({ queryKey: [prefixo] })
+    },
+  })
+}
+
+/** `GET /api/leads/:id/exclusao`: só exclui quem vê todas as conversas do lead. */
+/** `conversas` vem `null` quando `podeExcluir` é false (não revela quantas existem). */
+export type AvaliacaoExclusao = { podeExcluir: boolean; motivo: string | null; conversas: number | null }
+
+export function useExclusaoLead(leadId: string | null) {
+  return useQuery({
+    queryKey: ['lead-exclusao', leadId],
+    enabled: Boolean(leadId),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: ({ signal }) => api.get<AvaliacaoExclusao>(`/api/leads/${leadId}/exclusao`, signal),
   })
 }

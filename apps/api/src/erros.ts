@@ -37,7 +37,7 @@ const MENSAGENS: Record<string, string> = {
   mensagem_inexistente: 'Mensagem não encontrada.',
   mensagem_invalida: 'Mensagem inválida.',
   caminho_invalido: 'Caminho de mídia inválido.',
-  etapa_com_leads: 'A etapa tem leads. Informe para qual etapa movê-los (moverPara).',
+  etapa_com_leads: 'A etapa tem leads. Escolha para qual etapa movê-los.',
   automacao_inexistente: 'Automação não encontrada.',
   execucao_inexistente: 'Execução não encontrada.',
   automacao_ativa: 'Pause a automação antes de excluí-la.',
@@ -50,6 +50,13 @@ const MENSAGENS: Record<string, string> = {
   faixas_sobrepostas: 'Há faixas de horário sobrepostas no mesmo dia.',
   grafo_invalido: 'O fluxo é inválido.',
   versao_imutavel: 'Uma versão publicada não pode ser alterada.',
+  cargo_inexistente: 'Cargo não encontrado.',
+  cargo_sistema: 'O cargo Administrador não pode ser alterado nem excluído.',
+  chave_invalida: 'Permissão desconhecida.',
+  cargo_com_membros: 'O cargo tem usuários. Escolha para qual cargo movê-los.',
+  substituto_invalido: 'O cargo substituto precisa ser outro cargo desta conta.',
+  lead_conversas_mudaram: 'O lead recebeu uma conversa nova. Confira e tente de novo.',
+  conta_sem_administrador: 'A conta precisa de ao menos um usuário no cargo Administrador.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {

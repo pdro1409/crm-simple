@@ -1,3 +1,4 @@
+import { EMBED_PREVIA } from '@/lib/previas'
 import type { CorTag } from '@/lib/tipos'
 import { sanitizarBusca } from '../mensagens/filtros'
 
@@ -142,12 +143,15 @@ export function filtroBuscaLeads(busca: string): string | null {
   return partes.join(',')
 }
 
-const CAMPOS_CARD =
-  'id, nome, telefone, etapa_id, funil_id, ultima_mensagem_em, foto_path, lead_tags(tag_id), conversas(id, conexao_id, ultima_mensagem_previa, ultima_mensagem_em, responsavel_id, conexoes(nome))'
+const camposCard = (comPrevia: boolean) =>
+  `id, nome, telefone, etapa_id, funil_id, ultima_mensagem_em, foto_path, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, conexoes(nome))`
 
-/** `select` dos cards. Filtros por tag e por conversa usam embed `!inner` com alias próprio. */
-export function selectCards(f: FiltrosQuadro): string {
-  let s = CAMPOS_CARD
+/**
+ * `select` dos cards. Filtros por tag e por conversa usam embed `!inner` com alias próprio.
+ * A prévia (`conversa_previas`) só entra com `mensagens.ver`: sem ela, a tabela nem é consultada.
+ */
+export function selectCards(f: FiltrosQuadro, comPrevia = true): string {
+  let s = camposCard(comPrevia)
   if (f.tagId) s += ', filtro_tag:lead_tags!inner(tag_id)'
   if (f.responsavel || f.conexaoId) s += ', filtro_conversa:conversas!inner(responsavel_id, conexao_id)'
   return s

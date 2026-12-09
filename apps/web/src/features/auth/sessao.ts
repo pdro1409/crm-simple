@@ -1,11 +1,20 @@
-import { useContext } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { api, ApiError } from '@/lib/api'
+import { useContext, useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { aoProibido, api, ApiError } from '@/lib/api'
+import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
-import type { Papel } from '@/lib/tipos'
+import { pode, type Chave } from '@/lib/permissoes'
+import { CHAVE_PERMISSOES } from '../permissoes/hooks'
 import { SessaoCtx } from './sessao-ctx'
 
-export type Eu = { usuarioId: string; contaId: string; papel: Papel; nome: string }
+export type CargoEu = { id: string; nome: string; acessoTotal: boolean }
+
+/** `GET /api/eu`: o membro logado, o cargo e as chaves dele (acesso total recebe todas). */
+export type Eu = { usuarioId: string; contaId: string; nome: string; cargo: CargoEu; permissoes: Chave[] }
+
+export { pode }
+
+export const CHAVE_EU = 'eu'
 
 export function useSessao() {
   return useContext(SessaoCtx)
@@ -16,9 +25,11 @@ export function useEu() {
   const { sessao } = useSessao()
   const usuarioId = sessao?.user.id
   return useQuery({
-    queryKey: ['eu', usuarioId],
+    queryKey: [CHAVE_EU, usuarioId],
     enabled: Boolean(usuarioId),
     staleTime: 5 * 60_000,
+    // Cargo e permissões mudam por fora: reconsulta ao voltar para a janela (e pelo Realtime, em `useEuTempoReal`).
+    refetchOnWindowFocus: 'always',
     queryFn: async ({ signal }) => {
       try {
         return await api.get<Eu>('/api/eu', signal)
@@ -37,9 +48,42 @@ export function useEuObrigatorio(): Eu {
   return data
 }
 
+/**
+ * Reconsulta `/api/eu` e `/api/eu/permissoes` quando o cargo pode ter mudado: Realtime no próprio cargo
+ * (`salvar_cargo` sempre atualiza `cargos.atualizado_em`) e qualquer chamada da API que volte 403
+ * (troca do próprio cargo; `membros` fica fora do Realtime). O foco da janela fica com o `refetchOnWindowFocus`.
+ */
+/** O que muda quando o cargo muda. Prefixos reais: `hooks-conversas`, `hooks-quadro` (PREFIXO_COLUNAS) e `leads/hooks`. */
+const CHAVES_REVALIDAR: readonly (readonly string[])[] = [[CHAVE_EU], CHAVE_PERMISSOES, ['conversas'], ['funil-leads'], ['leads']]
+
+export function useEuTempoReal(eu: Pick<Eu, 'cargo'>) {
+  const qc = useQueryClient()
+  // Além do próprio cargo, as listas que dependem dele (conversas visíveis, cards e leads).
+  const revalidar = () => {
+    for (const queryKey of CHAVES_REVALIDAR) void qc.invalidateQueries({ queryKey })
+  }
+  useRealtime('cargos', revalidar, { filtro: `id=eq.${eu.cargo.id}`, eventos: ['UPDATE'], aoReconectar: revalidar })
+  useEffect(
+    () =>
+      aoProibido((caminho) => {
+        // `/api/eu` com 403 já é "sem conta"; reconsultar aqui entraria em laço.
+        if (caminho.startsWith('/api/eu')) return
+        for (const queryKey of CHAVES_REVALIDAR) void qc.invalidateQueries({ queryKey })
+      }),
+    [qc],
+  )
+}
+
+/** O cargo do usuário tem acesso total (Administrador). */
 export function useEhAdmin() {
   const { data } = useEu()
-  return data?.papel === 'admin'
+  return data?.cargo.acessoTotal === true
+}
+
+/** O usuário logado tem a permissão (acesso total libera tudo). */
+export function usePode(chave: Chave): boolean {
+  const { data } = useEu()
+  return pode(data, chave)
 }
 
 /** Nome da empresa do usuário logado (RLS: só a própria conta). */

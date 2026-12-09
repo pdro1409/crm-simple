@@ -13,6 +13,7 @@ import { CardFunil, type AcoesCard } from './CardFunil'
 import { estilosDaEtapa } from './cores-etapa'
 import { idColuna, idZona, zonaHabilitada, type Acao } from './destinos'
 import type { FiltrosQuadro } from './filtros-funil'
+import { usePode } from '../auth/sessao'
 import { totalDaColuna, useColuna, type CardLead, type EstadoQuadro, type OrdemColuna } from './hooks-quadro'
 import { useArrastoParaRolar, useRolagemHorizontal } from './rolagem'
 
@@ -212,7 +213,7 @@ function Coluna({
   aoTotal: (etapaId: string, total: number | null) => void
   contexto: ContextoCards
 }) {
-  const consulta = useColuna(etapa.id, filtros, ordem)
+  const consulta = useColuna(etapa.id, filtros, ordem, usePode('mensagens.ver'))
   const { setNodeRef, isOver } = useDroppable({ id: idColuna(etapa.id) })
   const cards = useMemo(() => deduplicarPorId(consulta.data?.pages.flatMap((p) => p.itens) ?? []), [consulta.data])
   const fotos = useFotosLeads(cards.map((c) => c.foto_path))

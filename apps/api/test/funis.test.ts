@@ -85,7 +85,7 @@ describe('funis, etapas, tags e conexões', () => {
 
   it('tags: membro cria e aplica; nome repetido reaproveita; só admin exclui', async () => {
     const { admin, contaId, conexao, lead } = await comLead();
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const t = await amb.api(atendente).post('/api/tags').send({ nome: 'VIP', cor: 'roxo' });
     expect(t.status).toBe(201);
     expect((await amb.api(atendente).post('/api/tags').send({ nome: 'vip', cor: 'azul' })).status).toBe(409);

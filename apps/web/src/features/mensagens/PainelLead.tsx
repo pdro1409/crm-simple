@@ -17,11 +17,12 @@ import { EstadoErro } from '@/components/estado'
 import { dataHora, descreverMovimento, formatarTelefone } from '@/lib/formato'
 import { useFotoLead } from '@/lib/fotos-leads'
 import type { Tag } from '@/lib/tipos'
-import { useEuObrigatorio } from '../auth/sessao'
+import { useEuObrigatorio, usePode } from '../auth/sessao'
+import { useMapaCargosConta } from '../cargos/hooks'
 import { useMapaMembros, useMembros } from '../config/hooks'
 import { useFunis, useMapaEtapas } from '../funil/hooks-funis'
 import { useMapaPermissoes } from '../permissoes/hooks'
-import { acoesResponsavel } from '../permissoes/perfis'
+import { acoesResponsavel, podeReceberConversa } from '../permissoes/acoes'
 import { TagChip, TagCombobox } from '../tags/componentes'
 import { useMapaTags } from '../tags/hooks'
 import { useAssumir, useTransferir, type ConversaDetalhe } from './hooks-conversas'
@@ -95,6 +96,7 @@ function NomeTelefone({
   telefone: string
   fotoPath: string | null
 }) {
+  const podeEditar = usePode('leads.editar')
   const foto = useFotoLead(fotoPath)
   const [editando, setEditando] = useState(false)
   const [valor, setValor] = useState(nome ?? '')
@@ -119,7 +121,11 @@ function NomeTelefone({
     <div className="flex flex-col items-center border-b border-borda px-5 pb-5 pt-6 text-center">
       <Avatar nome={exibido || formatarTelefone(telefone)} semente={leadId} src={foto} className="size-20 text-xl" />
       <div className="mt-3 w-full">
-        {editando ? (
+        {!podeEditar ? (
+          <p className={exibido ? 'truncate px-2 text-[17px] font-semibold leading-9' : 'truncate px-2 text-[17px] font-semibold leading-9 text-texto-3'}>
+            {exibido || 'Sem nome'}
+          </p>
+        ) : editando ? (
           <input
             autoFocus
             value={valor}
@@ -170,10 +176,12 @@ function SecaoEtapaVisual({ etapaId }: { etapaId: string }) {
 function SecaoEtapa({ leadId, etapaId }: { leadId: string; etapaId: string }) {
   const { data: funis = [] } = useFunis()
   const mover = useMoverLead()
+  const podeMover = usePode('funil.mover')
   return (
     <Secao titulo="Etapa">
       <Select
         value={etapaId}
+        disabled={!podeMover}
         onValueChange={(v) => {
           const funil = funis.find((f) => f.etapas.some((e) => e.id === v))
           mover.mutate({ leadId, etapaId: v, funilId: funil?.id })
@@ -204,6 +212,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
   const eu = useEuObrigatorio()
   const mapa = useMapaMembros()
   const { data: membros = [] } = useMembros()
+  const cargos = useMapaCargosConta()
   const acesso = useAcessoConexao(conversa.conexao_id)
   const assumir = useAssumir()
   const transferir = useTransferir()
@@ -215,7 +224,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
   const candidatos = membros.filter(
     (m) =>
       m.usuario_id !== conversa.responsavel_id &&
-      (m.papel === 'admin' || (acesso.data ?? []).includes(m.usuario_id)),
+      podeReceberConversa(cargos.get(m.cargo_id), (acesso.data ?? []).includes(m.usuario_id)),
   )
 
   return (
@@ -262,7 +271,6 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
                 candidatos.map((m) => (
                   <SelectItem key={m.usuario_id} value={m.usuario_id}>
                     {m.nome}
-                    {m.papel === 'admin' ? ' · admin' : ''}
                   </SelectItem>
                 ))
               )}
@@ -281,18 +289,23 @@ function SecaoTags({ leadId, tagIds }: { leadId: string; tagIds: string[] }) {
   const mapa = useMapaTags()
   const aplicar = useAplicarTag()
   const remover = useRemoverTag()
+  const podeEditar = usePode('leads.editar')
   const tags = tagIds.map((id) => mapa.get(id)).filter((t): t is Tag => Boolean(t))
   return (
     <Secao titulo="Tags">
       <div className="flex flex-wrap items-center gap-1.5">
         {tags.map((t) => (
-          <TagChip key={t.id} tag={t} aoRemover={() => remover.mutate({ leadId, tagId: t.id })} />
+          <TagChip key={t.id} tag={t} aoRemover={podeEditar ? () => remover.mutate({ leadId, tagId: t.id }) : undefined} />
         ))}
-        <TagCombobox
-          aplicadas={tagIds}
-          aoAplicar={(tagId) => aplicar.mutate({ leadId, tagId })}
-          aoCriar={(nome, cor) => aplicar.mutate({ leadId, nome, cor })}
-        />
+        {podeEditar ? (
+          <TagCombobox
+            aplicadas={tagIds}
+            aoAplicar={(tagId) => aplicar.mutate({ leadId, tagId })}
+            aoCriar={(nome, cor) => aplicar.mutate({ leadId, nome, cor })}
+          />
+        ) : tags.length === 0 ? (
+          <span className="text-[13px] text-texto-3">Sem tags</span>
+        ) : null}
       </div>
     </Secao>
   )

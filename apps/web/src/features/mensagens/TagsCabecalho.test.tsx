@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tag } from '@/lib/tipos'
 import { TagsCabecalho } from './TagsCabecalho'
 
-const h = vi.hoisted(() => ({ post: vi.fn(), delete: vi.fn() }))
+const h = vi.hoisted(() => ({ post: vi.fn(), delete: vi.fn(), podeEditar: true }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('../auth/sessao', () => ({ usePode: () => h.podeEditar }))
 vi.mock('@/lib/realtime', () => ({ useRealtime: () => {} }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/api', async (original) => {
@@ -47,6 +48,7 @@ beforeEach(() => {
     },
   )
   Element.prototype.scrollIntoView ??= () => {}
+  h.podeEditar = true
   h.post.mockReset().mockResolvedValue({})
   h.delete.mockReset().mockResolvedValue(undefined)
 })
@@ -82,5 +84,13 @@ describe('Tags no cabeçalho do chat', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tag' }))
     await userEvent.click(await screen.findByRole('option', { name: /Quente/ }))
     expect(h.post).toHaveBeenCalledWith('/api/leads/l1/tags', { tagId: 't2' })
+  })
+
+  it('sem leads.editar: só mostra as tags, sem remover nem aplicar', () => {
+    h.podeEditar = false
+    abrir(['t1'])
+    expect(screen.getByText('VIP')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remover tag VIP' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tag' })).not.toBeInTheDocument()
   })
 })

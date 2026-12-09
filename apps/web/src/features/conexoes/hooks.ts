@@ -5,10 +5,6 @@ import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Conexao } from '@/lib/tipos'
 import { CHAVE_PERMISSOES } from '../permissoes/hooks'
-import type { FlagsAcesso } from '../permissoes/perfis'
-
-/** Acesso de um usuário a uma conexão, como o PUT /api/conexoes/:id/usuarios recebe. */
-export type AcessoUsuario = FlagsAcesso & { usuarioId: string }
 
 const CHAVE = ['conexoes'] as const
 
@@ -139,23 +135,15 @@ export function useQr(conexaoId: string, ativo: boolean) {
   })
 }
 
-/** Linhas de acesso da conexão, com as permissões de cada usuário. */
-export function useUsuariosDaConexao(conexaoId: string, ativo: boolean) {
+/** Quem atende pelo número (ids dos usuários). O que cada um pode fazer nele vem do cargo. */
+export function useUsuariosDaConexao(conexaoId: string | undefined, ativo = true) {
   return useQuery({
-    queryKey: ['usuario-conexoes', conexaoId, 'perfis'],
-    enabled: ativo,
-    queryFn: async (): Promise<AcessoUsuario[]> => {
-      const { data, error } = await supabase
-        .from('usuario_conexoes')
-        .select('usuario_id, ver_todas, iniciar_conversa, transferir')
-        .eq('conexao_id', conexaoId)
+    queryKey: ['usuario-conexoes', conexaoId],
+    enabled: ativo && Boolean(conexaoId),
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase.from('usuario_conexoes').select('usuario_id').eq('conexao_id', conexaoId!)
       if (error) throw error
-      return data.map((d) => ({
-        usuarioId: d.usuario_id,
-        verTodas: d.ver_todas,
-        iniciarConversa: d.iniciar_conversa,
-        transferir: d.transferir,
-      }))
+      return data.map((d) => d.usuario_id)
     },
   })
 }
@@ -177,8 +165,8 @@ export function useAcessosConexoes() {
 export function useSalvarUsuariosDaConexao() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ conexaoId, usuarios }: { conexaoId: string; usuarios: AcessoUsuario[] }) =>
-      api.put(`/api/conexoes/${conexaoId}/usuarios`, { usuarios }),
+    mutationFn: ({ conexaoId, usuarioIds }: { conexaoId: string; usuarioIds: string[] }) =>
+      api.put<{ usuarioIds: string[] }>(`/api/conexoes/${conexaoId}/usuarios`, { usuarioIds }),
     // Prefixo: atualiza o dialog da conexão e os acessos mostrados nos cards.
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['usuario-conexoes'] })

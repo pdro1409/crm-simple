@@ -20,7 +20,7 @@ describe('envio de mensagens', () => {
 
   it('texto: chama o provedor, vira enviada e o remetente vira responsável', async () => {
     const { contaId, conexao, conversa } = await cenario();
-    const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+    const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
 
     const r = await amb.api(atendente).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'Olá! Como posso ajudar?' });
     expect(r.status).toBe(201);

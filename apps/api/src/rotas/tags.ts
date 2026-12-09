@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { exigirAdmin, membroDe } from '../auth.js';
+import { exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, type Atualizacao, type Linha } from '../db/cliente.js';
 import { naoEncontrado } from '../erros.js';
@@ -34,7 +34,8 @@ export async function criarOuAcharTag(
 export function rotasTags(deps: Deps): Router {
   const r = Router();
 
-  r.post('/tags', async (req, res) => {
+  // Criar tag também na hora de marcar um lead (leads.editar).
+  r.post('/tags', exigir('tags.gerenciar', 'leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoCriar, req.body);
     const tag = ok(
@@ -48,7 +49,7 @@ export function rotasTags(deps: Deps): Router {
     res.status(201).json(tag);
   });
 
-  r.patch('/tags/:id', exigirAdmin, async (req, res) => {
+  r.patch('/tags/:id', exigir('tags.gerenciar'), async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoEditar, req.body);
     const mudancas: Atualizacao<'tags'> = {};
@@ -65,7 +66,7 @@ export function rotasTags(deps: Deps): Router {
     res.json(linhas[0]);
   });
 
-  r.delete('/tags/:id', exigirAdmin, async (req, res) => {
+  r.delete('/tags/:id', exigir('tags.gerenciar'), async (req, res) => {
     const membro = membroDe(res);
     const linhas = ok(
       await deps.supabase.from('tags').delete().eq('id', idDe(req)).eq('conta_id', membro.contaId).select('id'),
