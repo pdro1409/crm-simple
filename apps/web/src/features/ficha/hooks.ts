@@ -40,7 +40,9 @@ export function useAtualizarLead() {
   return useMutation({
     mutationFn: ({ leadId, dados }: { leadId: string; dados: DadosLead }) =>
       api.patch<Partial<LeadDetalhe>>(`/api/leads/${leadId}`, dados),
-    onSuccess: (novo, { leadId }) => {
+    onSuccess: (novo, { leadId, dados }) => {
+      // O documento mudou: a busca por documento em cache pode ter ficado velha.
+      if (dados.documento !== undefined) qc.removeQueries({ queryKey: ['busca-documento'] })
       qc.setQueryData<LeadDetalhe | null>(['lead', leadId], (l) => (l ? { ...l, ...novo, lead_tags: l.lead_tags } : l))
       void qc.invalidateQueries({ queryKey: ['lead', leadId] })
       aoMudar(leadId)
@@ -160,8 +162,11 @@ export function useApagarAnotacao() {
 }
 
 /**
- * Id do lead (visível) com este CPF/CNPJ, pela API. Em cache por 1 min; erro vira null para a busca
- * por nome e telefone continuar funcionando. Chamado dentro do queryFn das listas.
+ * Id do lead (visível) com este CPF/CNPJ, pela API. Chamado dentro do queryFn das listas, que o Realtime
+ * refaz a cada mudança: por isso o resultado fica em cache por termo durante a sessão (não fica velho nem
+ * sai do cache sozinho). Cada chamada à API grava "buscou pelo CPF" no histórico e gasta o limite da busca;
+ * assim o evento sai uma vez por termo digitado, não a cada refetch. Salvar um documento na ficha limpa o
+ * cache (`useAtualizarLead`). Erro não fica em cache e vira null, para a busca por nome e telefone continuar.
  */
 export async function leadIdPorDocumento(qc: QueryClient, busca: string): Promise<string | null> {
   const documento = documentoDaBusca(busca)
@@ -169,7 +174,8 @@ export async function leadIdPorDocumento(qc: QueryClient, busca: string): Promis
   try {
     return await qc.fetchQuery({
       queryKey: ['busca-documento', documento],
-      staleTime: 60_000,
+      staleTime: Infinity,
+      gcTime: Infinity,
       queryFn: async () => (await api.post<{ leadId: string | null }>('/api/leads/busca-documento', { documento })).leadId,
     })
   } catch {

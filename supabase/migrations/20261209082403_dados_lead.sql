@@ -61,11 +61,22 @@ alter table public.leads
     )
   );
 
--- mês * 100 + dia (ex.: 312 = 12 de março), para o filtro de aniversariantes.
-alter table public.leads
-  add column aniversario_md smallint generated always as (aniversario_mes * 100 + aniversario_dia) stored;
+-- Filtro de aniversariantes: índice de expressão mês * 100 + dia (ex.: 312 = 12 de março), sem coluna
+-- gerada (evita reescrever a tabela inteira na migration). A API e o web filtram pela mesma expressão.
+create index leads_aniversario_idx on public.leads (conta_id, ((aniversario_mes * 100 + aniversario_dia)))
+  where aniversario_dia is not null;
 
-create index leads_aniversario_idx on public.leads (conta_id, aniversario_md) where aniversario_md is not null;
+-- Campo calculado do PostgREST (`leads?aniversario_md=in.(...)`): o web filtra por ele. Função SQL imutável,
+-- inlinada pelo planejador na mesma expressão do índice acima. Só calcula a partir da linha que já é
+-- visível pela RLS; não lê tabela nenhuma. Sem `set search_path`: com ele a função deixa de ser inlinada
+-- e o índice não seria usado (é security invoker e só usa operadores de pg_catalog).
+create function public.aniversario_md(public.leads)
+returns integer
+language sql
+immutable
+as $$
+  select $1.aniversario_mes * 100 + $1.aniversario_dia
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Documento (CPF/CNPJ). Um por lead, único por conta. Só a API (service role) lê e grava, pelas funções abaixo.
@@ -463,6 +474,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.aniversario_md(public.leads) from public, anon;
+grant execute on function public.aniversario_md(public.leads) to authenticated, service_role;
 revoke execute on function public.mascarar_documento(text) from public, anon, authenticated;
 revoke execute on function public.cargo_do_membro(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.registrar_evento_lead(uuid, uuid, uuid, public.lead_evento_tipo, text) from public, anon, authenticated;

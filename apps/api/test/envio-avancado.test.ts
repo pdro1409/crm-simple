@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ERRO_DESCONECTADO, executarCicloAgendadas } from '../src/agendadas.js';
+import { ERRO_DESCONECTADO, executarCicloAgendadas, processarAgendada } from '../src/agendadas.js';
 import { Ambiente, mensagemTexto, type Usuario } from './ambiente.js';
 
 const NUMERO = '5511987654321';
@@ -653,6 +653,67 @@ describe('envio avançado', () => {
       const { data: msg } = await amb.admin.from('mensagens').select('status, erro').eq('id', ag!.mensagem_id!).single();
       expect(msg).toEqual({ status: 'falhou', erro: ERRO_DESCONECTADO });
       expect(amb.fake.enviosTexto).toHaveLength(0);
+    });
+
+    /** Agendada criada pela API e já reservada (status 'enviando'), como o ciclo a entrega ao processarAgendada. */
+    async function reservar(id: string) {
+      const { data, error } = await amb.admin
+        .from('mensagens_agendadas')
+        .update({ status: 'enviando', tentado_em: new Date().toISOString() })
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (error) throw error;
+      return data;
+    }
+
+    async function contarMensagens(contaId: string) {
+      const { count } = await amb.admin.from('mensagens').select('id', { count: 'exact', head: true }).eq('conta_id', contaId);
+      return count ?? 0;
+    }
+
+    it('processarAgendada: autor perdeu mensagens.enviar depois de agendar → falhou, sem mensagem criada', async () => {
+      const { contaId, conexao, conversa } = await cenario();
+      const autor = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+      const r = await amb
+        .api(autor)
+        .post(`/api/conversas/${conversa.id}/agendadas`)
+        .send({ texto: 'sem permissão', agendadaPara: new Date(Date.now() + 5 * MINUTO).toISOString() });
+      expect(r.status).toBe(201);
+      const soVer = await amb.criarCargo(contaId, 'Só ver', ['mensagens.ver']);
+      await amb.admin.from('membros').update({ cargo_id: soVer }).eq('usuario_id', autor.id);
+      const antes = await contarMensagens(contaId);
+
+      const resultado = await processarAgendada(depsDe(amb), await reservar(r.body.id));
+      expect(resultado.mensagem).toBeNull();
+      expect(resultado.agendada).toMatchObject({
+        id: r.body.id,
+        status: 'falhou',
+        erro: 'Quem agendou não tem mais acesso a esta conversa.',
+        mensagem_id: null,
+      });
+      expect(await contarMensagens(contaId)).toBe(antes);
+      expect(amb.fake.enviosTexto).toHaveLength(0);
+    });
+
+    it('falhou sem criar mensagem: a mídia da agendada sai do bucket', async () => {
+      const { contaId, conexao, conversa } = await cenario();
+      const autor = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+      const doc = await amb
+        .api(autor)
+        .post(`/api/conversas/${conversa.id}/agendadas`)
+        .field('tipo', 'documento')
+        .field('agendadaPara', new Date(Date.now() + 5 * MINUTO).toISOString())
+        .attach('arquivo', Buffer.from('pdf-orfao'), { filename: 'orfao.pdf', contentType: 'application/pdf' });
+      expect(doc.status).toBe(201);
+      expect((await amb.admin.storage.from('midias').download(doc.body.midia_path)).error).toBeNull();
+      // O autor deixou de ver a conversa (perdeu a conexão).
+      await amb.admin.from('usuario_conexoes').delete().eq('usuario_id', autor.id);
+
+      const resultado = await processarAgendada(depsDe(amb), await reservar(doc.body.id));
+      expect(resultado).toMatchObject({ mensagem: null, agendada: { status: 'falhou', mensagem_id: null } });
+      expect((await amb.admin.storage.from('midias').download(doc.body.midia_path)).error).toBeTruthy();
+      expect(amb.fake.enviosMidia).toHaveLength(0);
     });
 
     it('presa em enviando há mais de 10 min vira falhou; com menos, fica', async () => {

@@ -58,6 +58,23 @@ describe('validarNomeAssinatura', () => {
 })
 
 describe('useAssinar', () => {
+  it('sem perfil (carregando), `assinar` fica undefined e o estado é carregando', () => {
+    h.get.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useAssinar(), { wrapper: comQuery() })
+    expect(result.current).toMatchObject({ estado: 'carregando', ligado: false, nome: null, assinar: undefined })
+  })
+
+  it('perfil com erro: estado erro, `assinar` undefined e tentarDeNovo busca de novo', async () => {
+    h.get.mockRejectedValueOnce(new Error('falhou'))
+    const { result } = renderHook(() => useAssinar(), { wrapper: comQuery() })
+    await waitFor(() => expect(result.current.estado).toBe('erro'))
+    expect(result.current.assinar).toBeUndefined()
+    h.get.mockResolvedValue(perfil({ assinaturaPadrao: true }))
+    act(() => result.current.tentarDeNovo())
+    await waitFor(() => expect(result.current.estado).toBe('pronto'))
+    expect(result.current.assinar).toBe(true)
+  })
+
   it('começa no padrão da conta', async () => {
     h.get.mockResolvedValue(perfil({ assinaturaPadrao: true, assinatura: 'Pedro · Suporte' }))
     const { result } = renderHook(() => useAssinar(), { wrapper: comQuery() })
@@ -152,7 +169,7 @@ describe('guarda de seções', () => {
   const admin = { cargo: { acessoTotal: true }, permissoes: [] }
   it('sem permissão de configuração vê só Meu perfil; admin vê tudo com Meu perfil primeiro', () => {
     expect(secoesPermitidas(atendente).map((s) => s.caminho)).toEqual(['perfil'])
-    expect(secoesPermitidas(admin).map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'cargos', 'funis', 'tags', 'empresa'])
+    expect(secoesPermitidas(admin).map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'cargos', 'funis', 'tags', 'horario', 'empresa'])
   })
   it('seção inicial: Conexões para o admin, Meu perfil para quem não tem outra', () => {
     expect(secaoInicial(admin)?.caminho).toBe('conexoes')

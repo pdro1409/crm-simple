@@ -211,8 +211,30 @@ describe('dados do lead (ficha)', () => {
       expect((await api.patch(`/api/leads/${lead!.id}`).send({ email: 'a@example.test' })).status).toBe(200);
       expect((await api.patch(`/api/leads/${lead!.id}`).send({ documento: CPF })).status).toBe(200);
       expect((await api.patch(`/api/leads/${lead!.id}`).send({ documento: CNPJ })).status).toBe(429);
-      expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).status).toBe(429);
+      // A busca tem contador próprio: o limite do documento esgotado não a bloqueia.
+      expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).status).toBe(200);
       expect((await api.patch(`/api/leads/${lead!.id}`).send({ email: 'b@example.test' })).status).toBe(200);
+    } finally {
+      await outro.limpar();
+    }
+  });
+
+  it('busca por documento tem limite próprio: buscar várias vezes não gasta o limite do revelar', async () => {
+    const outro = new Ambiente({ limites: { documentoPorMinuto: 2, buscaDocumentoPorMinuto: 3 } });
+    try {
+      const { admin, contaId, funil } = await outro.criarConta();
+      const { webhook } = await outro.criarConexao(admin, funil.id);
+      await outro.webhook(webhook, mensagemTexto('5511987650001', 'oi'));
+      const { data: lead } = await outro.admin.from('leads').select('id').eq('conta_id', contaId).single();
+      const api = outro.api(admin);
+      expect((await api.patch(`/api/leads/${lead!.id}`).send({ documento: CPF })).status).toBe(200);
+      for (let i = 0; i < 3; i++) {
+        expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).body).toEqual({ leadId: lead!.id });
+      }
+      expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).status).toBe(429);
+      // O revelar ainda tem a vaga dele (o PATCH com documento gastou 1 de 2).
+      expect((await api.post(`/api/leads/${lead!.id}/documento/revelar`)).status).toBe(200);
+      expect((await api.post(`/api/leads/${lead!.id}/documento/revelar`)).status).toBe(429);
     } finally {
       await outro.limpar();
     }

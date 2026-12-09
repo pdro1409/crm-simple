@@ -87,21 +87,39 @@ function assinarEscolha(f: () => void) {
   }
 }
 
-/** Estado do botão de assinar: `ligado`, o nome (`null` enquanto o perfil carrega) e `alternar`. */
-export function useAssinar(): { ligado: boolean; nome: string | null; alternar: () => void } {
-  const { data } = usePerfil()
+export type EstadoAssinar = 'carregando' | 'erro' | 'pronto'
+
+/**
+ * Estado do botão de assinar. Enquanto o perfil carrega (ou se falhou), não se sabe o padrão da conta nem o
+ * nome: `assinar` fica `undefined` (o envio não manda o campo e a API aplica o padrão da conta) e o botão
+ * fica desabilitado ("Carregando perfil…") ou oferece nova tentativa (`tentarDeNovo`).
+ */
+export function useAssinar(): {
+  estado: EstadoAssinar
+  ligado: boolean
+  nome: string | null
+  /** O que vai no envio: a escolha, com o perfil carregado; senão `undefined` (padrão da conta, na API). */
+  assinar: boolean | undefined
+  alternar: () => void
+  tentarDeNovo: () => void
+} {
+  const { data, isError, refetch } = usePerfil()
   const usuarioId = data?.usuarioId ?? null
   const escolha = useSyncExternalStore(
     assinarEscolha,
     () => (usuarioId ? (escolhasAssinar.get(usuarioId) ?? null) : null),
     () => null,
   )
-  const ligado = escolha ?? data?.assinaturaPadrao ?? false
+  const estado: EstadoAssinar = data ? 'pronto' : isError ? 'erro' : 'carregando'
+  const ligado = data ? (escolha ?? data.assinaturaPadrao) : false
   return {
+    estado,
     ligado,
     nome: data?.assinatura ?? null,
+    assinar: data ? ligado : undefined,
     alternar: () => {
       if (usuarioId) escolherAssinar(usuarioId, !ligado)
     },
+    tentarDeNovo: () => void refetch(),
   }
 }

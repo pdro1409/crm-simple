@@ -235,13 +235,13 @@ export function NovaConversa({
         aoEnviarTexto={(texto) =>
           iniciar.mutateAsync({
             conexaoId,
-            envio: { tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome },
+            envio: { tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome },
           })
         }
         aoEnviarArquivo={(arquivo, tipo, legenda) =>
           iniciar.mutate({
             conexaoId,
-            envio: { tipo, arquivo, legenda, assinar: tipo !== 'audio' && assinatura.ligado, assinatura: assinatura.nome },
+            envio: { tipo, arquivo, legenda, assinar: tipo === 'audio' ? false : assinatura.assinar, assinatura: assinatura.nome },
           })
         }
       />
@@ -490,7 +490,7 @@ export function Historico({
           aoCancelarResposta={() => setRespondendoA(null)}
           aoEnviarTexto={(texto) =>
             enviarEDescer(() =>
-              enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome, ...citarNoEnvio() }),
+              enviar({ tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome, ...citarNoEnvio() }),
             )
           }
           aoEnviarArquivo={(arquivo, tipo, legenda) =>
@@ -499,7 +499,7 @@ export function Historico({
                 tipo,
                 arquivo,
                 legenda,
-                assinar: tipo !== 'audio' && assinatura.ligado,
+                assinar: tipo === 'audio' ? false : assinatura.assinar,
                 assinatura: assinatura.nome,
                 ...citarNoEnvio(),
               }),

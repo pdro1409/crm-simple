@@ -261,10 +261,17 @@ describe('busca por CPF/CNPJ', () => {
     expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11 98765-4321' }, 1).get('q')).toBe('11 98765-4321')
   })
 
-  it('texto que é documento não vira filtro de nome nem de telefone, só o id do lead achado', () => {
+  it('texto que é documento não vira filtro de nome: o id do lead achado e o telefone com os dígitos', () => {
     const id = '00000000-0000-0000-0000-000000000001'
     const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '384.719.265-55' }, AGORA, id)
-    expect(JSON.stringify(q.chamadas)).not.toContain('38471926555')
-    expect(JSON.stringify(q.chamadas)).toContain(`id.eq.${id}`)
+    expect(JSON.stringify(q.chamadas)).not.toContain('nome.ilike')
+    expect(JSON.stringify(q.chamadas)).toContain(`id.eq.${id},telefone.like.*38471926555*`)
+  })
+
+  it('celular de 11 dígitos que bate com o DV de CPF: acha pelo telefone e não vai para a URL', () => {
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '11987654374' }, AGORA, null)
+    expect(JSON.stringify(q.chamadas)).toContain('telefone.like.*11987654374*')
+    expect(JSON.stringify(q.chamadas)).not.toContain('nome.ilike')
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11987654374' }, 1).has('q')).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(57);
 
 -- Conta A: admin, atendente 1 (acesso à conexão), atendente 2 (sem acesso), a4 com a conexão e um cargo sem
 -- nenhuma permissão, a5 com a conexão e cargo só com leads.ver (sem leads.editar). Conta B: admin.
@@ -45,7 +45,7 @@ select lead_id as lead_b from public.registrar_mensagem_recebida(
 -- ---------------------------------------------------------------------------
 select is(
   public.atualizar_dados_lead(:'conta_a', :'lead1', '00000000-0000-0000-0000-0000000000a2', jsonb_build_object(
-    'email', ' Maria@Example.test ', 'documento', '38471926555', 'aniversario_dia', 12, 'aniversario_mes', 3,
+    'email', ' Maria@Example.test ', 'documento', '98765432155', 'aniversario_dia', 12, 'aniversario_mes', 3,
     'empresa', 'Loja da Maria', 'cep', '01310100', 'cidade', 'São Paulo', 'uf', 'sp')),
   array['email', 'aniversario', 'cpf', 'empresa', 'endereco'],
   'atualizar_dados_lead devolve os campos alterados'
@@ -55,9 +55,33 @@ select is((select uf from public.leads where id = :'lead1'), 'SP', 'UF em maiús
 select is((select documento_mascarado from public.leads where id = :'lead1'), '***.***.***-55', 'CPF mascarado: só os 2 últimos dígitos');
 select is(
   (select documento from public.lead_documentos where lead_id = :'lead1' and conta_id = :'conta_a'),
-  '38471926555', 'o número inteiro fica em lead_documentos'
+  '98765432155', 'o número inteiro fica em lead_documentos'
 );
-select is((select aniversario_md from public.leads where id = :'lead1'), 312::smallint, 'aniversario_md = mês * 100 + dia');
+select is((select public.aniversario_md(l) from public.leads l where l.id = :'lead1'), 312, 'aniversario_md = mês * 100 + dia');
+select hasnt_column('public', 'leads', 'aniversario_md', 'aniversário sem coluna gerada (índice de expressão)');
+select ok(
+  (select pg_get_indexdef('public.leads_aniversario_idx'::regclass)
+     like '%(conta_id, (((aniversario_mes * 100) + aniversario_dia)))%WHERE (aniversario_dia IS NOT NULL)%'),
+  'índice de expressão (conta_id, mês * 100 + dia), só com aniversário'
+);
+create function pg_temp.plano(p_sql text) returns text language plpgsql as $f$
+declare
+  v_linha text;
+  v_plano text := '';
+begin
+  for v_linha in execute 'explain ' || p_sql loop
+    v_plano := v_plano || v_linha || E'\n';
+  end loop;
+  return v_plano;
+end;
+$f$;
+set local enable_seqscan = off;
+select ok(
+  pg_temp.plano(format('select id from public.leads l where l.conta_id = %L and public.aniversario_md(l) = any (array[312, 313])', :'conta_a'))
+    like '%leads_aniversario_idx%',
+  'o filtro pelo campo calculado usa o índice de expressão'
+);
+reset enable_seqscan;
 select is(
   (select count(*)::int from public.lead_movimentos where lead_id = :'lead1' and tipo = 'dado_alterado'),
   5, 'um evento por campo alterado'
@@ -76,11 +100,11 @@ select is(
 );
 
 select throws_ok(
-  format('select public.atualizar_dados_lead(%L, %L, null, %L)', :'conta_a', :'lead2', '{"documento":"38471926555"}'),
+  format('select public.atualizar_dados_lead(%L, %L, null, %L)', :'conta_a', :'lead2', '{"documento":"98765432155"}'),
   '23505', null, 'documento repetido na mesma conta: unique_violation'
 );
 select lives_ok(
-  format('select public.atualizar_dados_lead(%L, %L, null, %L)', :'conta_b', :'lead_b', '{"documento":"38471926555"}'),
+  format('select public.atualizar_dados_lead(%L, %L, null, %L)', :'conta_b', :'lead_b', '{"documento":"98765432155"}'),
   'o mesmo documento em outra conta é permitido'
 );
 select lives_ok(
@@ -119,7 +143,7 @@ select throws_ok(
 
 select is(
   public.revelar_documento(:'conta_a', :'lead1', '00000000-0000-0000-0000-0000000000a2'),
-  '38471926555', 'revelar_documento devolve o número inteiro'
+  '98765432155', 'revelar_documento devolve o número inteiro'
 );
 select is(
   (select campo from public.lead_movimentos where lead_id = :'lead1' and tipo = 'documento_revelado'),
@@ -136,7 +160,7 @@ select throws_ok(
 select is(
   (select count(*)::int from public.lead_movimentos m
     where m.lead_id in (:'lead1', :'lead2')
-      and (row(m.*)::text like '%38471926555%' or row(m.*)::text like '%11222333000181%' or row(m.*)::text like '%719.265%')),
+      and (row(m.*)::text like '%98765432155%' or row(m.*)::text like '%11222333000181%' or row(m.*)::text like '%654.321%')),
   0, 'o histórico nunca guarda o número do documento'
 );
 
@@ -219,12 +243,16 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
 select throws_ok('select * from public.lead_documentos', '42501', null, 'admin (authenticated) não lê lead_documentos');
 select throws_ok(
-  $$select id from public.leads where documento = '38471926555'$$, '42703', null,
+  $$select id from public.leads where documento = '98765432155'$$, '42703', null,
   'authenticated não consegue filtrar leads por documento'
 );
 select is(
   (select documento_mascarado from public.leads where id = :'lead1'), '***.***.***-55',
   'authenticated lê só a máscara'
+);
+select is(
+  (select array_agg(l.id) from public.leads l where public.aniversario_md(l) = any (array[312, 313])),
+  array[:'lead1'::uuid], 'authenticated filtra aniversariantes pelo campo calculado aniversario_md'
 );
 select is((select count(*)::int from public.lead_telefones), 1, 'admin A vê os telefones da conta');
 select is((select count(*)::int from public.lead_anotacoes), 1, 'admin A vê as anotações da conta, não as da conta B');

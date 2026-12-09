@@ -21,8 +21,26 @@ export const LIMITE_LEGENDA = 1024
 /** A partir daqui, com anexo, o contador aparece. */
 const AVISO_LEGENDA = 900
 
-/** Estado do botão de assinar (vem de `useAssinar`). Sem ele, a caixa não mostra o botão. */
-export type AssinaturaCaixa = { ligado: boolean; nome: string | null; alternar: () => void }
+/**
+ * Estado do botão de assinar (vem de `useAssinar`). Sem ele, a caixa não mostra o botão. `estado` ausente =
+ * `pronto`. `carregando`: botão desabilitado ("Carregando perfil…"); `erro`: o botão tenta de novo.
+ */
+export type AssinaturaCaixa = {
+  ligado: boolean
+  nome: string | null
+  alternar: () => void
+  estado?: 'carregando' | 'erro' | 'pronto'
+  tentarDeNovo?: () => void
+}
+
+const DICA_CARREGANDO_PERFIL = 'Carregando perfil…'
+const DICA_ERRO_PERFIL = 'Não foi possível carregar o perfil'
+
+function rotuloAssinar(assinatura: AssinaturaCaixa): string {
+  if (assinatura.estado === 'carregando') return DICA_CARREGANDO_PERFIL
+  if (assinatura.estado === 'erro') return DICA_ERRO_PERFIL
+  return assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'
+}
 
 export type AgendamentoCaixa = ValoresAgendamento & { anexo?: { arquivo: File; tipo: TipoArquivo } }
 
@@ -267,12 +285,21 @@ export function CaixaEnvio({
             {assinatura ? (
               <>
                 <MenuSeparator />
-                <MenuCheckboxItem checked={assinatura.ligado} onCheckedChange={() => assinatura.alternar()}>
-                  <PenLine />
-                  <span className="min-w-0 flex-1 truncate">
-                    {assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'}
-                  </span>
-                </MenuCheckboxItem>
+                {assinatura.estado === 'erro' ? (
+                  <MenuItem onSelect={() => assinatura.tentarDeNovo?.()}>
+                    <PenLine />
+                    <span className="min-w-0 flex-1 truncate">{DICA_ERRO_PERFIL} · Tentar de novo</span>
+                  </MenuItem>
+                ) : (
+                  <MenuCheckboxItem
+                    checked={assinatura.ligado}
+                    disabled={assinatura.estado === 'carregando'}
+                    onCheckedChange={() => assinatura.alternar()}
+                  >
+                    <PenLine />
+                    <span className="min-w-0 flex-1 truncate">{rotuloAssinar(assinatura)}</span>
+                  </MenuCheckboxItem>
+                )}
               </>
             ) : null}
           </MenuContent>
@@ -402,18 +429,23 @@ function BotaoAssinar({
   audio: boolean
   className?: string
 }) {
-  const rotulo = audio ? 'Áudio vai sem assinatura' : assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'
+  const erro = !audio && assinatura.estado === 'erro'
+  // Carregando: `aria-disabled` em vez de `disabled`, para a dica "Carregando perfil…" aparecer no hover/foco.
+  const carregando = !desabilitado && assinatura.estado === 'carregando'
+  const rotulo = audio ? 'Áudio vai sem assinatura' : rotuloAssinar(assinatura)
   return (
     <Dica texto={rotulo} lado="top">
       <Button
         variant="fantasma"
         tamanho="icone"
-        aria-label={rotulo}
-        aria-pressed={!audio && assinatura.ligado}
+        aria-label={erro ? `${rotulo}. Tentar de novo` : rotulo}
+        aria-pressed={erro || carregando ? undefined : !audio && assinatura.ligado}
+        aria-disabled={carregando || undefined}
         disabled={desabilitado}
-        onClick={assinatura.alternar}
+        onClick={carregando ? undefined : erro ? () => assinatura.tentarDeNovo?.() : assinatura.alternar}
         className={cn(
           'size-11 rounded-full text-texto-2 [&_svg]:size-5',
+          carregando && 'cursor-not-allowed opacity-50 hover:bg-transparent',
           className,
           !audio && assinatura.ligado && 'bg-primaria-suave text-primaria-texto hover:bg-primaria-suave hover:text-primaria-texto',
         )}

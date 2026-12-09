@@ -110,10 +110,11 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conversas/:id/midia', limiteMidia);
   api.post('/automacoes/midia', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
-  // Revelar o documento e buscar por documento: limite próprio, para não virar varredura de CPFs.
+  // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
+  // tem contador separado: buscar (o web guarda o resultado por termo na sessão) não gasta o do revelar.
   const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
   api.post('/leads/:id/documento/revelar', limiteDocumento);
-  api.post('/leads/busca-documento', limiteDocumento);
+  api.post('/leads/busca-documento', limitador(limites.buscaDocumentoPorMinuto, MINUTO, chaveUsuario));
   // Gravar o documento também conta (mesmo contador): senão o 409 documento_duplicado viraria um oráculo de CPFs.
   api.patch('/leads/:id', (req, res, next) => {
     const corpo: unknown = req.body;

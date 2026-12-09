@@ -49,7 +49,7 @@ export function aniversarioHoje(
 
 export type PeriodoAniversario = 'hoje' | 'semana' | 'mes'
 
-/** Código mês * 100 + dia (coluna `aniversario_md`). */
+/** Código mês * 100 + dia (campo calculado `aniversario_md`, a mesma expressão do índice `leads_aniversario_idx`). */
 export const codigoMd = (dia: number, mes: number) => mes * 100 + dia
 
 /**

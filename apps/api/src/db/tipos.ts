@@ -627,14 +627,14 @@ isOneToOne: false
                   ]
                 },"leads": {
                   Row: {
-                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_md": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null
+                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null,"aniversario_md": number | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "aniversario_md"
                   Insert: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_md"?: never,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Update: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_md"?: never,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Relationships: [
                     {
@@ -702,11 +702,11 @@ isOneToOne: false
       referencedRelation: "conversas"
       referencedColumns: ["id","conta_id"]
     },{
-      foreignKeyName: "mensagem_reacoes_mensagem_id_fkey"
-      columns: ["mensagem_id"]
+      foreignKeyName: "mensagem_reacoes_mensagem_id_conta_id_fkey"
+      columns: ["mensagem_id","conta_id"]
 isOneToOne: false
       referencedRelation: "mensagens"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"mensagens": {
@@ -760,11 +760,11 @@ isOneToOne: false
       referencedRelation: "conversas"
       referencedColumns: ["id","conta_id"]
     },{
-      foreignKeyName: "mensagens_agendadas_mensagem_id_fkey"
-      columns: ["mensagem_id"]
+      foreignKeyName: "mensagens_agendadas_mensagem_id_conta_id_fkey"
+      columns: ["mensagem_id","conta_id"]
 isOneToOne: false
       referencedRelation: "mensagens"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"tags": {
@@ -827,6 +827,9 @@ isOneToOne: false
                            },
 "alterar_telefone_lead":
 { Args: { "p_conta_id": string,"p_numero": string,"p_rotulo": string,"p_telefone_id": string,"p_usuario_id": string }; Returns: undefined
+                           },
+"aniversario_md":
+{ Args: { "": Database["public"]['Tables']["leads"]['Row'] }; Returns: { error: true } & "the function public.aniversario_md with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
                            },
 "apagar_anotacao":
 { Args: { "p_anotacao_id": string,"p_conta_id": string,"p_usuario_id": string }; Returns: undefined

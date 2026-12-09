@@ -70,12 +70,17 @@ export function documentoDaBusca(busca: string): string | null {
 
 /**
  * Partes do filtro `or` da busca de leads: nome, e-mail e telefone (com 2 dígitos ou mais).
- * Texto que é um CPF/CNPJ não vai para o PostgREST de jeito nenhum (nem como nome ou telefone): só o id do
- * lead que a API achou; sem lead achado, `id.is.null`, que não casa com nada.
+ * Texto que é um CPF/CNPJ válido: o id do lead que a API achou e, também, `telefone.like` com os dígitos,
+ * porque um celular de 11 dígitos pode bater com o dígito verificador de um CPF e precisa continuar sendo
+ * achado. Isso não expõe o documento de um jeito novo: qualquer texto de 11 dígitos já ia como telefone.
+ * Sem `nome.ilike` com os dígitos.
  */
 export function partesBuscaLead(busca: string, documentoLeadId?: string | null): string[] {
-  if (documentoDaBusca(busca)) {
-    return [documentoLeadId && /^[0-9a-f-]{36}$/i.test(documentoLeadId) ? `id.eq.${documentoLeadId}` : 'id.is.null']
+  const documento = documentoDaBusca(busca)
+  if (documento) {
+    const partes = [`telefone.like.*${documento}*`]
+    if (documentoLeadId && /^[0-9a-f-]{36}$/i.test(documentoLeadId)) partes.unshift(`id.eq.${documentoLeadId}`)
+    return partes
   }
   const termo = sanitizarBusca(busca)
   const partes: string[] = []

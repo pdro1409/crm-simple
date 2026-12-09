@@ -36,6 +36,25 @@ function Caixa({ assinatura, aoEnviarTexto = vi.fn() }: { assinatura: Assinatura
 }
 
 describe('botão de assinar', () => {
+  it('perfil carregando: desabilitado, com a dica "Carregando perfil…"', async () => {
+    const alternar = vi.fn()
+    render(<Caixa assinatura={{ ligado: false, nome: null, alternar, estado: 'carregando' }} />)
+    const botao = screen.getByRole('button', { name: 'Carregando perfil…' })
+    expect(botao).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(botao)
+    expect(alternar).not.toHaveBeenCalled()
+  })
+
+  it('perfil com erro: a dica avisa e o clique tenta de novo', async () => {
+    const alternar = vi.fn()
+    const tentarDeNovo = vi.fn()
+    render(<Caixa assinatura={{ ligado: false, nome: null, alternar, estado: 'erro', tentarDeNovo }} />)
+    const botao = screen.getByRole('button', { name: 'Não foi possível carregar o perfil. Tentar de novo' })
+    await userEvent.click(botao)
+    expect(tentarDeNovo).toHaveBeenCalled()
+    expect(alternar).not.toHaveBeenCalled()
+  })
+
   it('mostra o estado e alterna', async () => {
     const alternar = vi.fn()
     const { rerender } = render(<Caixa assinatura={{ ligado: true, nome: 'Pedro · Suporte', alternar }} />)

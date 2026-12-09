@@ -395,13 +395,14 @@ create type public.reacao_autor as enum ('lead', 'usuario');
 create table public.mensagem_reacoes (
   id uuid primary key default gen_random_uuid(),
   conta_id uuid not null,
-  mensagem_id uuid not null references public.mensagens (id) on delete cascade,
+  mensagem_id uuid not null,
   conversa_id uuid not null,
   autor public.reacao_autor not null,
   usuario_id uuid references auth.users (id) on delete set null,
   emoji text not null check (char_length(emoji) between 1 and 32),
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
+  foreign key (mensagem_id, conta_id) references public.mensagens (id, conta_id) on delete cascade,
   foreign key (conversa_id, conta_id) references public.conversas (id, conta_id) on delete cascade,
   constraint mensagem_reacoes_lead_sem_usuario check (autor = 'usuario' or usuario_id is null),
   constraint mensagem_reacoes_uma_por_autor unique (mensagem_id, autor)
@@ -487,13 +488,15 @@ create table public.mensagens_agendadas (
   assinar boolean not null default false,
   agendada_para timestamptz not null,
   status public.agendada_status not null default 'pendente',
-  mensagem_id uuid references public.mensagens (id) on delete set null,
+  mensagem_id uuid,
   erro text,
   tentado_em timestamptz,
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
   foreign key (conversa_id, conta_id) references public.conversas (id, conta_id) on delete cascade,
   foreign key (conta_id, usuario_id) references public.membros (conta_id, usuario_id) on delete cascade,
+  -- Só zera mensagem_id: conta_id é not null e fica.
+  foreign key (mensagem_id, conta_id) references public.mensagens (id, conta_id) on delete set null (mensagem_id),
   constraint mensagens_agendadas_conteudo check (
     case
       when tipo = 'texto' then texto is not null and midia_path is null

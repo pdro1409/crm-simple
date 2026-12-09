@@ -5,7 +5,7 @@ import type { Deps } from './deps.js';
 import { ok, talvez, type Linha } from './db/cliente.js';
 import { despacharMensagem, registrarEnvio } from './envio.js';
 import { descreverErro } from './log.js';
-import { MIME_GENERICO } from './midia.js';
+import { MIME_GENERICO, removerMidia } from './midia.js';
 
 /** Intervalo padrão do loop do agendador no processo web (AGENDADAS_INTERVALO_MS). */
 export const INTERVALO_AGENDADAS_MS = 30_000;
@@ -38,12 +38,12 @@ export async function processarAgendada(deps: Deps, a: Agendada): Promise<Result
       await deps.supabase.from('conversas').select('*').eq('id', a.conversa_id).eq('conta_id', a.conta_id).maybeSingle(),
     );
     if (!autor || !conversa) {
-      return { agendada: await finalizar(deps, a, 'falhou', 'A conversa ou quem agendou não existe mais.'), mensagem: null };
+      return { agendada: await falharSemMensagem(deps, a, 'A conversa ou quem agendou não existe mais.'), mensagem: null };
     }
     // Na hora do envio vale o cargo atual de quem agendou: precisa ainda poder responder e ver a conversa.
     if (!pode(autor, 'mensagens.enviar') || !podeVerConversa(await carregarAcesso(deps, autor), conversa)) {
       return {
-        agendada: await finalizar(deps, a, 'falhou', 'Quem agendou não tem mais acesso a esta conversa.'),
+        agendada: await falharSemMensagem(deps, a, 'Quem agendou não tem mais acesso a esta conversa.'),
         mensagem: null,
       };
     }
@@ -101,8 +101,25 @@ export async function processarAgendada(deps: Deps, a: Agendada): Promise<Result
         deps.log.warn('não foi possível marcar a mensagem agendada como falha', descreverErro(e2));
       }
     }
-    return { agendada: await finalizar(deps, a, 'falhou', 'Falha ao enviar a mensagem agendada.'), mensagem };
+    const erro = 'Falha ao enviar a mensagem agendada.';
+    // Sem mensagem criada, ninguém mais aponta para a mídia: sai do bucket junto.
+    return { agendada: mensagemId ? await finalizar(deps, a, 'falhou', erro) : await falharSemMensagem(deps, a, erro), mensagem };
   }
+}
+
+/**
+ * Marca 'falhou' sem ter criado mensagem e remove a mídia da agendada do bucket (nenhuma mensagem a usa; o
+ * "Tentar de novo" só existe para mensagem criada). Só remove se a agendada de fato fechou em 'falhou' aqui:
+ * se outro caminho já a mudou (cancelada, devolvida a pendente), a mídia fica para ele.
+ */
+async function falharSemMensagem(deps: Deps, a: Agendada, erro: string): Promise<Agendada> {
+  const agendada = await finalizar(deps, a, 'falhou', erro);
+  if (agendada.status === 'falhou' && !agendada.mensagem_id && a.midia_path) {
+    await removerMidia(deps, a.midia_path).catch((e) =>
+      deps.log.warn('falha ao remover mídia da agendada que falhou', { agendadaId: a.id, ...descreverErro(e) }),
+    );
+  }
+  return agendada;
 }
 
 /** Fecha a agendada (só se ainda está 'enviando') e devolve a linha atual. */

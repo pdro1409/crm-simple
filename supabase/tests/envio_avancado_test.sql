@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(80);
 
 -- Conta R: admin, atendente 1 (vê a conexão), atendente 2 (sem acesso), a4 com a conexão e cargo só com funil.ver
 -- (sem mensagens.ver). Conta S: outra empresa.
@@ -308,6 +308,34 @@ select results_eq(
   $$select responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'env_cit' || $$'$$,
   $$values (null::uuid, 'CIT1'::text, 'respondendo'::text)$$,
   'original apagada: responde_a_id vira null e a prévia continua');
+
+-- ---------------------------------------------------------------------------
+-- FKs compostas com conta_id: reação e agendada só apontam para mensagem da mesma conta
+-- ---------------------------------------------------------------------------
+insert into public.mensagens (id, conta_id, conversa_id, direcao, origem, tipo, texto, status)
+values ('00000000-0000-0000-0000-00000000f001', :'conta', :'conv', 'saida', 'crm', 'texto', 'fk', 'enviada');
+select throws_ok(
+  format($$insert into public.mensagem_reacoes (conta_id, mensagem_id, conversa_id, autor, emoji) values (%L, %L, %L, 'lead', '👍')$$,
+    :'conta_s', '00000000-0000-0000-0000-00000000f001', :'conv_s'),
+  '23503', null, 'reação da conta S não aponta para mensagem da conta R');
+select throws_ok(
+  format($$insert into public.mensagens_agendadas (conta_id, conversa_id, usuario_id, tipo, texto, agendada_para, status, mensagem_id)
+    values (%L, %L, %L, 'texto', 'x', now(), 'enviada', %L)$$,
+    :'conta_s', :'conv_s', '00000000-0000-0000-0000-0000000002b1', '00000000-0000-0000-0000-00000000f001'),
+  '23503', null, 'agendada da conta S não aponta para mensagem da conta R');
+insert into public.mensagem_reacoes (conta_id, mensagem_id, conversa_id, autor, emoji)
+values (:'conta', '00000000-0000-0000-0000-00000000f001', :'conv', 'lead', '👍');
+insert into public.mensagens_agendadas (id, conta_id, conversa_id, usuario_id, tipo, texto, agendada_para, status, mensagem_id)
+values ('00000000-0000-0000-0000-00000000f002', :'conta', :'conv', '00000000-0000-0000-0000-0000000002a2', 'texto', 'fk',
+  now(), 'enviada', '00000000-0000-0000-0000-00000000f001');
+delete from public.mensagens where id = '00000000-0000-0000-0000-00000000f001';
+select is((select count(*)::int from public.mensagem_reacoes where mensagem_id = '00000000-0000-0000-0000-00000000f001'), 0,
+  'apagar a mensagem apaga as reações dela');
+select results_eq(
+  $$select conta_id, mensagem_id from public.mensagens_agendadas where id = '00000000-0000-0000-0000-00000000f002'$$,
+  format($$values (%L::uuid, null::uuid)$$, :'conta'),
+  'apagar a mensagem só zera mensagem_id da agendada (conta_id fica)');
+delete from public.mensagens_agendadas where id = '00000000-0000-0000-0000-00000000f002';
 
 -- ---------------------------------------------------------------------------
 -- RLS e permissões
