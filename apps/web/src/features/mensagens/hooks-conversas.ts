@@ -138,6 +138,9 @@ export function useConversa(conversaId: string | undefined) {
   const consulta = useQuery({
     queryKey: ['conversa', conversaId],
     enabled: Boolean(conversaId),
+    // Sempre busca ao abrir (inclusive na troca de conversa com o cache fresco): naoLidasAtuais só devolve o número
+    // depois dessa busca, e a marcação de lida e o separador dependem dele.
+    staleTime: 0,
     queryFn: async (): Promise<ConversaDetalhe | null> => {
       const { data, error } = await supabase
         .from('conversas')

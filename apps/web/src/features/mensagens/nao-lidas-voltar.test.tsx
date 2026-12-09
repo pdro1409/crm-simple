@@ -98,7 +98,7 @@ const entrada = (): MensagemVista => {
   }
 }
 
-const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
 
 beforeEach(() => {
   h.consulta = { paginas: [], isFetching: false, isFetchedAfterMount: true }
@@ -122,6 +122,21 @@ describe('voltar à conversa com cache', () => {
     )
     await waitFor(() => expect(result.current).toBe(3))
     expect(vistos).not.toContain(0)
+  })
+
+  it('trocando de conversa com o cache fresco (menos de 30 s), busca de novo e devolve a contagem atual', async () => {
+    const qc = cliente()
+    qc.setQueryData(['conversa', 'outra'], { id: 'outra', nao_lidas: 0, lead_id: 'l2', lead: { id: 'l2' } })
+    // Atualizada há pouco (envio recente): fresca para o staleTime padrão de 30 s.
+    qc.setQueryData(['conversa', 'cv'], { id: 'cv', nao_lidas: 0, lead_id: 'l1', lead: { id: 'l1' } })
+    h.conversa = { id: 'cv', nao_lidas: 1, lead_id: 'l1', lead: { id: 'l1' } }
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result, rerender } = renderHook(({ id }: { id: string }) => naoLidasAtuais(useConversa(id)), {
+      wrapper,
+      initialProps: { id: 'outra' },
+    })
+    rerender({ id: 'cv' })
+    await waitFor(() => expect(result.current).toBe(1))
   })
 
   it('o separador espera a contagem atual e as mensagens recarregadas, e fica na posição certa', () => {
