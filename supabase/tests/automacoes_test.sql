@@ -6,11 +6,11 @@ select plan(198);
 -- Setup: conta A com admin (a1), atendentes a2 e a4 (acesso à conexão Vendas) e a3 (sem acesso).
 -- ---------------------------------------------------------------------------
 insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-0000000000a1', 'admin@example.test'),
+  ('00000000-0000-0000-0000-0000000000a1', 'admin.automacoes@example.test'),
   ('00000000-0000-0000-0000-0000000000a2', 'at2@example.test'),
   ('00000000-0000-0000-0000-0000000000a3', 'at3@example.test'),
   ('00000000-0000-0000-0000-0000000000a4', 'at4@example.test');
-select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin@example.test', 'Conta A', 'Admin A') as conta \gset
+select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin.automacoes@example.test', 'Conta A', 'Admin A') as conta \gset
 select id as cargo_atendente from public.cargos where conta_id = :'conta' and nome = 'Atendente' \gset
 insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
   (:'conta', '00000000-0000-0000-0000-0000000000a2', :'cargo_atendente', 'At 2', 'at2@example.test'),
