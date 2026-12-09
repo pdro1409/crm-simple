@@ -119,6 +119,26 @@ isOneToOne: false
       referencedColumns: ["id","conta_id"]
     }
                   ]
+                },"automacao_grupos": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"id": string,"nome": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"id"?: string,"nome": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "automacao_grupos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"automacao_passos": {
                   Row: {
                     "automacao_id": string,"conta_id": string,"detalhe": string | null,"execucao_id": string,"finalizado_em": string | null,"id": string,"iniciado_em": string,"lead_id": string,"mensagem_id": string | null,"no_id": string,"no_tipo": string,"provedor_em": string | null,"saida": string | null,"status": Database["public"]['Enums']["automacao_passo_status"]
@@ -147,14 +167,14 @@ isOneToOne: false
                   ]
                 },"automacao_rascunhos": {
                   Row: {
-                    "atualizado_em": string,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": NonNullable<Json>,"reentrada": Database["public"]['Enums']["automacao_reentrada"],"saida": NonNullable<Json>
+                    "atualizado_em": string,"atualizado_por": string | null,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": NonNullable<Json>,"reentrada": Database["public"]['Enums']["automacao_reentrada"],"saida": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
+                    "atualizado_em"?: string,"atualizado_por"?: string | null,"automacao_id": string,"conta_id": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
                   }
                   Update: {
-                    "atualizado_em"?: string,"automacao_id"?: string,"conta_id"?: string,"gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
+                    "atualizado_em"?: string,"atualizado_por"?: string | null,"automacao_id"?: string,"conta_id"?: string,"gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo"?: NonNullable<Json>,"reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"saida"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -207,14 +227,14 @@ isOneToOne: false
                   ]
                 },"automacoes": {
                   Row: {
-                    "atualizado_em": string,"conta_id": string,"criado_em": string,"excluido_em": string | null,"id": string,"nome": string,"precisa_revisao": boolean,"status": Database["public"]['Enums']["automacao_status"],"versao_publicada_id": string | null
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"excluido_em": string | null,"grupo_id": string | null,"id": string,"nome": string,"precisa_revisao": boolean,"status": Database["public"]['Enums']["automacao_status"],"versao_publicada_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"excluido_em"?: string | null,"id"?: string,"nome": string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"excluido_em"?: string | null,"grupo_id"?: string | null,"id"?: string,"nome": string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
                   }
                   Update: {
-                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"excluido_em"?: string | null,"id"?: string,"nome"?: string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"excluido_em"?: string | null,"grupo_id"?: string | null,"id"?: string,"nome"?: string,"precisa_revisao"?: boolean,"status"?: Database["public"]['Enums']["automacao_status"],"versao_publicada_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -223,6 +243,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "contas"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "automacoes_grupo_fk"
+      columns: ["grupo_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "automacao_grupos"
+      referencedColumns: ["id","conta_id"]
     },{
       foreignKeyName: "automacoes_versao_publicada_fk"
       columns: ["versao_publicada_id","id"]
@@ -669,6 +695,7 @@ isOneToOne: false
 "conta_id": string,
 "criado_em": string,
 "excluido_em": string | null,
+"grupo_id": string | null,
 "id": string,
 "nome": string,
 "precisa_revisao": boolean,
@@ -875,6 +902,7 @@ isOneToOne: false
 "conta_id": string,
 "criado_em": string,
 "excluido_em": string | null,
+"grupo_id": string | null,
 "id": string,
 "nome": string,
 "precisa_revisao": boolean,
@@ -900,7 +928,7 @@ isOneToOne: false
 { Args: { "p_conta_id": string,"p_instante"?: string }; Returns: string
                            },
 "publicar_automacao":
-{ Args: { "p_automacao_id": string,"p_conta_id": string,"p_gatilho_config": Json,"p_gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"p_grafo": Json,"p_reentrada": Database["public"]['Enums']["automacao_reentrada"],"p_saida": Json,"p_usuario_id": string }; Returns: string
+{ Args: { "p_automacao_id": string,"p_base_atualizado_em"?: string,"p_conta_id": string,"p_gatilho_config": Json,"p_gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"p_grafo": Json,"p_reentrada": Database["public"]['Enums']["automacao_reentrada"],"p_saida": Json,"p_usuario_id": string }; Returns: string
                            },
 "registrar_mensagem_enviada":
 { Args: { "p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_origem"?: Database["public"]['Enums']["mensagem_origem"],"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
@@ -918,6 +946,9 @@ isOneToOne: false
                            },
 "salvar_horario_comercial":
 { Args: { "p_conta_id": string,"p_faixas": Json }; Returns: undefined
+                           },
+"salvar_rascunho_automacao":
+{ Args: { "p_automacao_id": string,"p_base_atualizado_em"?: string,"p_conta_id": string,"p_forcar"?: boolean,"p_gatilho_tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"],"p_grafo"?: Json,"p_reentrada"?: Database["public"]['Enums']["automacao_reentrada"],"p_saida"?: Json,"p_usuario_id": string }; Returns: Json
                            },
 "sou_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean

@@ -81,7 +81,7 @@ function useAlgumaConexaoCaida(ativo: boolean): boolean {
   return ativo && (data ?? []).some((c) => c.status !== 'conectado')
 }
 
-const ROTULO_CURTO: Record<string, string> = { Configurações: 'Config.' }
+const ROTULO_CURTO: Record<string, string> = { Configurações: 'Config.', Automações: 'Automaç.' }
 
 function Marcadores({ naoLidas = 0, alerta = false }: { naoLidas?: number; alerta?: boolean }) {
   return (
