@@ -15,6 +15,8 @@ import { filtrosAtivos, FILTROS_INICIAIS, type FiltrosInbox as Filtros } from '.
 import { FiltrosInbox } from './FiltrosInbox'
 import { useConversas, useConversasTempoReal } from './hooks-conversas'
 import { ItemConversa } from './ItemConversa'
+import { useEtapasVisuais } from '../funil/etapas-visuais'
+import { useMapaMembros } from '../config/hooks'
 
 function useAgora(intervalo = 60_000) {
   const [agora, setAgora] = useState(() => new Date())
@@ -61,6 +63,8 @@ export function ListaConversas({
   )
   const { data: tags = [] } = useTags()
   const mapaTags = useMapaTags()
+  const etapas = useEtapasVisuais()
+  const membros = useMapaMembros()
   const agora = useAgora()
 
   const conversas = useMemo(() => deduplicarPorId(consulta.data?.pages.flat() ?? []), [consulta.data])
@@ -143,6 +147,8 @@ export function ListaConversas({
                   selecionada={c.id === conversaSelecionada}
                   agora={agora}
                   numero={nomesConexao?.get(c.conexao_id) ?? null}
+                  etapa={c.lead.etapa_id ? etapas.get(c.lead.etapa_id) : null}
+                  responsavel={c.responsavel_id ? membros.get(c.responsavel_id) : null}
                   foto={c.lead.foto_path ? fotos.get(c.lead.foto_path) : null}
                   tags={c.lead.lead_tags.map((lt) => mapaTags.get(lt.tag_id)).filter((t): t is Tag => Boolean(t))}
                 />

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { Lock } from 'lucide-react'
+import { Lock, MessagesSquare, UserRoundSearch } from 'lucide-react'
 import { EstadoErro, EstadoVazio } from '@/components/estado'
-import { Monograma } from '@/components/logo'
+import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMidiaQuery } from '@/lib/midia-query'
@@ -66,7 +66,9 @@ export function MensagensPagina() {
       <div ref={setArea} className={cn('min-h-0 min-w-0 flex-1', temConversa ? 'flex' : 'hidden md:flex')}>
         <section aria-label="Conversa" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!conversaId ? (
-            <TelaDescanso />
+            <TelaDescanso
+              aoVerSemResponsavel={filtros.aba === 'sem_responsavel' ? undefined : () => setFiltros({ ...filtros, aba: 'sem_responsavel' })}
+            />
           ) : conversa.isPending ? (
             <ChatCarregando />
           ) : conversa.isError ? (
@@ -121,13 +123,22 @@ export function MensagensPagina() {
   )
 }
 
-function TelaDescanso() {
+/** Nenhuma conversa selecionada (tablet e computador): o estado vazio padrão, com atalho para as sem responsável. */
+function TelaDescanso({ aoVerSemResponsavel }: { aoVerSemResponsavel?: () => void }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 border-b-4 border-primaria bg-superficie-2 px-6 text-center">
-      <Monograma className="size-14" />
-      <p className="mt-2 text-xl font-semibold tracking-tight">Selecione uma conversa</p>
-      <p className="max-w-sm text-[13px] text-texto-2">Escolha uma conversa na lista para ver o histórico e responder.</p>
-    </div>
+    <EstadoVazio
+      className="h-full bg-superficie-2"
+      icone={<MessagesSquare />}
+      titulo="Selecione uma conversa"
+      texto="Escolha uma conversa na lista para ver o histórico e responder."
+      acao={
+        aoVerSemResponsavel ? (
+          <Button variant="secundaria" tamanho="sm" onClick={aoVerSemResponsavel}>
+            <UserRoundSearch /> Ver sem responsável
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 

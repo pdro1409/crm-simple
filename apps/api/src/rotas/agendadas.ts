@@ -9,7 +9,7 @@ import { ok, talvez, type Atualizacao, type Linha } from '../db/cliente.js';
 import { conflito, ErroApi, invalido, naoEncontrado, proibido } from '../erros.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, removerMidia, subirMidia } from '../midia.js';
-import { booleanoForm, idDe, validar } from '../validacao.js';
+import { idDe, validar } from '../validacao.js';
 import { conferirMime, nomeOriginal, upload } from './conversas.js';
 
 /** Tolerância para "no futuro": relógio do navegador um pouco atrasado não vira erro. */
@@ -19,28 +19,29 @@ export const HORIZONTE_MAXIMO_MS = 365 * 24 * 60 * 60_000;
 
 const instante = z.iso.datetime({ offset: true });
 
+// `assinar` saiu do contrato: a assinatura segue a regra da conta na hora do envio. Cliente antigo que ainda mande
+// o campo não quebra (o zod descarta chaves desconhecidas; na edição ele é aceito e ignorado).
 const corpoTexto = z.object({
   tipo: z.literal('texto').optional(),
   texto: z.string().trim().min(1).max(4096),
   agendadaPara: instante,
-  assinar: booleanoForm.optional(),
 });
 
 const corpoMidia = z.object({
   tipo: z.enum(['imagem', 'video', 'documento', 'audio']),
   legenda: z.string().trim().max(1024).optional(),
   agendadaPara: instante,
-  assinar: booleanoForm.optional(),
 });
 
 const corpoEdicao = z
   .object({
     texto: z.string().trim().max(4096).nullable().optional(),
     agendadaPara: instante.optional(),
+    /** Ignorado (cliente antigo). */
     assinar: z.boolean().optional(),
   })
   .refine((c) => c.texto !== undefined || c.agendadaPara !== undefined || c.assinar !== undefined, {
-    message: 'Informe texto, agendadaPara ou assinar.',
+    message: 'Informe texto ou agendadaPara.',
   });
 
 const naoPendente = () => conflito('agendada_nao_pendente', 'Só dá para mudar um agendamento que ainda não foi enviado.');
@@ -73,7 +74,7 @@ export function rotasAgendadas(deps: Deps): Router {
       }
       const corpo = validar(corpoTexto, req.body);
       const agendadaPara = conferirHorario(corpo.agendadaPara);
-      const assinar = await assinarPadrao(deps, membro, corpo.assinar);
+      const assinar = await assinaturaDaConta(deps, membro);
       const linha = ok(
         await deps.supabase
           .from('mensagens_agendadas')
@@ -97,7 +98,7 @@ export function rotasAgendadas(deps: Deps): Router {
     const corpo = validar(corpoMidia, req.body);
     const mime = conferirMime(corpo.tipo, arquivo.mimetype);
     const agendadaPara = conferirHorario(corpo.agendadaPara);
-    const assinar = corpo.tipo === 'audio' ? false : await assinarPadrao(deps, membro, corpo.assinar);
+    const assinar = corpo.tipo === 'audio' ? false : await assinaturaDaConta(deps, membro);
 
     const caminho = caminhoMidia(membro.contaId, conversa.id, mime);
     await subirMidia(deps, caminho, arquivo.buffer, mime);
@@ -139,7 +140,11 @@ export function rotasAgendadas(deps: Deps): Router {
       mudancas.texto = texto;
     }
     if (corpo.agendadaPara !== undefined) mudancas.agendada_para = conferirHorario(corpo.agendadaPara);
-    if (corpo.assinar !== undefined) mudancas.assinar = atual.tipo === 'audio' ? false : corpo.assinar;
+    // Só `assinar` (cliente antigo): nada a mudar.
+    if (Object.keys(mudancas).length === 0) {
+      res.json(atual);
+      return;
+    }
 
     const linhas = ok(
       await deps.supabase
@@ -226,8 +231,10 @@ async function agendadaEditavel(
   return a;
 }
 
-/** `assinar` do pedido ou, ausente, o padrão da conta. */
-async function assinarPadrao(deps: Deps, membro: Membro, assinar: boolean | undefined): Promise<boolean> {
-  if (assinar !== undefined) return assinar;
+/**
+ * Regra da conta no momento do agendamento, gravada em `assinar` só como registro: no envio vale a regra da conta
+ * daquele momento (`processarAgendada`).
+ */
+async function assinaturaDaConta(deps: Deps, membro: Membro): Promise<boolean> {
   return (await perfilAssinatura(deps, membro.contaId, membro.usuarioId)).assinaturaPadrao;
 }

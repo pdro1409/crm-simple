@@ -33,9 +33,9 @@ async function falha(promessa: Promise<unknown>, tipo: ErroProvedor['tipo']) {
 }
 
 describe('foto do lead: host permitido e parser', () => {
-  it('aceita https em subdomínio de whatsapp.net e fbcdn.net, com query assinada', () => {
+  it('aceita https em subdomínio de whatsapp.net, com query assinada', () => {
     expect(urlFotoPermitida(URL_OK)?.hostname).toBe('pps.whatsapp.net');
-    expect(urlFotoPermitida('https://scontent.xx.fbcdn.net/v/foto.jpg?oh=1')?.hostname).toBe('scontent.xx.fbcdn.net');
+    expect(urlFotoPermitida('https://mmg.whatsapp.net/v/foto.jpg?oh=1')?.hostname).toBe('mmg.whatsapp.net');
     expect(urlFotoPermitida('https://PPS.WhatsApp.NET/a.jpg')).not.toBeNull();
   });
 
@@ -43,6 +43,7 @@ describe('foto do lead: host permitido e parser', () => {
     for (const url of [
       'http://pps.whatsapp.net/a.jpg',
       'https://evil.example.com/a.jpg',
+      'https://scontent.xx.fbcdn.net/v/foto.jpg',
       'https://whatsapp.net.evil.com/a.jpg',
       'https://evilwhatsapp.net/a.jpg',
       'https://.whatsapp.net/a.jpg',
@@ -65,8 +66,9 @@ describe('foto do lead: host permitido e parser', () => {
     expect(mimeFoto(null)).toBeNull();
   });
 
-  it('caminho {conta}/{lead}.jpg e validade de 7 dias', () => {
-    expect(caminhoFoto('c', 'l')).toBe('c/l.jpg');
+  it('caminho {conta}/leads/{lead}.webp e validade de 24 h', () => {
+    expect(caminhoFoto('c', 'l')).toBe('c/leads/l.webp');
+    expect(VALIDADE_FOTO_MS).toBe(24 * 60 * 60 * 1000);
     const agora = Date.now();
     expect(fotoVencida(null, agora)).toBe(true);
     expect(fotoVencida(new Date(agora - VALIDADE_FOTO_MS + 60_000).toISOString(), agora)).toBe(false);

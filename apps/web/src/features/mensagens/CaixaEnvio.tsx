@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, PenLine, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
+import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
-import { Dica } from '@/components/ui/tooltip'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { duracao, tamanhoArquivo } from '@/lib/formato'
 import { cn } from '@/lib/utils'
 import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAgendar'
@@ -23,25 +22,10 @@ export const LIMITE_LEGENDA = 1024
 const AVISO_LEGENDA = 900
 
 /**
- * Estado do botão de assinar (vem de `useAssinar`). Sem ele, a caixa não mostra o botão. `estado` ausente =
- * `pronto`. `carregando`: botão desabilitado ("Carregando perfil…"); `erro`: o botão tenta de novo.
+ * Assinatura da conta (vem de `useAssinar`): a caixa não escolhe nada, só repassa o nome à prévia do
+ * agendamento quando a regra da conta está ligada.
  */
-export type AssinaturaCaixa = {
-  ligado: boolean
-  nome: string | null
-  alternar: () => void
-  estado?: 'carregando' | 'erro' | 'pronto'
-  tentarDeNovo?: () => void
-}
-
-const DICA_CARREGANDO_PERFIL = 'Carregando perfil…'
-const DICA_ERRO_PERFIL = 'Não foi possível carregar o perfil'
-
-function rotuloAssinar(assinatura: AssinaturaCaixa): string {
-  if (assinatura.estado === 'carregando') return DICA_CARREGANDO_PERFIL
-  if (assinatura.estado === 'erro') return DICA_ERRO_PERFIL
-  return assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'
-}
+export type AssinaturaCaixa = { ligado: boolean; nome: string | null }
 
 export type AgendamentoCaixa = ValoresAgendamento & { anexo?: { arquivo: File; tipo: TipoArquivo } }
 
@@ -179,10 +163,6 @@ export function CaixaEnvio({
     toast.success('Mensagem agendada')
   }
 
-  const botaoAssinar = assinatura ? (
-    <BotaoAssinar assinatura={assinatura} desabilitado={desabilitado || gravador.estado === 'gravando'} audio={gravador.estado === 'gravando'} />
-  ) : null
-
   if (gravador.estado === 'gravando') {
     return (
       <div className="flex min-h-16 items-center gap-2 border-t border-borda bg-superficie-2 px-3 py-2.5">
@@ -195,7 +175,6 @@ export function CaixaEnvio({
         >
           <Trash2 />
         </Button>
-        {botaoAssinar}
         <div
           className="flex h-11 flex-1 items-center gap-3 rounded-full bg-superficie px-4 shadow-ui"
           role="status"
@@ -248,9 +227,9 @@ export function CaixaEnvio({
         </div>
       ) : null}
       {/*
-        Caixa estreita (menos de 32rem: celular, ou chat apertado entre lista e painel): "+" (anexar, agendar,
-        assinar), emoji dentro da pílula do campo e enviar/microfone; o campo fica com ~65% da largura.
-        Caixa larga (`@lg`, container query): anexar, emoji, assinar, campo e enviar, cada um solto
+        Caixa estreita (menos de 32rem: celular, ou chat apertado entre lista e painel): "+" (anexar, agendar),
+        emoji dentro da pílula do campo e enviar/microfone; o campo fica com ~65% da largura.
+        Caixa larga (`@lg`, container query): anexar, emoji, campo e enviar, cada um solto
         (a pílula vira `contents` e a ordem vem de `@lg:order-*`).
       */}
       <div className="flex min-h-16 items-end gap-1.5 px-3 py-2.5 @max-lg:px-2">
@@ -267,14 +246,11 @@ export function CaixaEnvio({
             <Button
               variant="fantasma"
               tamanho="icone"
-              aria-label={assinatura?.ligado ? 'Mais opções (assinatura ligada)' : 'Mais opções'}
+              aria-label="Mais opções"
               disabled={desabilitado}
               className="relative size-11 rounded-full text-texto-2 @lg:hidden [&_svg]:size-6"
             >
               <Plus />
-              {assinatura?.ligado ? (
-                <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-primaria ring-2 ring-superficie-2" />
-              ) : null}
             </Button>
           </MenuTrigger>
           <MenuContent side="top" align="start" className="w-64">
@@ -285,26 +261,6 @@ export function CaixaEnvio({
               <MenuItem disabled={legendaGrande} onSelect={() => setAgendando(true)}>
                 <CalendarClock /> Agendar mensagem…
               </MenuItem>
-            ) : null}
-            {assinatura ? (
-              <>
-                <MenuSeparator />
-                {assinatura.estado === 'erro' ? (
-                  <MenuItem onSelect={() => assinatura.tentarDeNovo?.()}>
-                    <PenLine />
-                    <span className="min-w-0 flex-1 truncate">{DICA_ERRO_PERFIL} · Tentar de novo</span>
-                  </MenuItem>
-                ) : (
-                  <MenuCheckboxItem
-                    checked={assinatura.ligado}
-                    disabled={assinatura.estado === 'carregando'}
-                    onCheckedChange={() => assinatura.alternar()}
-                  >
-                    <PenLine />
-                    <span className="min-w-0 flex-1 truncate">{rotuloAssinar(assinatura)}</span>
-                  </MenuCheckboxItem>
-                )}
-              </>
             ) : null}
           </MenuContent>
         </Menu>
@@ -318,14 +274,6 @@ export function CaixaEnvio({
         >
           <Paperclip />
         </Button>
-        {assinatura ? (
-          <BotaoAssinar
-            assinatura={assinatura}
-            desabilitado={desabilitado}
-            audio={false}
-            className="@max-lg:hidden @lg:order-1"
-          />
-        ) : null}
         <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
           <SeletorEmoji
             aoEscolher={inserirEmoji}
@@ -417,9 +365,9 @@ export function CaixaEnvio({
           aberto={agendando}
           aoMudar={setAgendando}
           modo="criar"
-          inicial={{ texto, assinar: assinatura?.ligado ?? false }}
+          inicial={{ texto }}
           anexo={anexo ? { nome: anexo.arquivo.name, tipo: anexo.tipo } : null}
-          nomeAssinatura={assinatura?.nome ?? null}
+          nomeAssinatura={assinatura?.ligado ? assinatura.nome : null}
           aoConfirmar={agendar}
         />
       ) : null}
@@ -427,40 +375,3 @@ export function CaixaEnvio({
   )
 }
 
-function BotaoAssinar({
-  assinatura,
-  desabilitado,
-  audio,
-  className,
-}: {
-  assinatura: AssinaturaCaixa
-  desabilitado?: boolean
-  audio: boolean
-  className?: string
-}) {
-  const erro = !audio && assinatura.estado === 'erro'
-  // Carregando: `aria-disabled` em vez de `disabled`, para a dica "Carregando perfil…" aparecer no hover/foco.
-  const carregando = !desabilitado && assinatura.estado === 'carregando'
-  const rotulo = audio ? 'Áudio vai sem assinatura' : rotuloAssinar(assinatura)
-  return (
-    <Dica texto={rotulo} lado="top">
-      <Button
-        variant="fantasma"
-        tamanho="icone"
-        aria-label={erro ? `${rotulo}. Tentar de novo` : rotulo}
-        aria-pressed={erro || carregando ? undefined : !audio && assinatura.ligado}
-        aria-disabled={carregando || undefined}
-        disabled={desabilitado}
-        onClick={carregando ? undefined : erro ? () => assinatura.tentarDeNovo?.() : assinatura.alternar}
-        className={cn(
-          'size-11 rounded-full text-texto-2 [&_svg]:size-5',
-          carregando && 'cursor-not-allowed opacity-50 hover:bg-transparent',
-          className,
-          !audio && assinatura.ligado && 'bg-primaria-suave text-primaria-texto hover:bg-primaria-suave hover:text-primaria-texto',
-        )}
-      >
-        <PenLine />
-      </Button>
-    </Dica>
-  )
-}

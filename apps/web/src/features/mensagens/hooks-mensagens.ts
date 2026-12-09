@@ -169,10 +169,11 @@ function mensagemTemporaria(
 }
 
 /**
- * `assinar` vai para a API (ausente = padrão da conta). `assinatura` é só o nome mostrado na bolha
- * otimista enquanto a linha real não chega. Áudio nunca leva assinatura.
+ * A API assina pela regra da conta (`contas.assinatura_padrao`); o cliente não escolhe. `assinatura` é só o
+ * nome mostrado na bolha otimista (preenchido quando a regra está ligada) enquanto a linha real não chega.
+ * Áudio nunca leva assinatura.
  */
-type Assinar = { assinar?: boolean; assinatura?: string | null }
+type Assinar = { assinatura?: string | null }
 
 /**
  * Mensagem citada: `respondeA` vai para a API; `citada` (externo_id e trecho) é só para a bolha
@@ -191,7 +192,7 @@ export type EnvioVars =
   | ({ tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string } & Assinar & Responder)
   | EnvioFigurinha
 
-/** Corpo do envio: JSON para texto, multipart para mídia (`assinar` como 'true'/'false'). */
+/** Corpo do envio: JSON para texto, multipart para mídia. */
 export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia' | 'figurinha'; corpo: unknown } {
   if (vars.tipo === 'figurinha') {
     if (vars.midiaPath) {
@@ -202,13 +203,11 @@ export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia' | 
     if (vars.respondeA) form.append('respondeA', vars.respondeA)
     return { caminho: 'figurinha', corpo: form }
   }
-  const assinar = vars.tipo === 'audio' ? false : vars.assinar
   if (vars.tipo === 'texto') {
     return {
       caminho: 'mensagens',
       corpo: {
         texto: vars.texto,
-        ...(assinar === undefined ? {} : { assinar }),
         ...(vars.respondeA ? { respondeA: vars.respondeA } : {}),
       },
     }
@@ -217,7 +216,6 @@ export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia' | 
   form.append('arquivo', vars.arquivo, vars.arquivo.name)
   form.append('tipo', vars.tipo)
   if (vars.legenda) form.append('legenda', vars.legenda)
-  if (assinar !== undefined) form.append('assinar', assinar ? 'true' : 'false')
   if (vars.respondeA) form.append('respondeA', vars.respondeA)
   return { caminho: 'midia', corpo: form }
 }
@@ -233,7 +231,7 @@ function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
  * também para a primeira mensagem de uma conversa recém-criada, enviada enquanto a tela troca de conversa.
  */
 export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioVars): void {
-  const assinatura = vars.tipo !== 'audio' && vars.tipo !== 'figurinha' && vars.assinar && vars.assinatura ? vars.assinatura : null
+  const assinatura = vars.tipo !== 'audio' && vars.tipo !== 'figurinha' && vars.assinatura ? vars.assinatura : null
   const citacao = vars.respondeA
     ? {
         responde_a_id: vars.respondeA,

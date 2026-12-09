@@ -134,7 +134,7 @@ describe('consulta', () => {
   it('o select traz conexão, foto e a prévia da conversa', () => {
     const s = selectCards(SEM_FILTROS)
     expect(s).toContain('foto_path')
-    expect(s).toContain('conversas(id, conexao_id, previas:conversa_previas(previa), ultima_mensagem_em, responsavel_id, conexoes(nome))')
+    expect(s).toContain('conversas(id, conexao_id, previas:conversa_previas(previa, tipo), ultima_mensagem_em, responsavel_id, conexoes(nome))')
   })
 
   it('sem mensagens.ver, o select nem toca em conversa_previas', () => {

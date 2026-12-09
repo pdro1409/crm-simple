@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -69,7 +70,7 @@ const conversa: ConversaItem = {
 const tag = (id: string, nome: string): Tag => ({ id, nome, cor: 'azul', conta_id: 'x', criado_em: '' })
 
 describe('ItemConversa', () => {
-  it('mostra telefone formatado, prévia, tempo, não lidas e até 3 tags', () => {
+  it('mostra telefone formatado, prévia, tempo, não lidas e até 2 tags', () => {
     render(
       <MemoryRouter>
         <ul>
@@ -87,9 +88,51 @@ describe('ItemConversa', () => {
     expect(screen.getByText('09:05')).toBeInTheDocument()
     expect(screen.getByLabelText('3 não lidas')).toHaveTextContent('3')
     expect(screen.getByText('VIP')).toBeInTheDocument()
-    expect(screen.queryByText('Indicação')).not.toBeInTheDocument()
-    expect(screen.getByText('+1')).toBeInTheDocument()
+    expect(screen.getByText('Quente')).toBeInTheDocument()
+    expect(screen.queryByText('SP')).not.toBeInTheDocument()
+    expect(screen.getByText('+2')).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute('href', '/mensagens/cv1')
+  })
+
+  it('chip da etapa, mini-avatar do responsável e ícone do tipo no lugar do emoji da prévia', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ul>
+            <ItemConversa
+              conversa={{ ...conversa, previa: '📷 Foto do produto', previaTipo: 'imagem' }}
+              selecionada={false}
+              agora={new Date(2026, 11, 8, 15, 0)}
+              tags={[]}
+              etapa={{ nome: 'Proposta', cor: 'var(--color-etapa-2)' }}
+              responsavel={{ usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never}
+            />
+          </ul>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('chip-etapa')).toHaveTextContent('Proposta')
+    expect(screen.getByRole('img', { name: 'Responsável: Bruna Lima' })).toHaveTextContent('BL')
+    expect(screen.getByRole('img', { name: 'Foto' })).toHaveAttribute('data-tipo', 'imagem')
+    expect(screen.getByText('Foto do produto')).toBeInTheDocument()
+    expect(screen.queryByText(/📷/)).not.toBeInTheDocument()
+  })
+
+  it('apagada: sem ícone do tipo, com o aviso', () => {
+    render(
+      <MemoryRouter>
+        <ul>
+          <ItemConversa
+            conversa={{ ...conversa, previa: '🚫 Mensagem apagada', previaTipo: 'audio' }}
+            selecionada={false}
+            agora={new Date(2026, 11, 8, 15, 0)}
+            tags={[]}
+          />
+        </ul>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('🚫 Mensagem apagada')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Áudio' })).not.toBeInTheDocument()
   })
 
   it('prévia sem os marcadores do WhatsApp, só texto (sem formatar)', () => {

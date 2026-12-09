@@ -379,14 +379,14 @@ isOneToOne: false
                   ]
                 },"conversa_previas": {
                   Row: {
-                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"previa": string | null
+                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"previa": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"previa"?: string | null
+                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Update: {
-                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"previa"?: string | null
+                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Relationships: [
                     {
@@ -679,14 +679,14 @@ isOneToOne: false
                   ]
                 },"membros": {
                   Row: {
-                    "cargo_id": string,"conta_id": string,"criado_em": string,"email": string,"nome": string,"nome_assinatura": string | null,"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em": string,"email": string,"foto_path": string | null,"nome": string,"nome_assinatura": string | null,"usuario_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cargo_id": string,"conta_id": string,"criado_em"?: string,"email": string,"nome": string,"nome_assinatura"?: string | null,"usuario_id": string
+                    "cargo_id": string,"conta_id": string,"criado_em"?: string,"email": string,"foto_path"?: string | null,"nome": string,"nome_assinatura"?: string | null,"usuario_id": string
                   }
                   Update: {
-                    "cargo_id"?: string,"conta_id"?: string,"criado_em"?: string,"email"?: string,"nome"?: string,"nome_assinatura"?: string | null,"usuario_id"?: string
+                    "cargo_id"?: string,"conta_id"?: string,"criado_em"?: string,"email"?: string,"foto_path"?: string | null,"nome"?: string,"nome_assinatura"?: string | null,"usuario_id"?: string
                   }
                   Relationships: [
                     {
@@ -1065,6 +1065,9 @@ isOneToOne: false
 { Args: { "p_lease_segundos"?: number,"p_limite"?: number,"p_por_conta"?: number }; Returns: {
               "agora_banco": string,"automacao_id": string,"conexao_id": string,"conta_id": string,"conversa_id": string,"esperando": Json,"etapa_referencia": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": Json,"id": string,"iniciado_em": string,"lead_id": string,"no_atual": string,"passo_final_saida": string,"passo_final_status": Database["public"]['Enums']["automacao_passo_status"],"passo_iniciado_id": string,"passo_iniciado_mensagem_id": string,"passo_iniciado_provedor_em": string,"saida": Json,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string,"trava_token": string,"versao_id": string
             }[]
+                           },
+"cancelar_troca_email":
+{ Args: { "p_usuario_id": string }; Returns: boolean
                            },
 "cargo_do_membro":
 { Args: { "p_conta_id": string,"p_usuario_id": string }; Returns: {

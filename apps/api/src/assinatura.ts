@@ -21,21 +21,28 @@ export function tipoAssinavel(tipo: Enum<'mensagem_tipo'>): boolean {
 export interface PerfilAssinatura {
   nome: string;
   nomeAssinatura: string | null;
+  /** Regra da conta: ligada, toda mensagem digitada pelo atendente sai assinada. */
   assinaturaPadrao: boolean;
+  fotoPath: string | null;
 }
 
-/** Nome e assinatura do membro, mais o padrão da conta. 404 se não é membro da conta. */
+/** Nome, assinatura e foto do membro, mais a regra de assinatura da conta. 404 se não é membro da conta. */
 export async function perfilAssinatura(deps: Deps, contaId: string, usuarioId: string): Promise<PerfilAssinatura> {
   const linha = talvez(
     await deps.supabase
       .from('membros')
-      .select('nome, nome_assinatura, conta:contas!inner(assinatura_padrao)')
+      .select('nome, nome_assinatura, foto_path, conta:contas!inner(assinatura_padrao)')
       .eq('conta_id', contaId)
       .eq('usuario_id', usuarioId)
       .maybeSingle(),
   );
   if (!linha) throw naoEncontrado('Membro não encontrado.');
-  return { nome: linha.nome, nomeAssinatura: linha.nome_assinatura, assinaturaPadrao: linha.conta.assinatura_padrao };
+  return {
+    nome: linha.nome,
+    nomeAssinatura: linha.nome_assinatura,
+    assinaturaPadrao: linha.conta.assinatura_padrao,
+    fotoPath: linha.foto_path,
+  };
 }
 
 /** Nome que aparece na assinatura: `nome_assinatura`, ou o nome do membro. */
@@ -45,7 +52,9 @@ export function nomeNaAssinatura(p: Pick<PerfilAssinatura, 'nome' | 'nomeAssinat
 }
 
 /**
- * Assinatura de um envio: `assinar` do pedido ou, ausente, o padrão da conta. Áudio nunca assina.
+ * Assinatura de uma mensagem digitada por um atendente (envio, citação, agendada): a regra é a da conta
+ * (`contas.assinatura_padrao`), sem escolha por envio. Ligada, texto e legenda saem assinados; desligada, nada.
+ * Áudio e figurinha nunca assinam; automação e resposta fora do horário não passam por aqui.
  * Devolve o nome a gravar em `mensagens.assinatura`, ou null.
  */
 export async function resolverAssinatura(
@@ -53,10 +62,9 @@ export async function resolverAssinatura(
   contaId: string,
   usuarioId: string,
   tipo: Enum<'mensagem_tipo'>,
-  assinar: boolean | undefined,
 ): Promise<string | null> {
-  if (!tipoAssinavel(tipo) || assinar === false) return null;
+  if (!tipoAssinavel(tipo)) return null;
   const perfil = await perfilAssinatura(deps, contaId, usuarioId);
-  if (!(assinar ?? perfil.assinaturaPadrao)) return null;
+  if (!perfil.assinaturaPadrao) return null;
   return nomeNaAssinatura(perfil) || null;
 }

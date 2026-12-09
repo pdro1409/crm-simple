@@ -12,7 +12,7 @@ import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
-import { booleanoForm, esquemaUuid, idDe, validar } from '../validacao.js';
+import { esquemaUuid, idDe, validar } from '../validacao.js';
 
 export const LIMITE_UPLOAD = 50 * 1024 * 1024;
 export type TipoMidiaEnvio = 'imagem' | 'video' | 'documento' | 'audio';
@@ -26,15 +26,15 @@ const ORIGENS_REENVIAVEIS: Enum<'mensagem_origem'>[] = ['crm', 'automacao', 'for
 
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
 
+// `assinar` não faz mais parte do contrato: a assinatura segue a regra da conta. Cliente antigo que ainda mande o
+// campo não quebra (o zod descarta chaves desconhecidas) e a escolha dele é ignorada.
 const corpoTexto = z.object({
   texto: z.string().trim().min(1).max(4096),
-  assinar: z.boolean().optional(),
   respondeA: esquemaUuid.optional(),
 });
 const corpoMidia = z.object({
   tipo: z.enum(['imagem', 'video', 'documento', 'audio']),
   legenda: z.string().trim().max(1024).optional(),
-  assinar: booleanoForm.optional(),
   respondeA: esquemaUuid.optional(),
 });
 const corpoTransferir = z.object({ usuarioId: esquemaUuid });
@@ -55,9 +55,9 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/mensagens', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    const { texto, assinar, respondeA } = validar(corpoTexto, req.body);
+    const { texto, respondeA } = validar(corpoTexto, req.body);
     if (respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, respondeA);
-    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto', assinar);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto');
     const mensagemId = ok(
       await registrarEnvio(deps, membro.contaId, {
         conversaId: conversa.id,
@@ -80,7 +80,7 @@ export function rotasConversas(deps: Deps): Router {
 
     const mime = conferirMime(corpo.tipo, arquivo.mimetype);
     if (corpo.respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, corpo.respondeA);
-    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo, corpo.assinar);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo);
 
     // O nome original só vai para midia_nome (exibição e envio ao WhatsApp).
     const nome = nomeOriginal(arquivo.originalname);

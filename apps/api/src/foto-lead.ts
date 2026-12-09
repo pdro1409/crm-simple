@@ -2,7 +2,8 @@ import { fetch as fetchUndici } from 'undici';
 import type { Deps } from './deps.js';
 import { podeVerConversa, type MembroComAcesso } from './acesso.js';
 import { ok, type Linha } from './db/cliente.js';
-import { naoEncontrado } from './erros.js';
+import { ErroApi, naoEncontrado } from './erros.js';
+import { reduzirFotoLead } from './imagem.js';
 import { mimeBase } from './midia.js';
 import { provedorDaConexao } from './whatsapp/conexao.js';
 import { lerBytesLimitado, type FetchEvolution } from './whatsapp/evolution.js';
@@ -10,22 +11,28 @@ import { ErroProvedor } from './whatsapp/provedor.js';
 import { agentFixo, ErroUrlInsegura, resolverUrlSegura, type EnderecoResolvido } from './whatsapp/url-segura.js';
 
 export const BUCKET_FOTOS = 'fotos-leads';
-/** Mesmo limite do bucket (migration 20261208150000_foto_lead). */
+/** Teto do download no CDN (o bucket aceita até 2 MB; o que sobe é o WebP de 256 px, bem menor). */
 export const LIMITE_FOTO = 2 * 1024 * 1024;
-/** Foto mais velha que isso é buscada de novo na próxima mensagem do lead. */
-export const VALIDADE_FOTO_MS = 7 * 24 * 60 * 60 * 1000;
+/** Foto buscada há mais que isso é buscada de novo na próxima mensagem do lead (no máximo 1 vez a cada 24 h). */
+export const VALIDADE_FOTO_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_FOTO_MS = 15_000;
+const MIME_WEBP = 'image/webp';
 
-/** Mesma lista do `allowed_mime_types` do bucket. */
+/** Content-types aceitos no download. */
 const MIMES_FOTO = new Set(['image/jpeg', 'image/png', 'image/webp']);
-/** CDNs de onde a Evolution devolve a foto de perfil. */
-const SUFIXOS_PERMITIDOS = ['.whatsapp.net', '.fbcdn.net'];
+/** CDN de onde a Evolution devolve a foto de perfil (pps.whatsapp.net, mmg.whatsapp.net…). */
+const SUFIXOS_PERMITIDOS = ['.whatsapp.net'];
 
 type Conexao = Pick<Linha<'conexoes'>, 'id' | 'conta_id' | 'evolution_url' | 'instancia'>;
 type Lead = Pick<Linha<'leads'>, 'id' | 'conta_id' | 'telefone'>;
 
-/** `{conta_id}/{lead_id}.jpg`. A extensão é fixa; o mime real vai no content-type do objeto. */
+/** `{conta_id}/leads/{lead_id}.webp`: cópia nossa, reduzida a 256 px (a URL do WhatsApp expira). */
 export function caminhoFoto(contaId: string, leadId: string): string {
+  return `${contaId}/leads/${leadId}.webp`;
+}
+
+/** Caminho usado antes de 2026-12-09 (`{conta_id}/{lead_id}.jpg`), apagado na próxima busca. */
+export function caminhoFotoAntigo(contaId: string, leadId: string): string {
   return `${contaId}/${leadId}.jpg`;
 }
 
@@ -107,7 +114,7 @@ export async function baixarFoto(deps: Deps, bruta: string): Promise<{ dados: Bu
 }
 
 /**
- * Busca a foto de perfil na Evolution e grava no bucket e no lead. Sem foto: `foto_path = null`,
+ * Busca a foto de perfil na Evolution, reduz para WebP 256 px e grava no bucket e no lead. Sem foto: `foto_path = null`,
  * mas `foto_atualizada_em` anda do mesmo jeito (não tenta de novo a cada mensagem). Devolve o caminho.
  */
 export async function atualizarFotoLead(deps: Deps, conexao: Conexao, lead: Lead): Promise<string | null> {
@@ -115,12 +122,17 @@ export async function atualizarFotoLead(deps: Deps, conexao: Conexao, lead: Lead
   const urlFoto = await provedor.buscarFotoPerfil(lead.telefone);
   let caminho: string | null = null;
   if (urlFoto) {
-    let foto: { dados: Buffer; mime: string };
+    let reduzida: Buffer;
     try {
-      foto = await baixarFoto(deps, urlFoto);
+      const foto = await baixarFoto(deps, urlFoto);
+      reduzida = await reduzirFotoLead(foto.dados).catch((e: unknown) => {
+        // Imagem que o sharp não lê (ou grande demais): tentar de novo daria o mesmo resultado.
+        if (e instanceof ErroApi) throw new ErroProvedor('resposta_invalida', 'A foto do lead não é uma imagem válida.');
+        throw e;
+      });
     } catch (e) {
-      // Falha que se repetiria igual (host fora da lista, tipo ou tamanho errado): marca a tentativa, com
-      // foto_path inalterado, para não tentar a cada mensagem. Falha de rede, 5xx e timeout não marcam.
+      // Falha que se repetiria igual (host fora da lista, tipo, tamanho ou imagem inválida): marca a tentativa,
+      // com foto_path inalterado, para não tentar a cada mensagem. Falha de rede, 5xx e timeout não marcam.
       if (falhaPermanente(e)) {
         ok(
           await deps.supabase
@@ -132,15 +144,17 @@ export async function atualizarFotoLead(deps: Deps, conexao: Conexao, lead: Lead
       }
       throw e;
     }
-    const { dados, mime } = foto;
     caminho = caminhoFoto(lead.conta_id, lead.id);
     const { error } = await deps.supabase.storage
       .from(BUCKET_FOTOS)
-      .upload(caminho, dados, { contentType: mime, upsert: true });
+      .upload(caminho, reduzida, { contentType: MIME_WEBP, upsert: true });
     if (error) throw new Error(`Falha no upload da foto: ${error.message}`);
+    await deps.supabase.storage.from(BUCKET_FOTOS).remove([caminhoFotoAntigo(lead.conta_id, lead.id)]);
   } else {
     // O contato tirou a foto (ou ligou a privacidade): a antiga não fica no bucket.
-    await deps.supabase.storage.from(BUCKET_FOTOS).remove([caminhoFoto(lead.conta_id, lead.id)]);
+    await deps.supabase.storage
+      .from(BUCKET_FOTOS)
+      .remove([caminhoFoto(lead.conta_id, lead.id), caminhoFotoAntigo(lead.conta_id, lead.id)]);
   }
   ok(
     await deps.supabase

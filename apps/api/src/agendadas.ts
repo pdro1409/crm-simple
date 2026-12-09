@@ -26,7 +26,7 @@ export interface ResultadoAgendada {
 
 /**
  * Envia uma agendada já reservada (status 'enviando') pelo mesmo caminho do envio normal, com quem
- * agendou como remetente e a assinatura dele. Termina em 'enviada' (a mensagem saiu ou ficou pendente
+ * agendou como remetente e a assinatura dele, se a conta assina as mensagens. Termina em 'enviada' (a mensagem saiu ou ficou pendente
  * por timeout do provedor, que tem reconciliação própria) ou 'falhou' com o erro. Nunca tenta de novo
  * sozinho: a falha vira uma mensagem 'falhou' na conversa, com o "Tentar de novo" de sempre.
  */
@@ -48,7 +48,8 @@ export async function processarAgendada(deps: Deps, a: Agendada): Promise<Result
       };
     }
 
-    const assinatura = a.assinar ? await resolverAssinatura(deps, a.conta_id, a.usuario_id, a.tipo, true) : null;
+    // Vale a regra de assinatura da conta na hora do envio (a coluna `assinar` é só o registro do agendamento).
+    const assinatura = await resolverAssinatura(deps, a.conta_id, a.usuario_id, a.tipo);
     mensagemId = ok(
       await registrarEnvio(deps, a.conta_id, {
         conversaId: a.conversa_id,

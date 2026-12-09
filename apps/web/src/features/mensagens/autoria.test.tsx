@@ -7,7 +7,7 @@ import type { MensagemVista } from './reconciliar-mensagens'
 
 const h = vi.hoisted(() => ({
   paginas: [] as { itens: unknown[]; proximo: unknown }[],
-  membros: new Map<string, { nome: string }>(),
+  membros: new Map<string, { nome: string; usuario_id?: string; foto_path?: string | null }>(),
 }))
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -20,7 +20,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/lib/online', () => ({ useRede: () => ({ online: true }) }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => h.membros }))
-vi.mock('../perfil/hooks', () => ({ useAssinar: () => ({ ligado: false, nome: null, alternar: vi.fn() }) }))
+vi.mock('../perfil/hooks', () => ({ useAssinar: () => ({ estado: 'pronto', ligado: false, nome: null }) }))
 vi.mock('../agendadas/hooks', () => ({ useCriarAgendada: () => ({ mutateAsync: vi.fn() }) }))
 vi.mock('./hooks-reacoes', async (original) => ({
   ...(await original<typeof import('./hooks-reacoes')>()),
@@ -44,7 +44,7 @@ vi.mock('./hooks-mensagens', async (original) => ({
 
 import { Bolha } from './Bolha'
 import { Historico } from './Chat'
-import { chaveAutor, rotuloAutor, type ContextoAutoria } from './autoria'
+import { avatarAutor, chaveAutor, rotuloAutor, type ContextoAutoria } from './autoria'
 
 let seq = 0
 const msg = (extra: Partial<MensagemVista> = {}): MensagemVista => {
@@ -117,11 +117,11 @@ describe('rotuloAutor', () => {
 })
 
 describe('Bolha com o autor', () => {
-  it('atendente sem assinatura: nome discreto no topo, sem assinatura', () => {
+  it('atendente sem assinatura: o nome vai na linha da hora ("Bruna Lima · 10:00")', () => {
     render(<Bolha mensagem={msg()} autoria={{ tipo: 'membro', texto: 'Bruna Lima' }} />)
     const autor = screen.getByTestId('autor-bolha')
-    expect(autor).toHaveTextContent('Bruna Lima')
-    expect(autor).toHaveClass('text-[12px]', 'font-medium')
+    expect(autor).toHaveTextContent('Bruna Lima ·')
+    expect(autor.parentElement!.querySelector('time')).not.toBeNull()
     expect(screen.queryByTestId('assinatura')).toBeNull()
   })
   it('assinada: o nome aparece uma vez só, na assinatura', () => {
@@ -131,29 +131,30 @@ describe('Bolha com o autor', () => {
     expect(screen.getByTestId('assinatura')).toHaveTextContent('Bruna · Vendas:')
     expect(screen.getAllByText(/Bruna/)).toHaveLength(1)
   })
-  it('automação: "Automação" com ícone de raio', () => {
-    const m = msg({ origem: 'automacao', enviado_por: null })
-    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-    const autor = screen.getByTestId('autor-bolha')
-    expect(autor).toHaveTextContent('Automação')
-    expect(autor.querySelector('svg')).not.toBeNull()
+  it('automação, fora do horário, celular e ex-atendente: o rótulo na meta', () => {
+    for (const [extra, texto] of [
+      [{ origem: 'automacao', enviado_por: null }, 'Automação'],
+      [{ origem: 'fora_horario', enviado_por: null }, '⏰ Fora do horário'],
+      [{ origem: 'celular', enviado_por: null }, 'Pelo celular'],
+      [{ enviado_por: 'u9' }, 'Ex-atendente'],
+    ] as const) {
+      const m = msg(extra)
+      const { unmount } = render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
+      expect(screen.getByTestId('autor-bolha')).toHaveTextContent(texto)
+      unmount()
+    }
   })
-  it('fora do horário: rótulo "⏰ Fora do horário" no topo da bolha', () => {
-    const m = msg({ origem: 'fora_horario', enviado_por: null })
-    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-    const autor = screen.getByTestId('autor-bolha')
-    expect(autor).toHaveTextContent('⏰ Fora do horário')
-    expect(autor).toHaveAttribute('data-autor', 'fora_horario')
-  })
-  it('celular: "Pelo celular"', () => {
-    const m = msg({ origem: 'celular', enviado_por: null })
-    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-    expect(screen.getByTestId('autor-bolha')).toHaveTextContent('Pelo celular')
-  })
-  it('membro removido: "Ex-atendente"', () => {
-    const m = msg({ enviado_por: 'u9' })
-    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-    expect(screen.getByTestId('autor-bolha')).toHaveTextContent('Ex-atendente')
+})
+
+describe('avatarAutor', () => {
+  it('foto do atendente mesmo assinada; ícone para automação, fora do horário, celular e ex-atendente', () => {
+    expect(avatarAutor(msg({ assinatura: 'Bruna' }), ctx)).toEqual({ tipo: 'membro', usuarioId: 'u2' })
+    expect(avatarAutor(msg({ origem: 'automacao', enviado_por: null }), ctx)).toEqual({ tipo: 'automacao' })
+    expect(avatarAutor(msg({ origem: 'fora_horario', enviado_por: null }), ctx)).toEqual({ tipo: 'fora_horario' })
+    expect(avatarAutor(msg({ origem: 'celular', enviado_por: null }), ctx)).toEqual({ tipo: 'celular' })
+    expect(avatarAutor(msg({ enviado_por: 'u9' }), ctx)).toEqual({ tipo: 'ex' })
+    expect(avatarAutor(msg({ enviado_por: 'u9' }), { ...ctx, membrosCarregados: false })).toBeNull()
+    expect(avatarAutor(msg({ direcao: 'entrada', origem: 'lead', enviado_por: null }), ctx)).toBeNull()
   })
 })
 
@@ -178,7 +179,7 @@ describe('agrupamento por autor no histórico', () => {
   const autorDa = (m: MensagemVista) =>
     within(document.querySelector<HTMLElement>(`[data-mensagem-id="${m.id}"]`)!).queryByTestId('autor-bolha')?.textContent ?? null
 
-  it('nome só na primeira de cada sequência do mesmo autor; troca de autor abre grupo novo', () => {
+  it('nome e foto só na última de cada bloco do mesmo autor; troca de autor abre bloco novo', () => {
     const a1 = msg({ enviado_por: 'u2' })
     const a2 = msg({ enviado_por: 'u2' })
     const b1 = msg({ enviado_por: 'u1' })
@@ -188,25 +189,41 @@ describe('agrupamento por autor no histórico', () => {
     // Páginas: mais nova primeiro.
     h.paginas = [{ itens: [cel, auto2, auto1, b1, a2, a1], proximo: null }]
     renderHistorico()
-    expect(autorDa(a1)).toBe('Bruna Lima')
-    expect(autorDa(a2)).toBeNull()
-    expect(autorDa(b1)).toBe('Ana Souza')
-    expect(autorDa(auto1)).toBe('Automação')
-    expect(autorDa(auto2)).toBeNull()
-    expect(autorDa(cel)).toBe('Pelo celular')
+    expect(autorDa(a1)).toBeNull()
+    expect(autorDa(a2)).toBe('Bruna Lima ·')
+    expect(autorDa(b1)).toBe('Ana Souza ·')
+    expect(autorDa(auto1)).toBeNull()
+    expect(autorDa(auto2)).toBe('Automação ·')
+    expect(autorDa(cel)).toBe('Pelo celular ·')
+    // Foto (ou ícone) só na última do bloco; as outras guardam o espaço.
+    const coluna = (m: MensagemVista) => document.querySelector(`[data-mensagem-id="${m.id}"] [data-testid="coluna-avatar"]`)
+    expect(coluna(a1)).toBeNull()
+    expect(coluna(a2)).not.toBeNull()
+    expect(coluna(auto2)!.querySelector('[data-autor="automacao"]')).not.toBeNull()
     // A troca de autor do mesmo lado também leva o rabinho (primeira do grupo).
     expect(document.querySelector(`[data-mensagem-id="${b1.id}"]`)).toHaveClass('mt-2')
     expect(document.querySelector(`[data-mensagem-id="${a2.id}"]`)).toHaveClass('mt-0.5')
   })
 
-  it('assinada do mesmo autor no meio do grupo: só a assinatura, sem repetir o nome', () => {
-    const a1 = msg({ enviado_por: 'u2', assinatura: 'Bruna' })
-    const a2 = msg({ enviado_por: 'u2' })
+  it('assinada no fim do bloco: só a assinatura, sem repetir o nome na hora', () => {
+    const a1 = msg({ enviado_por: 'u2' })
+    const a2 = msg({ enviado_por: 'u2', assinatura: 'Bruna' })
     h.paginas = [{ itens: [a2, a1], proximo: null }]
     renderHistorico()
     expect(autorDa(a1)).toBeNull()
     expect(autorDa(a2)).toBeNull()
     expect(screen.getAllByText(/Bruna/)).toHaveLength(1)
+  })
+
+  it('separador de não lidas antes da primeira não lida, que abre bloco novo', () => {
+    const l1 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
+    const l2 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
+    const l3 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
+    h.paginas = [{ itens: [l3, l2, l1], proximo: null }]
+    comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria" euId="u1" naoLidas={2} />)
+    const sep = screen.getByRole('separator', { name: '2 mensagens não lidas' })
+    expect(sep.nextElementSibling).toHaveAttribute('data-mensagem-id', l2.id)
+    expect(document.querySelector(`[data-mensagem-id="${l2.id}"]`)).toHaveClass('mt-2')
   })
 
   it('membros ainda carregando: ninguém aparece como "Ex-atendente"', () => {

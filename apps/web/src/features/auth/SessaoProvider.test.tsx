@@ -23,32 +23,33 @@ vi.mock('@/lib/api', async (original) => {
   return { ...real, api: { ...real.api, get: h.get } }
 })
 
-import { escolherAssinar, useAssinar } from '../perfil/hooks'
 import { SessaoProvider } from './SessaoProvider'
 
 describe('SessaoProvider', () => {
-  it('SIGNED_OUT esquece a escolha de assinar', async () => {
-    h.get.mockResolvedValue({
-      usuarioId: 'u1',
-      contaId: 'ct',
-      cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false },
-      nome: 'Ana',
-      nomeAssinatura: null,
-      assinatura: 'Ana',
-      assinaturaPadrao: true,
-    })
+  function montar() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={qc}>
         <SessaoProvider>{children}</SessaoProvider>
       </QueryClientProvider>
     )
-    const { result } = renderHook(() => useAssinar(), { wrapper })
-    await waitFor(() => expect(result.current.ligado).toBe(true))
-    act(() => escolherAssinar('u1', false))
-    expect(result.current.ligado).toBe(false)
+    renderHook(() => null, { wrapper })
+    return qc
+  }
 
+  it('USER_UPDATED (troca de e-mail confirmada) relê o usuário do Auth', async () => {
+    const qc = montar()
+    qc.setQueryData(['auth-usuario'], { email: 'ana@example.test', novoEmail: 'nova@example.test' })
+    await waitFor(() => expect(h.aoMudar).toBeTruthy())
+    act(() => h.aoMudar!('USER_UPDATED', { user: { id: 'u1' } }))
+    expect(qc.getQueryState(['auth-usuario'])?.isInvalidated).toBe(true)
+  })
+
+  it('SIGNED_OUT limpa o cache', async () => {
+    const qc = montar()
+    qc.setQueryData(['eu', 'u1'], { usuarioId: 'u1' })
+    await waitFor(() => expect(h.aoMudar).toBeTruthy())
     act(() => h.aoMudar!('SIGNED_OUT', null))
-    await waitFor(() => expect(result.current.ligado).toBe(true))
+    expect(qc.getQueryData(['eu', 'u1'])).toBeUndefined()
   })
 })

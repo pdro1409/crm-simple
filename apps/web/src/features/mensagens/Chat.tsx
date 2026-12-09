@@ -12,12 +12,13 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Dica } from '@/components/ui/tooltip'
-import { chaveDia, formatarTelefone, nomeOuTelefone, rotuloDia } from '@/lib/formato'
+import { formatarTelefone, nomeOuTelefone, rotuloDia } from '@/lib/formato'
 import { useFotoLead } from '@/lib/fotos-leads'
 import { useRede } from '@/lib/online'
 import type { Conexao } from '@/lib/tipos'
@@ -29,10 +30,14 @@ import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
 import { useCriarAgendada } from '../agendadas/hooks'
+import { ChipEtapa } from '../funil/ChipEtapa'
+import { useEtapasVisuais } from '../funil/etapas-visuais'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import type { AutorAudio } from './PlayerAudio'
-import { chaveAutor, rotuloAutor, type ContextoAutoria } from './autoria'
+import { agruparMensagens, rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
+import { avatarAutor, rotuloAutor, type ContextoAutoria } from './autoria'
+import { AvatarAutorBolha } from './AvatarAutorBolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
@@ -82,6 +87,8 @@ export function Chat({
   const conexao = mapaConexoes.get(novaPor ?? conversa.conexao_id)
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
   const foto = useFotoLead(conversa.lead.foto_path)
+  const etapa = useEtapasVisuais().get(conversa.lead.etapa_id ?? '')
+  const responsavel = useMapaMembros().get(conversa.responsavel_id ?? '')
   const desconectada = conexao && conexao.status !== 'conectado'
   // Bloqueia só quando o usuário deixa de enxergar a conversa (sem acesso total, sem ver_todas no número
   // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
@@ -129,14 +136,14 @@ export function Chat({
           </Link>
         </Button>
         <button type="button" tabIndex={-1} aria-hidden onClick={aoAlternarPainel} className="shrink-0 rounded-full">
-          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-10" />
+          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-12 text-sm" />
         </button>
         <div className="min-w-0 flex-1">
           <div className="@container flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={aoAlternarPainel}
-              className="min-w-0 truncate rounded-ui text-left text-[15px] font-semibold pointer-coarse:-my-[11px] pointer-coarse:min-h-11"
+              className="min-w-0 truncate rounded-ui text-left text-base font-semibold pointer-coarse:-my-[11px] pointer-coarse:min-h-11"
               aria-label={`Dados de ${nome}`}
             >
               {nome}
@@ -150,6 +157,13 @@ export function Chat({
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-xs tabular-nums text-texto-3">{formatarTelefone(conversa.lead.telefone)}</span>
+            {etapa ? <ChipEtapa etapa={etapa} className="shrink-0 max-md:hidden" /> : null}
+            {responsavel ? (
+              <span className="flex min-w-0 shrink-0 items-center gap-1 text-xs text-texto-2" data-testid="responsavel-cabecalho">
+                <AvatarMembro membro={responsavel} className="size-5 text-[9px]" titulo={`Responsável: ${responsavel.nome}`} />
+                <span className="max-w-28 truncate max-lg:hidden">{responsavel.usuario_id === eu.usuarioId ? 'Você' : responsavel.nome}</span>
+              </span>
+            ) : null}
             <TagsCabecalho leadId={conversa.lead_id} />
           </div>
         </div>
@@ -199,6 +213,7 @@ export function Chat({
             nomeLead={nome}
             euId={eu.usuarioId}
             autor={{ nome, semente: conversa.lead_id, foto }}
+            naoLidas={conversa.nao_lidas}
             figurinhas={figurinhas}
             aoAbrirContato={pode(eu, 'conversas.iniciar') ? (numero) => abrirContato.mutate({ numero }) : undefined}
           />
@@ -252,18 +267,23 @@ export function NovaConversa({
         aoEnviarTexto={(texto) =>
           iniciar.mutateAsync({
             conexaoId,
-            envio: { tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome },
+            envio: { tipo: 'texto', texto, assinatura: nomeAssinado(assinatura) },
           })
         }
         aoEnviarArquivo={(arquivo, tipo, legenda) =>
           iniciar.mutate({
             conexaoId,
-            envio: { tipo, arquivo, legenda, assinar: tipo === 'audio' ? false : assinatura.assinar, assinatura: assinatura.nome },
+            envio: { tipo, arquivo, legenda, assinatura: nomeAssinado(assinatura) },
           })
         }
       />
     </>
   )
+}
+
+/** Nome para a bolha otimista: só quando a regra da conta assina (a API decide de verdade). */
+function nomeAssinado(a: { ligado: boolean; nome: string | null }): string | null {
+  return a.ligado ? a.nome : null
 }
 
 function useMarcarComoLida(conversa: ConversaDetalhe) {
@@ -301,6 +321,7 @@ export function Historico({
   nomeLead,
   euId,
   autor,
+  naoLidas = 0,
   figurinhas,
   aoAbrirContato,
 }: {
@@ -313,6 +334,8 @@ export function Historico({
   euId: string
   /** Lead da conversa, para o player de áudio recebido. */
   autor?: AutorAudio
+  /** Não lidas ao abrir a conversa: o separador "N mensagens não lidas" fica antes da primeira delas. */
+  naoLidas?: number
   /** Estrela das figurinhas (favoritas da empresa). */
   figurinhas?: FigurinhasHistorico
   /** "Abrir conversa" no cartão de contato (cargo com `conversas.iniciar`). */
@@ -340,6 +363,14 @@ export function Historico({
   const ultimaId = mensagens[mensagens.length - 1]?.id
   const primeiraId = mensagens[0]?.id
 
+  // Separador de não lidas: fixado na primeira carga com o número de quando a conversa abriu (a leitura zera
+  // `nao_lidas` logo em seguida) e não se move com as mensagens que chegam depois.
+  const [naoLidasAoAbrir] = useState(naoLidas)
+  const [naoLidasFixas, setNaoLidasFixas] = useState<{ id: string; quantidade: number } | null | undefined>(undefined)
+  if (naoLidasFixas === undefined && mensagens.length > 0) setNaoLidasFixas(separadorNaoLidas(mensagens, naoLidasAoAbrir))
+  const idNaoLidas = naoLidasFixas?.id ?? null
+  const grupos = useMemo(() => agruparMensagens(mensagens, euId, idNaoLidas), [mensagens, euId, idNaoLidas])
+
   // Mantém a posição ao carregar mensagens antigas; desce quando chega mensagem nova.
   useLayoutEffect(() => {
     const el = rolagem.current
@@ -351,6 +382,16 @@ export function Historico({
     }
     if (pertoDoFim.current) el.scrollTop = el.scrollHeight
   }, [primeiraId, ultimaId, mensagens.length])
+
+  // Na primeira carga com não lidas, rola até o separador em vez do fim.
+  useLayoutEffect(() => {
+    if (!idNaoLidas) return
+    const sep = rolagem.current?.querySelector<HTMLElement>('[data-separador-nao-lidas]')
+    if (!sep?.scrollIntoView) return
+    sep.scrollIntoView({ block: 'start' })
+    const el = rolagem.current!
+    pertoDoFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  }, [idNaoLidas])
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta
   const porId = useMemo(() => new Map(mensagens.map((m) => [m.id, m])), [mensagens])
@@ -480,26 +521,38 @@ export function Historico({
               ) : null}
             </div>
             {mensagens.map((m, i) => {
-              const anterior = mensagens[i - 1]
-              const novoDia = !anterior || chaveDia(anterior.criado_em) !== chaveDia(m.criado_em)
-              // Grupo = mesmo dia, mesmo lado e mesmo autor (atendente, automação ou celular).
-              const primeiraDoGrupo =
-                novoDia || anterior?.direcao !== m.direcao || chaveAutor(anterior, euId) !== chaveAutor(m, euId)
+              const { novoDia, posicao } = grupos[i]!
+              const ultima = ultimaDoGrupo(posicao)
+              const saida = m.direcao === 'saida'
+              const avatar = saida && ultima ? avatarAutor(m, contextoAutoria) : null
               return (
                 <Fragment key={m.id}>
                   {novoDia ? (
-                    <div className="sticky top-1 z-10 my-2 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
-                      <span className="rounded-ui bg-chat-pilula px-3 py-1 text-xs font-medium text-texto-2 shadow-bolha">
+                    <div className="sticky top-1 z-10 my-3 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
+                      <span className="rounded-full bg-chat-pilula px-3.5 py-1.5 text-xs font-semibold text-texto shadow-bolha">
                         {rotuloDia(m.criado_em)}
+                      </span>
+                    </div>
+                  ) : null}
+                  {naoLidasFixas && m.id === naoLidasFixas.id ? (
+                    <div
+                      className="-mx-3 my-3 flex justify-center bg-chat-pilula/60 py-1 md:-mx-[6%]"
+                      role="separator"
+                      aria-label={rotuloNaoLidas(naoLidasFixas.quantidade)}
+                      data-separador-nao-lidas
+                    >
+                      <span className="rounded-full bg-superficie px-3 py-1 text-xs font-semibold text-primaria-texto shadow-bolha">
+                        {rotuloNaoLidas(naoLidasFixas.quantidade)}
                       </span>
                     </div>
                   ) : null}
                   <Bolha
                     mensagem={m}
                     aoReenviar={podeEnviar ? aoReenviar : undefined}
-                    primeiraDoGrupo={primeiraDoGrupo}
+                    posicao={posicao}
+                    avatar={saida ? (avatar ? <AvatarAutorBolha autor={avatar} membros={membros} /> : null) : undefined}
                     autor={autor}
-                    autoria={primeiraDoGrupo ? rotuloAutor(m, contextoAutoria) : null}
+                    autoria={saida && ultima ? rotuloAutor(m, contextoAutoria) : null}
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada || !podeEnviar ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
                     aoResponder={bloqueada || !podeEnviar || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
@@ -522,7 +575,7 @@ export function Historico({
           aoCancelarResposta={() => setRespondendoA(null)}
           aoEnviarTexto={(texto) =>
             enviarEDescer(() =>
-              enviar({ tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome, ...citarNoEnvio() }),
+              enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
             )
           }
           aoEnviarArquivo={(arquivo, tipo, legenda) =>
@@ -531,13 +584,12 @@ export function Historico({
                 tipo,
                 arquivo,
                 legenda,
-                assinar: tipo === 'audio' ? false : assinatura.assinar,
-                assinatura: assinatura.nome,
+                assinatura: nomeAssinado(assinatura),
                 ...citarNoEnvio(),
               }),
             )
           }
-          aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
+          aoAgendar={({ texto, quando, anexo }) => criarAgendada.mutateAsync({ texto, quando, anexo })}
           aoEnviarFigurinha={(f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() }))}
         />
       ) : (

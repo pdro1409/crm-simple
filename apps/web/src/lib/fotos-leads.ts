@@ -3,12 +3,16 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { supabase } from './supabase'
 
 export const BUCKET_FOTOS = 'fotos-leads'
+/** Fotos dos atendentes (`{conta}/avatares/{usuario}-{versao}.webp`; a versão no nome muda a URL a cada troca). */
+export const BUCKET_AVATARES = 'avatares'
+type BucketFotos = typeof BUCKET_FOTOS | typeof BUCKET_AVATARES
 /** A URL assinada vale 1 h; é renovada quando faltam 10 min, para nunca mostrar link vencido. */
 const VALIDADE_S = 3600
 export const MARGEM_RENOVAR_MS = 10 * 60_000
 
 /** Cache compartilhado de URLs assinadas, por caminho no bucket. */
 export const CHAVE_CACHE_FOTOS = ['fotos-leads', 'assinadas'] as const
+const chaveCache = (bucket: BucketFotos) => (bucket === BUCKET_FOTOS ? CHAVE_CACHE_FOTOS : ([bucket, 'assinadas'] as const))
 
 type Assinada = {
   /** null: o objeto não existe (ou não é visível); o avatar cai nas iniciais até a próxima tentativa. */
@@ -42,14 +46,14 @@ function precisaAssinar(e: Assinada | undefined, versao: string, agora: number):
   return !e || e.versao !== versao || e.expiraEm - MARGEM_RENOVAR_MS <= agora
 }
 
-async function assinar(qc: QueryClient, pedidos: [caminho: string, versao: string][]): Promise<true> {
+async function assinar(qc: QueryClient, bucket: BucketFotos, pedidos: [caminho: string, versao: string][]): Promise<true> {
   const caminhos = pedidos.map(([c]) => c)
-  const { data, error } = await supabase.storage.from(BUCKET_FOTOS).createSignedUrls(caminhos, VALIDADE_S)
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(caminhos, VALIDADE_S)
   if (error) throw error
   const expiraEm = Date.now() + VALIDADE_S * 1000
   const urls = new Map<string, string>()
   for (const item of data ?? []) if (item.path && item.signedUrl && !item.error) urls.set(item.path, item.signedUrl)
-  qc.setQueryData<CacheFotos>(CHAVE_CACHE_FOTOS, (antes) => {
+  qc.setQueryData<CacheFotos>(chaveCache(bucket), (antes) => {
     const novo = new Map(antes ?? [])
     for (const [caminho, versao] of pedidos) novo.set(caminho, { url: urls.get(caminho) ?? null, versao, expiraEm })
     return novo
@@ -60,21 +64,38 @@ async function assinar(qc: QueryClient, pedidos: [caminho: string, versao: strin
 const CACHE_VAZIO: CacheFotos = new Map()
 
 /**
- * URLs assinadas das fotos de leads (bucket privado `fotos-leads`, caminho `{conta}/{lead}.jpg`).
+ * URLs assinadas das fotos de leads (bucket privado `fotos-leads`, caminho `{conta}/leads/{lead}.webp`; as antigas,
+ * `{conta}/{lead}.jpg`, até a próxima busca).
  * O cache é por caminho: só os caminhos que faltam (ou que estão perto de vencer, ou com versão nova)
  * são assinados, numa chamada só, e juntados ao mapa. A URL de cada foto fica a mesma enquanto vale,
  * então o `<img>` não recarrega quando a lista muda. Devolve um mapa entrada → URL; entrada sem URL
  * fica de fora e o `Avatar` cai nas iniciais.
  */
 export function useFotosLeads(paths: (string | null | undefined)[]): Map<string, string> {
+  return useFotosAssinadas(BUCKET_FOTOS, paths)
+}
+
+/** URLs assinadas das fotos dos atendentes (bucket privado `avatares`, leitura por qualquer membro da conta). */
+export function useFotosMembros(paths: (string | null | undefined)[]): Map<string, string> {
+  return useFotosAssinadas(BUCKET_AVATARES, paths)
+}
+
+/** Atalho para um atendente só. */
+export function useFotoMembro(path: string | null | undefined): string | null {
+  const mapa = useFotosMembros([path])
+  return path ? (mapa.get(path) ?? null) : null
+}
+
+function useFotosAssinadas(bucket: BucketFotos, paths: (string | null | undefined)[]): Map<string, string> {
   const qc = useQueryClient()
+  const chave = chaveCache(bucket)
   const refs = referenciasFotos(paths)
   const chaveRefs = refs.map((r) => r.chave).join('\n')
   const [agora, setAgora] = useState(() => Date.now())
 
   const { data: cache = CACHE_VAZIO } = useQuery<CacheFotos>({
-    queryKey: CHAVE_CACHE_FOTOS,
-    queryFn: () => qc.getQueryData<CacheFotos>(CHAVE_CACHE_FOTOS) ?? new Map(),
+    queryKey: chave,
+    queryFn: () => qc.getQueryData<CacheFotos>(chave) ?? new Map(),
     enabled: false,
     staleTime: Infinity,
     gcTime: VALIDADE_S * 1000,
@@ -85,11 +106,11 @@ export function useFotosLeads(paths: (string | null | undefined)[]): Map<string,
   const faltando = [...pedidos].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
   useQuery({
-    queryKey: ['fotos-leads', 'assinar', faltando],
+    queryKey: [bucket, 'assinar', faltando],
     enabled: faltando.length > 0,
     gcTime: 0,
     retry: 1,
-    queryFn: () => assinar(qc, faltando),
+    queryFn: () => assinar(qc, bucket, faltando),
   })
 
   // Acorda perto do vencimento da URL mais próxima de vencer, para renovar antes de mostrar link vencido.

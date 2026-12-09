@@ -17,7 +17,7 @@ export interface Limites {
   convitesPorHora: number | null;
   /** POST e PATCH /api/conexoes, por conta. */
   conexoesPorHora: number | null;
-  /** POST /api/conversas/:id/midia, por usuário. */
+  /** Uploads por usuário: /api/conversas/:id/midia, /figurinha, /api/automacoes/midia e /api/eu/foto (somados). */
   midiaPorMinuto: number | null;
   /** POST e DELETE /api/figurinhas/favoritas, por usuário. (O envio de figurinha conta em midiaPorMinuto.) */
   favoritasPorMinuto: number | null;

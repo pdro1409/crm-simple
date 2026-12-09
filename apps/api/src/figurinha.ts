@@ -43,9 +43,13 @@ export function criarSemaforo(limite: number) {
   };
 }
 
-const comVagaDeConversao = criarSemaforo(CONVERSOES_SIMULTANEAS);
+/**
+ * Vaga de conversão com sharp, compartilhada por todo o processo (figurinha, foto do atendente e foto do lead):
+ * no máximo CONVERSOES_SIMULTANEAS ao mesmo tempo.
+ */
+export const comVagaDeConversao = criarSemaforo(CONVERSOES_SIMULTANEAS);
 
-const limitePixels = (e: unknown) => e instanceof Error && /pixel limit/i.test(e.message);
+export const limitePixels = (e: unknown) => e instanceof Error && /pixel limit/i.test(e.message);
 
 /**
  * Converte PNG, JPG ou WebP (o primeiro quadro, se animado) em figurinha do WhatsApp: WebP 512×512, imagem contida

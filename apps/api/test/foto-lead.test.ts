@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Logger } from '../src/log.js';
-import { Ambiente, JPEG_FALSO, mensagemTexto } from './ambiente.js';
+import sharp from 'sharp';
+import { Ambiente, mensagemTexto } from './ambiente.js';
 
 const NUMERO = '5511987654321';
 const URL_FOTO = 'https://pps.whatsapp.net/v/t61.24694-24/foto_n.jpg?ccb=11-4&oh=assinatura&oe=ABC';
@@ -45,10 +46,12 @@ describe('foto de perfil do lead', () => {
     expect(amb.cdn.urls).toEqual([URL_FOTO]);
 
     const lead = await leadDe(contaId);
-    expect(lead.foto_path).toBe(`${contaId}/${lead.id}.jpg`);
+    expect(lead.foto_path).toBe(`${contaId}/leads/${lead.id}.webp`);
     expect(lead.foto_atualizada_em).not.toBeNull();
+    // Cópia nossa: WebP quadrado de 256 px (a URL do WhatsApp expira).
     const { data: arquivo } = await amb.admin.storage.from('fotos-leads').download(lead.foto_path!);
-    expect(Buffer.from(await arquivo!.arrayBuffer())).toEqual(JPEG_FALSO);
+    const meta = await sharp(Buffer.from(await arquivo!.arrayBuffer())).metadata();
+    expect(meta).toMatchObject({ format: 'webp', width: 256, height: 256 });
 
     // Segunda mensagem com a foto em dia: não busca de novo. Mensagem nossa (fromMe) também não.
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'de novo'));
@@ -56,18 +59,30 @@ describe('foto de perfil do lead', () => {
     expect(amb.fake.fotosBuscadas).toHaveLength(1);
   });
 
-  it('foto vencida (mais de 7 dias) é buscada de novo na próxima mensagem do lead', async () => {
+  it('no máximo 1 busca a cada 24 h: com 23 h não busca; com mais de 24 h busca e troca a foto antiga (.jpg)', async () => {
     const { admin, contaId, funil } = await amb.criarConta();
     const { webhook } = await amb.criarConexao(admin, funil.id);
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
     const lead = await leadDe(contaId);
-    const velha = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
-    await amb.admin.from('leads').update({ foto_atualizada_em: velha }).eq('id', lead.id);
-
+    const HORA = 60 * 60 * 1000;
     amb.fake.fotoPerfil = URL_FOTO;
+
+    await amb.admin.from('leads').update({ foto_atualizada_em: new Date(Date.now() - 23 * HORA).toISOString() }).eq('id', lead.id);
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'ainda hoje'));
+    expect(amb.fake.fotosBuscadas).toHaveLength(1);
+
+    // Foto no caminho antigo ({conta}/{lead}.jpg, antes desta versão): sai do bucket quando a nova sobe.
+    const antigo = `${contaId}/${lead.id}.jpg`;
+    await amb.admin.storage.from('fotos-leads').upload(antigo, Buffer.from('x'), { contentType: 'image/jpeg' });
+    await amb.admin
+      .from('leads')
+      .update({ foto_path: antigo, foto_atualizada_em: new Date(Date.now() - 25 * HORA).toISOString() })
+      .eq('id', lead.id);
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'voltei'));
     expect(amb.fake.fotosBuscadas).toHaveLength(2);
-    expect((await leadDe(contaId)).foto_path).toBe(`${contaId}/${lead.id}.jpg`);
+    expect((await leadDe(contaId)).foto_path).toBe(`${contaId}/leads/${lead.id}.webp`);
+    const { data: raiz } = await amb.admin.storage.from('fotos-leads').list(contaId);
+    expect((raiz ?? []).map((a) => a.name)).not.toContain(`${lead.id}.jpg`);
   });
 
   it('lead sem foto: foto_path null e foto_atualizada_em gravado (não tenta a cada mensagem)', async () => {
@@ -112,7 +127,18 @@ describe('foto de perfil do lead', () => {
     }
   });
 
-  it('falha permanente (content-type ou tamanho) mantém a foto antiga e marca a tentativa', async () => {
+  it('URL fora do WhatsApp (outro CDN) é recusada sem baixar nada', async () => {
+    const { admin, contaId, funil } = await amb.criarConta();
+    const { webhook } = await amb.criarConexao(admin, funil.id);
+    amb.fake.fotoPerfil = 'https://scontent.xx.fbcdn.net/v/foto.jpg?oh=1';
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
+    expect(amb.cdn.urls).toEqual([]);
+    const lead = await leadDe(contaId);
+    expect(lead.foto_path).toBeNull();
+    expect(lead.foto_atualizada_em).not.toBeNull();
+  });
+
+  it('falha permanente (content-type, tamanho ou imagem ilegível) mantém a foto antiga e marca a tentativa', async () => {
     const { admin, contaId, funil } = await amb.criarConta();
     const { webhook } = await amb.criarConexao(admin, funil.id);
     amb.fake.fotoPerfil = URL_FOTO;
@@ -123,6 +149,7 @@ describe('foto de perfil do lead', () => {
     for (const [campo, valor] of [
       ['contentType', 'text/html'],
       ['corpo', Buffer.alloc(2 * 1024 * 1024 + 1)],
+      ['corpo', Buffer.from('não é imagem')],
     ] as const) {
       await amb.admin.from('leads').update({ foto_atualizada_em: null }).eq('id', antes.id);
       const original = { contentType: amb.cdn.contentType, corpo: amb.cdn.corpo };
@@ -159,9 +186,9 @@ describe('foto de perfil do lead', () => {
     amb.fake.fotoPerfil = URL_FOTO;
     const r = await amb.api(admin).post(`/api/leads/${lead.id}/foto/atualizar`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ fotoPath: `${contaId}/${lead.id}.jpg` });
+    expect(r.body).toEqual({ fotoPath: `${contaId}/leads/${lead.id}.webp` });
     expect(amb.fake.fotosBuscadas).toEqual([NUMERO, NUMERO]);
-    expect((await leadDe(contaId)).foto_path).toBe(`${contaId}/${lead.id}.jpg`);
+    expect((await leadDe(contaId)).foto_path).toBe(`${contaId}/leads/${lead.id}.webp`);
 
     const comAcesso = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     expect((await amb.api(comAcesso).post(`/api/leads/${lead.id}/foto/atualizar`)).status).toBe(200);
@@ -174,7 +201,7 @@ describe('foto de perfil do lead', () => {
     amb.fake.fotoPerfil = null;
     const sem = await amb.api(admin).post(`/api/leads/${lead.id}/foto/atualizar`);
     expect(sem.body).toEqual({ fotoPath: null });
-    const { data: lista } = await amb.admin.storage.from('fotos-leads').list(contaId);
+    const { data: lista } = await amb.admin.storage.from('fotos-leads').list(`${contaId}/leads`);
     expect(lista ?? []).toHaveLength(0);
   });
 
