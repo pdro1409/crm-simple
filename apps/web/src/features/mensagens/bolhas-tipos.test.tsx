@@ -216,11 +216,30 @@ describe('bolhas dos tipos novos', () => {
     }
   })
 
-  it('figurinha sem arquivo: o prazo de 2 minutos conta do maior entre criado_em e a montagem da bolha', () => {
+  it('figurinha antiga sem arquivo: "Figurinha indisponível" já na montagem, sem skeleton', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
-      // Relógio do aparelho 5 minutos adiantado: criado_em (do servidor) já parece velho na montagem.
+      // Conversa aberta 1 dia depois: a montagem está fora da folga de relógio, o prazo conta de criado_em.
+      vi.setSystemTime(new Date('2026-12-09T17:32:00Z'))
+      comQuery(<Bolha mensagem={msg({ tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })} />)
+      expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
+      expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
+
+      // Fora da folga por pouco (5 minutos): também conta de criado_em, e o prazo de 2 minutos já passou.
       vi.setSystemTime(new Date('2026-12-08T17:37:00Z'))
+      comQuery(<Bolha mensagem={msg({ id: 'm2', tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })} />)
+      expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
+      expect(screen.getAllByText('Figurinha indisponível')).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('figurinha sem arquivo: dentro da folga de 5 minutos, o prazo conta do maior entre criado_em e a montagem', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      // Relógio do aparelho 4 minutos adiantado: criado_em (do servidor) já parece velho na montagem.
+      vi.setSystemTime(new Date('2026-12-08T17:36:00Z'))
       const { unmount } = comQuery(<Bolha mensagem={msg({ tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })} />)
       expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
       act(() => {

@@ -63,7 +63,10 @@ export class ErroReconfiguracao extends Error {
   }
 }
 
-/** `aplicado`: webhook novo na Evolution e hash gravado. `concorrente`: outra reconfiguração gravou antes. */
+/**
+ * `aplicado`: webhook novo na Evolution e hash gravado. `concorrente`: outra reconfiguração gravou antes; os eventos
+ * podem estar recusados até rodar de novo.
+ */
 export type ResultadoReconfiguracao = 'aplicado' | 'concorrente';
 
 /**
@@ -71,9 +74,11 @@ export type ResultadoReconfiguracao = 'aplicado' | 'concorrente';
  * lista de eventos atual do provedor. O token do webhook não é recuperável (só o hash fica guardado): um novo é
  * gerado e o hash só é gravado depois que a Evolution aceitou.
  *
- * Serializado por conexão: o hash é lido antes e o novo só é gravado se o guardado ainda for o lido
+ * Não serializa as chamadas à Evolution: o hash é lido antes e o novo só é gravado se o guardado ainda for o lido
  * (`webhook_token_hash` é not null, então `=` equivale a `is not distinct from`). Se outra reconfiguração gravou
- * antes, nada é sobrescrito e o resultado é `concorrente`.
+ * antes, nada é sobrescrito e o resultado é `concorrente`. Como a Evolution pode ter ficado com o webhook desta
+ * chamada e o banco com o hash da outra, `concorrente` significa que os eventos podem estar recusados (401) até
+ * reaplicar o webhook de novo.
  */
 export async function reconfigurarWebhook(
   deps: Deps,

@@ -160,6 +160,35 @@ describe('reconfiguração do webhook (eventos novos em conexões existentes, pe
     expect(await hash(conexaoId)).toBe(hashAntes);
   });
 
+  it('PATCH com token concorrente: outra atualização gravou o hash no meio → 409 conexao_em_atualizacao, nada sobrescrito', async () => {
+    const evo = evolutionFalsa();
+    const { log, linhas } = logEspiao();
+    amb = new Ambiente({ provedor: evo.fabrica, log });
+    const { admin, conexaoId } = await criar(evo);
+    const { data: antes } = await amb.admin.from('conexao_segredos').select('token_cifrado').eq('conexao_id', conexaoId).single();
+
+    const hashDaOutra = sha256('token-da-outra-atualizacao');
+    evo.duranteWebhook(async () => {
+      await amb.admin.from('conexao_segredos').update({ webhook_token_hash: hashDaOutra }).eq('conexao_id', conexaoId);
+    });
+    const r = await amb.api(admin).patch(`/api/conexoes/${conexaoId}`).send({ nome: 'Não grava', token: 'token-de-teste-5678' });
+    expect(r.status).toBe(409);
+    expect(r.body.erro).toMatchObject({
+      codigo: 'conexao_em_atualizacao',
+      mensagem: 'Outra atualização desta conexão está em andamento. Tente de novo.',
+    });
+
+    expect(await hash(conexaoId)).toBe(hashDaOutra);
+    const { data: depois } = await amb.admin.from('conexao_segredos').select('token_cifrado').eq('conexao_id', conexaoId).single();
+    expect(depois!.token_cifrado).toBe(antes!.token_cifrado);
+    const { data } = await amb.admin.from('conexoes').select('nome, token_final4').eq('id', conexaoId).single();
+    expect(data).toMatchObject({ nome: 'WhatsApp Loja', token_final4: '1234' });
+    expect(linhas).toContainEqual({
+      nivel: 'warn',
+      msg: 'atualização da conexão concorrente: outra gravou o token do webhook antes; nada sobrescrito',
+    });
+  });
+
   it('reconfigurarWebhook: token guardado, eventos atuais e token de webhook novo; o velho deixa de valer', async () => {
     const evo = evolutionFalsa();
     amb = new Ambiente({ provedor: evo.fabrica });

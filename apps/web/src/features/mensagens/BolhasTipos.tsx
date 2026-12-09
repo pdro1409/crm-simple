@@ -23,14 +23,20 @@ import { useMidia } from './use-midia'
 /** Tempo em que uma figurinha sem arquivo ainda pode estar chegando (download da mídia ou envio). */
 export const ESPERA_FIGURINHA_MS = 2 * 60_000
 
+/** Diferença máxima entre a montagem da bolha e `criado_em` atribuída a relógio do aparelho fora de hora. */
+export const FOLGA_RELOGIO_MS = 5 * 60_000
+
 /**
- * Ainda dentro do prazo de `ms`? O prazo conta do maior entre `criado_em` e o momento em que a bolha foi montada:
- * relógio do aparelho adiantado em relação ao servidor não esconde o skeleton de uma mensagem que acabou de chegar.
- * Vira false sozinho quando o prazo passa.
+ * Ainda dentro do prazo de `ms`? O prazo conta de `criado_em`. Se a bolha foi montada menos de 5 minutos depois de
+ * `criado_em` (ou antes dele), a diferença pode ser só relógio do aparelho adiantado: aí conta do maior entre os dois,
+ * para não esconder o skeleton de uma mensagem que acabou de chegar. Mensagem antiga (aberta horas ou dias depois)
+ * conta só de `criado_em`, e já monta sem skeleton. Vira false sozinho quando o prazo passa.
  */
 function useRecente(criadoEm: string, ms: number): boolean {
   const [montadaEm] = useState(() => Date.now())
-  const limite = Math.max(new Date(criadoEm).getTime() || 0, montadaEm) + ms
+  const criado = new Date(criadoEm).getTime() || 0
+  const base = montadaEm - criado < FOLGA_RELOGIO_MS ? Math.max(criado, montadaEm) : criado
+  const limite = base + ms
   const [agora, setAgora] = useState(() => Date.now())
   useEffect(() => {
     const t = setTimeout(() => setAgora(Date.now()), Math.max(0, limite - Date.now()))
@@ -41,8 +47,8 @@ function useRecente(criadoEm: string, ms: number): boolean {
 
 /**
  * Figurinha: 160 px, sem fundo de bolha (como no WhatsApp). WebP animado anima sozinho no `<img>`. Sem arquivo
- * ainda: o skeleton só nos primeiros 2 minutos (a mídia pode estar chegando; contados de `criado_em` ou da montagem da
- * bolha, o que for mais tarde); depois, "Figurinha indisponível".
+ * ainda: o skeleton só nos primeiros 2 minutos (a mídia pode estar chegando; contados de `criado_em`, ou da montagem
+ * da bolha quando ela vem menos de 5 minutos depois, por tolerância a relógio); depois, "Figurinha indisponível".
  */
 export function ConteudoFigurinha({ m }: { m: MensagemVista }) {
   const recente = useRecente(m.criado_em, ESPERA_FIGURINHA_MS)
