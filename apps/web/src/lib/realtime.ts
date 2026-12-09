@@ -19,6 +19,9 @@ type Tabela =
   | 'automacao_grupos'
   | 'automacao_rascunhos'
   | 'figurinhas_favoritas'
+  | 'funis'
+  | 'etapas'
+  | 'funil_grupos'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

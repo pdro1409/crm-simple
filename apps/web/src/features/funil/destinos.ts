@@ -57,3 +57,7 @@ export function resolverDestino(
   if (!destino || destino.etapa.id === card.etapa_id) return null
   return destino
 }
+
+/** Arrasto de coluna (reordenar etapas pelo cabeçalho): id do item ordenável e o `data.current.tipo`. */
+export const TIPO_COLUNA = 'coluna'
+export const idOrdemColuna = (etapaId: string) => `coluna:${etapaId}`

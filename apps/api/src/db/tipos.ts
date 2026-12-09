@@ -437,14 +437,14 @@ isOneToOne: false
                   ]
                 },"etapas": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"funil_id": string,"id": string,"nome": string,"posicao": number,"tipo": Database["public"]['Enums']["etapa_tipo"]
+                    "conta_id": string,"cor": string,"criado_em": string,"funil_id": string,"id": string,"nome": string,"posicao": number,"tipo": Database["public"]['Enums']["etapa_tipo"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"funil_id": string,"id"?: string,"nome": string,"posicao": number,"tipo"?: Database["public"]['Enums']["etapa_tipo"]
+                    "conta_id": string,"cor": string,"criado_em"?: string,"funil_id": string,"id"?: string,"nome": string,"posicao": number,"tipo"?: Database["public"]['Enums']["etapa_tipo"]
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"funil_id"?: string,"id"?: string,"nome"?: string,"posicao"?: number,"tipo"?: Database["public"]['Enums']["etapa_tipo"]
+                    "conta_id"?: string,"cor"?: string,"criado_em"?: string,"funil_id"?: string,"id"?: string,"nome"?: string,"posicao"?: number,"tipo"?: Database["public"]['Enums']["etapa_tipo"]
                   }
                   Relationships: [
                     {
@@ -481,16 +481,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"funis": {
+                },"funil_grupos": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"id": string,"nome": string
+                    "conta_id": string,"criado_em": string,"id": string,"nome": string,"posicao": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"id"?: string,"nome": string
+                    "conta_id": string,"criado_em"?: string,"id"?: string,"nome": string,"posicao": number
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string
+                    "conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string,"posicao"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "funil_grupos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"funis": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"descricao": string | null,"grupo_id": string | null,"id": string,"nome": string,"posicao": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"descricao"?: string | null,"grupo_id"?: string | null,"id"?: string,"nome": string,"posicao": number
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"descricao"?: string | null,"grupo_id"?: string | null,"id"?: string,"nome"?: string,"posicao"?: number
                   }
                   Relationships: [
                     {
@@ -499,6 +519,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "contas"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "funis_grupo_fk"
+      columns: ["grupo_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "funil_grupos"
+      referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"horarios_comerciais": {
@@ -1079,6 +1105,9 @@ isOneToOne: false
               "lead_nome": string,"mensagem": string,"periodo_inicio": string,"proxima_abertura": string
             }[]
                            },
+"cor_padrao_etapa":
+{ Args: { "p_indice": number,"p_tipo": Database["public"]['Enums']["etapa_tipo"] }; Returns: string
+                           },
 "criar_cargos_padrao":
 { Args: { "p_conta_id": string }; Returns: string
                            },
@@ -1093,6 +1122,9 @@ isOneToOne: false
                            },
 "disparar_automacao":
 { Args: { "p_automacao_id": string,"p_conta_id": string,"p_conversa_id"?: string,"p_lead_id": string,"p_usuario_id"?: string }; Returns: number
+                           },
+"duplicar_funil":
+{ Args: { "p_conta_id": string,"p_funil_id": string,"p_nome": string }; Returns: string
                            },
 "editar_anotacao":
 { Args: { "p_anotacao_id": string,"p_conta_id": string,"p_texto": string,"p_usuario_id": string }; Returns: undefined
@@ -1237,6 +1269,12 @@ isOneToOne: false
                            },
 "reordenar_etapas":
 { Args: { "p_conta_id": string,"p_funil_id": string,"p_ids": (string)[] }; Returns: undefined
+                           },
+"reordenar_funil_grupos":
+{ Args: { "p_conta_id": string,"p_ids": (string)[] }; Returns: undefined
+                           },
+"reordenar_funis":
+{ Args: { "p_conta_id": string,"p_ids": (string)[] }; Returns: undefined
                            },
 "reservar_agendadas":
 { Args: { "p_agora"?: string,"p_conta_id"?: string,"p_limite": number }; Returns: {

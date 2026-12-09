@@ -86,9 +86,9 @@ function PainelCarregando() {
 }
 
 /** Bolinha na cor da etapa (mesma regra do quadro do funil). */
-function BolinhaEtapa({ etapa, indice }: { etapa: Pick<Etapa, 'tipo'>; indice: number }) {
+function BolinhaEtapa({ etapa }: { etapa: Pick<Etapa, 'tipo' | 'cor'> }) {
   return (
-    <span aria-hidden className="size-2 shrink-0 rounded-full" style={estilosDaEtapa(corDaEtapa(etapa.tipo, indice)).bolinha} />
+    <span aria-hidden className="size-2 shrink-0 rounded-full" style={estilosDaEtapa(corDaEtapa(etapa.cor, etapa.tipo)).bolinha} />
   )
 }
 
@@ -115,10 +115,10 @@ function SecaoFunil({ leadId, etapaId }: { leadId: string; etapaId: string }) {
             <SelectGroup key={f.id}>
               {i > 0 ? <SelectSeparator /> : null}
               <SelectLabel>{f.nome}</SelectLabel>
-              {f.etapas.map((e, j) => (
+              {f.etapas.map((e) => (
                 <SelectItem key={e.id} value={e.id}>
                   <span className="flex min-w-0 items-center gap-2">
-                    <BolinhaEtapa etapa={e} indice={j} />
+                    <BolinhaEtapa etapa={e} />
                     <span className="truncate">{e.nome}</span>
                   </span>
                 </SelectItem>

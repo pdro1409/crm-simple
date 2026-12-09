@@ -16,6 +16,7 @@ export type MensagemReacao = T['mensagem_reacoes']['Row']
 export type MensagemAgendada = T['mensagens_agendadas']['Row']
 export type LeadTelefone = T['lead_telefones']['Row']
 export type LeadAnotacao = T['lead_anotacoes']['Row']
+export type FunilGrupo = T['funil_grupos']['Row']
 
 export type EtapaTipo = E['etapa_tipo']
 export type ConexaoStatus = E['conexao_status']

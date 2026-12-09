@@ -61,7 +61,7 @@ export function useRolagemHorizontal<T extends HTMLElement>() {
 
 /**
  * Arrastar com o mouse em área vazia rola o elemento na horizontal. Só começa depois de
- * `LIMIAR_ARRASTO_ROLAGEM` px, e nunca a partir de card, botão, link ou campo.
+ * `LIMIAR_ARRASTO_ROLAGEM` px, e nunca a partir de card, cabeçalho arrastável de coluna, botão, link ou campo.
  */
 export function useArrastoParaRolar(ref: RefObject<HTMLElement | null>) {
   const estado = useRef<{ x: number; inicio: number; rolando: boolean; id: number } | null>(null)
@@ -70,7 +70,7 @@ export function useArrastoParaRolar(ref: RefObject<HTMLElement | null>) {
     (e: ReactPointerEvent) => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return
       const alvo = e.target as HTMLElement
-      if (alvo.closest('[data-card-lead],button,a,input,select,textarea,[role="menu"],[role="dialog"]')) return
+      if (alvo.closest('[data-card-lead],[data-alca-coluna],button,a,input,select,textarea,[role="menu"],[role="dialog"]')) return
       const el = ref.current
       if (!el) return
       estado.current = { x: e.clientX, inicio: el.scrollLeft, rolando: false, id: e.pointerId }

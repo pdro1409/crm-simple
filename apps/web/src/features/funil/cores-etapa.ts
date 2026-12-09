@@ -1,18 +1,53 @@
 import type { CSSProperties } from 'react'
 import type { EtapaTipo } from '@/lib/tipos'
 
-/** Quantas cores a paleta de etapas tem (`--color-etapa-1` … `--color-etapa-10` em `index.css`). */
-export const TOTAL_CORES_ETAPA = 10
+/** Paleta de etapas (check `etapas_cor_check` no banco). Cada nome tem o token `--color-etapa-<nome>` em `index.css`. */
+export const PALETA_ETAPA = [
+  'azul',
+  'violeta',
+  'ambar',
+  'ciano',
+  'rosa',
+  'indigo',
+  'laranja',
+  'teal',
+  'roxo',
+  'celeste',
+  'verde',
+  'vermelho',
+] as const
+
+export type CorEtapa = (typeof PALETA_ETAPA)[number]
+
+export const ROTULO_COR_ETAPA: Record<CorEtapa, string> = {
+  azul: 'Azul',
+  violeta: 'Violeta',
+  ambar: 'Âmbar',
+  ciano: 'Ciano',
+  rosa: 'Rosa',
+  indigo: 'Índigo',
+  laranja: 'Laranja',
+  teal: 'Verde-azulado',
+  roxo: 'Roxo',
+  celeste: 'Celeste',
+  verde: 'Verde',
+  vermelho: 'Vermelho',
+}
+
+export function ehCorEtapa(v: unknown): v is CorEtapa {
+  return typeof v === 'string' && (PALETA_ETAPA as readonly string[]).includes(v)
+}
+
+/** Token CSS de uma cor da paleta, como `var(--color-etapa-azul)`. */
+export const tokenCorEtapa = (cor: CorEtapa) => `var(--color-etapa-${cor})`
 
 /**
- * Cor da etapa, como `var(--token)`. Não há coluna de cor no banco: a cor vem da posição
- * da etapa no funil (0 = primeira), e ganho/perdido usam sucesso/perigo.
+ * Cor da etapa, como `var(--token)`, a partir de `etapas.cor`. Valor fora da paleta (dado antigo ou
+ * cache de antes da coluna) cai na cor padrão do tipo: ganho verde, perdido vermelho, normal azul.
  */
-export function corDaEtapa(tipo: EtapaTipo, indice: number): string {
-  if (tipo === 'ganho') return 'var(--color-sucesso)'
-  if (tipo === 'perdido') return 'var(--color-perigo)'
-  const i = Number.isFinite(indice) && indice >= 0 ? Math.floor(indice) : 0
-  return `var(--color-etapa-${(i % TOTAL_CORES_ETAPA) + 1})`
+export function corDaEtapa(cor: string | null | undefined, tipo: EtapaTipo = 'normal'): string {
+  if (ehCorEtapa(cor)) return tokenCorEtapa(cor)
+  return tokenCorEtapa(tipo === 'ganho' ? 'verde' : tipo === 'perdido' ? 'vermelho' : 'azul')
 }
 
 /** Mistura a cor com transparente (equivale ao hex com alfa: 22 ≈ 13%, 18 ≈ 9%). */
