@@ -125,7 +125,7 @@ describe('reconfiguração do webhook (eventos novos em conexões existentes, pe
     const { data } = await amb.admin.from('conexoes').select('nome').eq('id', conexaoId).single();
     expect(data!.nome).toBe('Novo nome');
 
-    const { data: outro } = await amb.admin.from('funis').insert({ conta_id: contaId, nome: 'Outro funil' }).select('id').single();
+    const { data: outro } = await amb.admin.from('funis').insert({ conta_id: contaId, nome: 'Outro funil', posicao: 2 }).select('id').single();
     const f = await amb.api(admin).patch(`/api/conexoes/${conexaoId}`).send({ funilEntradaId: outro!.id });
     expect(f.status).toBe(200);
     expect(f.body.funil_entrada_id).toBe(outro!.id);

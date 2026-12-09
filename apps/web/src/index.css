@@ -127,20 +127,23 @@
   --shadow-flutuante: 0 8px 24px -4px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.08);
 }
 
-/* Cor de cada coluna do quadro, pela posição da etapa (ganho = sucesso, perdido = perigo).
-   Sem verde nem vermelho, que ficam com ganho e perdido. `static`: usadas por `var()` em estilo inline,
-   então o Tailwind precisa emiti-las mesmo sem classe que as use. Valores = Tailwind 600. */
+/* Paleta de etapas: `etapas.cor` guarda o nome; o front usa `--color-etapa-<nome>` (ver features/funil/cores-etapa.ts).
+   As 10 primeiras são a rotação das etapas normais (mesma ordem de antes da coluna); verde e vermelho são as
+   cores padrão de ganho e perdido. `static`: usadas por `var()` em estilo inline, então o Tailwind precisa
+   emiti-las mesmo sem classe que as use. Valores = Tailwind 600. */
 @theme static {
-  --color-etapa-1: #2563eb; /* blue-600 */
-  --color-etapa-2: #7c3aed; /* violet-600 */
-  --color-etapa-3: #d97706; /* amber-600 */
-  --color-etapa-4: #0891b2; /* cyan-600 */
-  --color-etapa-5: #db2777; /* pink-600 */
-  --color-etapa-6: #4f46e5; /* indigo-600 */
-  --color-etapa-7: #ea580c; /* orange-600 */
-  --color-etapa-8: #0d9488; /* teal-600 */
-  --color-etapa-9: #c026d3; /* fuchsia-600 */
-  --color-etapa-10: #0284c7; /* sky-600 */
+  --color-etapa-azul: #2563eb; /* blue-600 */
+  --color-etapa-violeta: #7c3aed; /* violet-600 */
+  --color-etapa-ambar: #d97706; /* amber-600 */
+  --color-etapa-ciano: #0891b2; /* cyan-600 */
+  --color-etapa-rosa: #db2777; /* pink-600 */
+  --color-etapa-indigo: #4f46e5; /* indigo-600 */
+  --color-etapa-laranja: #ea580c; /* orange-600 */
+  --color-etapa-teal: #0d9488; /* teal-600 */
+  --color-etapa-roxo: #c026d3; /* fuchsia-600 */
+  --color-etapa-celeste: #0284c7; /* sky-600 */
+  --color-etapa-verde: #16a34a; /* green-600 */
+  --color-etapa-vermelho: #dc2626; /* red-600 */
 }
 
 @layer base {

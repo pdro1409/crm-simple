@@ -5,8 +5,9 @@ import type { Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { SeloAniversario } from '../ficha/SeloAniversario'
 import { ListaTags } from '../tags/componentes'
+import { PilulaEtapa } from '../funil/PilulaEtapa'
 import type { LinhaLeadDados } from './hooks'
-import type { MapasLeads } from './TabelaLeads'
+import type { MapasLeads, ModoTabela } from './TabelaLeads'
 
 const COR_TIPO = { normal: 'bg-etapa-normal', ganho: 'bg-etapa-ganho', perdido: 'bg-etapa-perdido' } as const
 
@@ -19,6 +20,7 @@ export function CartoesLeads({
   mapas,
   carregando,
   agora,
+  modo = 'leads',
   className,
   aoAbrir,
 }: {
@@ -27,6 +29,8 @@ export function CartoesLeads({
   aoAbrir: (leadId: string) => void
   carregando?: boolean
   agora?: Date
+  /** `funil`: só a etapa, em pílula na cor dela (o funil é o da tela). */
+  modo?: ModoTabela
   className?: string
 }) {
   if (carregando) {
@@ -48,7 +52,7 @@ export function CartoesLeads({
     <ul className={cn('divide-y divide-borda', className)} aria-label="Leads">
       {itens.map((l) => (
         <li key={l.id}>
-          <CartaoLead lead={l} mapas={mapas} agora={agora} aoAbrir={aoAbrir} />
+          <CartaoLead lead={l} mapas={mapas} agora={agora} modo={modo} aoAbrir={aoAbrir} />
         </li>
       ))}
     </ul>
@@ -59,11 +63,13 @@ function CartaoLead({
   lead,
   mapas,
   agora,
+  modo,
   aoAbrir,
 }: {
   lead: LinhaLeadDados
   mapas: MapasLeads
   agora?: Date
+  modo: ModoTabela
   aoAbrir: (leadId: string) => void
 }) {
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
@@ -89,7 +95,11 @@ function CartaoLead({
           <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} agora={agora} className="mt-0.5" />
         </span>
         <span className="text-[13px] tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</span>
-        {etapa ? (
+        {etapa && modo === 'funil' ? (
+          <span className="mt-0.5 block">
+            <PilulaEtapa etapa={etapa} />
+          </span>
+        ) : etapa ? (
           <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', COR_TIPO[etapa.tipo])} />
             <span className="truncate">

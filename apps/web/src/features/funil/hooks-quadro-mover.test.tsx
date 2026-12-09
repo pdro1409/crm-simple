@@ -114,7 +114,8 @@ describe('useMoverCard', () => {
       r.result.current.mutate(mover('b'))
     })
     expect(ids(K1)).toEqual(['c'])
-    expect(ids(K2)).toEqual(['b', 'a', 'x'])
+    // Sem contato nenhum, a ordem padrão desempata pelo id.
+    expect(ids(K2)).toEqual(['a', 'b', 'x'])
 
     await act(async () => {
       falha.rejeitar(new Error('500'))
@@ -132,6 +133,27 @@ describe('useMoverCard', () => {
     })
     expect(ids(K1)).toEqual(['a', 'c'])
     expect(ids(K2)).toEqual(['b', 'x'])
+  })
+
+  it('coluna ordenada por nome: o card movido entra no lugar pelo nome (a ordem vem da chave)', async () => {
+    const { qc, r, ids } = montar()
+    const KNOME = chaveColuna('e2', SEM_FILTROS, 'nome')
+    const comNome = (id: string, etapa: string, nome: string): CardLead => ({ ...card(id, etapa), nome })
+    qc.setQueryData<Dados>(K1, {
+      pages: [{ itens: [comNome('z9', 'e1', 'Bruno')], total: 1 }],
+      pageParams: [0],
+    })
+    qc.setQueryData<Dados>(KNOME, {
+      pages: [{ itens: [comNome('x1', 'e2', 'Ana'), comNome('x2', 'e2', 'Carla')], total: 2 }],
+      pageParams: [0],
+    })
+    h.post.mockReturnValue(new Promise(() => {}))
+
+    await act(async () => {
+      r.result.current.mutate(mover('z9'))
+    })
+    // Pelo id (ordem padrão) "z9" iria para o fim; pelo nome, Bruno fica entre Ana e Carla.
+    expect(ids(KNOME)).toEqual(['x1', 'z9', 'x2'])
   })
 
   it('ao terminar, invalida as colunas de origem e de destino (e só elas)', async () => {

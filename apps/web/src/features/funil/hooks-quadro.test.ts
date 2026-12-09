@@ -5,7 +5,7 @@ import {
   estadoDoQuadro,
   filtroBuscaLeads,
   moverNoCache,
-  porNoTopo,
+  porNoLugar,
   SEM_FILTROS,
   temFiltro,
   type CardLead,
@@ -31,13 +31,20 @@ const conversa = (id: string, previa: string | null, em: string | null, responsa
   responsavel_id: responsavel,
 })
 
+const comContato = (id: string, etapa: string, em: string | null, criado = '2026-01-01T00:00:00Z'): CardLead => ({
+  ...card(id, etapa),
+  ultima_mensagem_em: em,
+  criado_em: criado,
+})
+
 describe('moverNoCache', () => {
-  it('tira da origem, põe no topo do destino e ajusta totais', () => {
+  it('tira da origem, põe no lugar da ordem no destino e ajusta totais', () => {
     const origem = { pages: [{ itens: [card('a', 'e1'), card('b', 'e1')], total: 2 }], pageParams: [0] }
     const destino = { pages: [{ itens: [card('c', 'e2')], total: 1 }], pageParams: [0] }
     const r = moverNoCache(origem, destino, 'a', 'e2')
     expect(r.origem?.pages[0]?.itens.map((l) => l.id)).toEqual(['b'])
     expect(r.origem?.pages[0]?.total).toBe(1)
+    // Os dois sem contato: empate pelo id.
     expect(r.destino?.pages[0]?.itens.map((l) => l.id)).toEqual(['a', 'c'])
     expect(r.destino?.pages[0]?.itens[0]?.etapa_id).toBe('e2')
     expect(r.destino?.pages[0]?.total).toBe(2)
@@ -50,10 +57,10 @@ describe('moverNoCache', () => {
   })
 })
 
-describe('porNoTopo', () => {
+describe('porNoLugar', () => {
   it('vai para outro funil: troca etapa e funil, sem duplicar', () => {
     const destino = { pages: [{ itens: [card('a', 'x1'), card('c', 'x1')], total: 2 }], pageParams: [0] }
-    const r = porNoTopo(destino, card('a', 'e1'), 'x1', 'f2')
+    const r = porNoLugar(destino, card('a', 'e1'), 'x1', 'f2')
     expect(r?.pages[0]?.itens.map((l) => [l.id, l.etapa_id, l.funil_id])).toEqual([
       ['a', 'x1', 'f2'],
       ['c', 'x1', 'f'],
@@ -61,7 +68,34 @@ describe('porNoTopo', () => {
   })
 
   it('coluna sem cache fica sem cache', () => {
-    expect(porNoTopo(undefined, card('a', 'e1'), 'x1')).toBeUndefined()
+    expect(porNoLugar(undefined, card('a', 'e1'), 'x1')).toBeUndefined()
+  })
+
+  const p = comContato('p', 'e2', '2026-03-10T10:00:00Z', '2026-01-05T00:00:00Z')
+  const q = comContato('q', 'e2', '2026-03-01T10:00:00Z', '2026-01-20T00:00:00Z')
+  const r = comContato('r', 'e2', null, '2026-01-10T00:00:00Z')
+  const coluna = (itens: CardLead[], total = itens.length) => ({ pages: [{ itens, total }], pageParams: [0] })
+  const movido = comContato('m', 'e1', '2026-03-05T10:00:00Z', '2026-01-15T00:00:00Z')
+  const ids = (d: ReturnType<typeof porNoLugar>) => d?.pages.flatMap((pg) => pg.itens.map((l) => l.id))
+
+  it('segue a ordem da coluna: contato, entrada e nome', () => {
+    expect(ids(porNoLugar(coluna([p, q, r]), movido, 'e2', 'f', 'contato_recente'))).toEqual(['p', 'm', 'q', 'r'])
+    expect(ids(porNoLugar(coluna([q, p, r]), movido, 'e2', 'f', 'contato_antigo'))).toEqual(['q', 'm', 'p', 'r'])
+    expect(ids(porNoLugar(coluna([q, r, p]), movido, 'e2', 'f', 'criacao_recente'))).toEqual(['q', 'm', 'r', 'p'])
+    expect(ids(porNoLugar(coluna([p, r, q]), movido, 'e2', 'f', 'criacao_antiga'))).toEqual(['p', 'r', 'm', 'q'])
+    expect(ids(porNoLugar(coluna([p, q, r]), { ...movido, nome: 'Aaron' }, 'e2', 'f', 'nome'))).toEqual(['m', 'p', 'q', 'r'])
+  })
+
+  it('lugar depois do último carregado com páginas faltando: não entra, só soma no total', () => {
+    const d = porNoLugar(coluna([p, q, r], 120), comContato('z', 'e1', null), 'e2', 'f', 'contato_recente')
+    expect(ids(d)).toEqual(['p', 'q', 'r'])
+    expect(d?.pages[0]?.total).toBe(121)
+  })
+
+  it('coluna toda carregada: vai para o fim', () => {
+    const d = porNoLugar(coluna([p, q, r]), comContato('z', 'e1', null), 'e2', 'f', 'contato_recente')
+    expect(ids(d)).toEqual(['p', 'q', 'r', 'z'])
+    expect(d?.pages[0]?.total).toBe(4)
   })
 })
 
@@ -82,20 +116,34 @@ describe('conversaMaisRecente', () => {
 
 describe('chaveColuna', () => {
   it('a busca entra na chave, saneada, junto com os filtros e a ordem', () => {
-    expect(chaveColuna('e1', SEM_FILTROS)).toEqual(['funil-leads', 'e1', '', null, null, null, null, 'recentes', true])
+    expect(chaveColuna('e1', SEM_FILTROS)).toEqual(['funil-leads', 'e1', '', null, null, null, null, 'tudo', 'contato_recente', true])
     expect(
       chaveColuna(
         'e1',
-        { ...SEM_FILTROS, tagId: 't1', busca: '  Maria   Aparecida ', responsavel: 'u1', conexaoId: 'c1', semInteracaoDias: 7 },
-        'antigos',
+        {
+          ...SEM_FILTROS,
+          tagId: 't1',
+          busca: '  Maria   Aparecida ',
+          responsavel: 'u1',
+          conexaoId: 'c1',
+          semInteracaoDias: 7,
+          intervalo: { tipo: 'personalizado', de: '2026-01-01', ate: '2026-01-31' },
+        },
+        'nome',
         false,
       ),
-    ).toEqual(['funil-leads', 'e1', 'Maria Aparecida', 'u1', 't1', 'c1', 7, 'antigos', false])
+    ).toEqual(['funil-leads', 'e1', 'Maria Aparecida', 'u1', 't1', 'c1', 7, '2026-01-01..2026-01-31', 'nome', false])
   })
 
   it('buscas diferentes geram chaves diferentes; a etapa filtrada não entra (só esconde colunas)', () => {
     expect(chaveColuna('e1', { ...SEM_FILTROS, busca: 'Ana' })).not.toEqual(chaveColuna('e1', { ...SEM_FILTROS, busca: 'Bruno' }))
     expect(chaveColuna('e1', { ...SEM_FILTROS, etapaId: 'e1' })).toEqual(chaveColuna('e1', SEM_FILTROS))
+  })
+
+  it('intervalos diferentes geram chaves diferentes', () => {
+    expect(chaveColuna('e1', { ...SEM_FILTROS, intervalo: { tipo: '7d' } })).not.toEqual(
+      chaveColuna('e1', { ...SEM_FILTROS, intervalo: { tipo: '30d' } }),
+    )
   })
 
   it('o prefixo continua o mesmo (Realtime invalida por ele)', () => {
