@@ -116,11 +116,11 @@ export function Chat({
           <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-10" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="@container flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={aoAlternarPainel}
-              className="min-w-0 truncate rounded-ui text-left text-[15px] font-semibold"
+              className="min-w-0 truncate rounded-ui text-left text-[15px] font-semibold pointer-coarse:-my-[11px] pointer-coarse:min-h-11"
               aria-label={`Dados de ${nome}`}
             >
               {nome}
@@ -129,7 +129,7 @@ export function Chat({
             {opcoes.some((o) => o.conexaoId === conexao?.id) ? (
               <SeletorNumero opcoes={opcoes} atual={conexao!.id} aoEscolher={aoEscolherNumero} />
             ) : conexao ? (
-              <span className="shrink-0 truncate text-xs text-texto-3">{conexao.nome}</span>
+              <span className="min-w-0 shrink-[10] truncate text-xs text-texto-3">{conexao.nome}</span>
             ) : null}
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-2">

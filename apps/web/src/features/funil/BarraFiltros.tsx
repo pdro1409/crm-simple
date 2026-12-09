@@ -49,27 +49,32 @@ export function BarraFiltros({ filtros, opcoes, chips, visiveis, total, aoMudar,
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-borda bg-superficie px-3 py-2.5 lg:px-4">
+      {/* Celular: só a busca e o botão "Filtros" (os atalhos ficam no sheet, que já tem todos os seletores). */}
       <div className="flex flex-wrap items-center gap-2">
         <CampoBusca valor={filtros.busca} aoMudar={aoBuscar} />
         <SeletorRapido
+          className="max-md:hidden"
           rotulo="Responsável"
           valor={filtros.responsavel}
           aoMudar={(responsavel) => aoMudar({ responsavel })}
           opcoes={opcoesResponsavel(opcoes.membros)}
         />
         <SeletorRapido
+          className="max-md:hidden"
           rotulo="Etapa"
           valor={filtros.etapaId}
           aoMudar={(etapaId) => aoMudar({ etapaId })}
           opcoes={opcoes.etapas.map((e) => ({ valor: e.id, rotulo: e.nome, cor: e.cor }))}
         />
         <SeletorRapido
+          className="max-md:hidden"
           rotulo="Tag"
           valor={filtros.tagId}
           aoMudar={(tagId) => aoMudar({ tagId })}
           opcoes={opcoes.tags.map((t) => ({ valor: t.id, rotulo: t.nome }))}
         />
         <SeletorRapido
+          className="max-md:hidden"
           rotulo="Conexão"
           valor={filtros.conexaoId}
           aoMudar={(conexaoId) => aoMudar({ conexaoId })}
@@ -78,7 +83,7 @@ export function BarraFiltros({ filtros, opcoes, chips, visiveis, total, aoMudar,
         <Button
           tamanho="sm"
           onClick={() => setPainel(true)}
-          className="bg-texto text-superficie hover:bg-texto/85"
+          className="shrink-0 bg-texto text-superficie hover:bg-texto/85"
           aria-label={ativos ? `Filtros, ${ativos} ${ativos === 1 ? 'ativo' : 'ativos'}` : 'Filtros'}
         >
           <SlidersHorizontal /> Filtros
@@ -90,7 +95,7 @@ export function BarraFiltros({ filtros, opcoes, chips, visiveis, total, aoMudar,
         </Button>
 
         {algumFiltro ? (
-          <p className="ml-auto flex items-center gap-1.5 text-xs text-texto-2" aria-live="polite">
+          <p className="ml-auto flex items-center gap-1.5 text-xs text-texto-2 max-md:ml-0 max-md:w-full" aria-live="polite">
             <span className="tabular-nums">
               {visiveis === null ? '…' : formatarNumero(visiveis)} de {total === null ? '…' : formatarNumero(total)} leads
             </span>
@@ -152,7 +157,7 @@ function CampoBusca({ valor, aoMudar }: { valor: string; aoMudar: (v: string) =>
   }, [texto, valor, aoMudar])
 
   return (
-    <div className="relative w-[260px] max-w-full">
+    <div className="relative w-[260px] max-w-full max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:basis-0">
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
       <Input
         type="search"

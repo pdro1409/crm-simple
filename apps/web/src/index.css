@@ -145,9 +145,13 @@
 
 @layer base {
   html,
-  body,
+  body {
+    height: 100%;
+  }
+  /* Área visível: encolhe com o teclado do celular (ver `lib/altura-visivel.ts`); sem JS, 100dvh. */
   #root {
     height: 100%;
+    height: var(--altura-visivel, 100dvh);
   }
   body {
     @apply bg-fundo font-sans text-sm text-texto antialiased;

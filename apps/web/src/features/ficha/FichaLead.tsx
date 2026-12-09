@@ -183,7 +183,7 @@ function SecaoHistorico({ leadId }: { leadId: string }) {
             ))}
           </ol>
           {lista.length > HISTORICO_INICIAL ? (
-            <Button variant="link" tamanho="sm" className="mt-3 text-[13px]" onClick={() => setTodos((v) => !v)}>
+            <Button variant="link" tamanho="sm" className="mt-3 text-[13px] pointer-coarse:min-h-11" onClick={() => setTodos((v) => !v)}>
               {todos ? 'Ver menos' : `Ver todos (${lista.length})`}
             </Button>
           ) : null}

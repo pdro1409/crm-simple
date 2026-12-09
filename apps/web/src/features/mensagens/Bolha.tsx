@@ -11,6 +11,8 @@ import { formatarWhatsApp } from './formatar-whatsapp'
 import type { ReacoesMensagem } from './hooks-reacoes'
 import { BotaoReagir, ChipsReacoes } from './Reacoes'
 import { BlocoCitado, BotaoResponder } from './BlocoCitado'
+import { MenuToqueBolha } from './MenuToqueBolha'
+import { juntarHandlers, usePressionarLongo } from './pressionar-longo'
 import { useContextoCitacao, useDeslizarParaResponder } from './citacao'
 import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
 import { PlayerAudio, type AutorAudio } from './PlayerAudio'
@@ -275,6 +277,13 @@ export function Bolha({
   const semIdWhatsApp = !m.externo_id || m.id.startsWith('tmp-')
   const podeResponder = Boolean(aoResponder) && m.tipo !== 'nao_suportada'
   const deslize = useDeslizarParaResponder(podeResponder && !semIdWhatsApp ? aoResponder : undefined)
+  // Toque longo: no toque os botões de reagir e responder ficam escondidos e as ações vão para um menu.
+  const podeReagir = Boolean(aoReagir) && m.tipo !== 'nao_suportada'
+  const textoCopiavel = m.tipo === 'audio' ? null : m.texto
+  const temMenuToque = podeReagir || podeResponder || Boolean(textoCopiavel?.trim())
+  const [menuToque, setMenuToque] = useState(false)
+  const toqueLongo = usePressionarLongo(temMenuToque ? () => setMenuToque(true) : undefined)
+  const handlersToque = juntarHandlers(deslize.handlers, toqueLongo)
   const destacada = useContextoCitacao()?.destacada === m.id
   const citacao = <BlocoCitado m={m} />
 
@@ -296,57 +305,69 @@ export function Bolha({
           saida ? 'items-end' : 'items-start',
         )}
         style={deslize.estilo}
-        {...deslize.handlers}
+        {...handlersToque}
       >
-        <div
-          className={cn(
-            'relative max-w-full rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
-            saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
-            primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
-            ehMidia ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
-            falhou && 'ring-1 ring-perigo/50',
-          )}
+        <MenuToqueBolha
+          aberto={menuToque}
+          aoMudar={setMenuToque}
+          saida={saida}
+          reacaoAtual={reacoes?.usuario?.emoji}
+          aoReagir={podeReagir ? aoReagir : undefined}
+          aoResponder={podeResponder ? aoResponder : undefined}
+          texto={textoCopiavel}
+          aguardandoWhatsApp={semIdWhatsApp}
         >
-          {autoria && saida ? <AutorBolha autor={autoria} midia={ehMidia} /> : null}
-          {m.tipo === 'nao_suportada' ? (
-            <p className="whitespace-pre-wrap break-words italic text-texto-2">
-              {m.texto?.trim() || 'Mensagem não suportada'}
-              {espaco}
-            </p>
-          ) : m.tipo === 'texto' ? (
-            <div className="whitespace-pre-wrap break-words">
-              {citacao}
-              {assinatura}
-              {textoFormatado}
-              {espaco}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1">
-              {citacao}
-              <ConteudoMidia m={m} autor={autor} />
-              {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
-                <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
-                  {assinatura}
-                  {textoFormatado}
-                  {espaco}
-                </div>
-              ) : null}
-            </div>
-          )}
-          <span
+          <div
             className={cn(
-              'absolute bottom-1 right-2',
-              midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
-              midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
+              'relative max-w-full rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+              menuToque && 'ring-2 ring-primaria/40',
+              saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
+              primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
+              ehMidia ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
+              falhou && 'ring-1 ring-perigo/50',
             )}
           >
-            <Meta m={m} saida={saida} />
-          </span>
-          {aoReagir && m.tipo !== 'nao_suportada' ? (
-            <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />
-          ) : null}
-          {podeResponder ? <BotaoResponder saida={saida} desabilitado={semIdWhatsApp} aoResponder={aoResponder!} /> : null}
-        </div>
+            {autoria && saida ? <AutorBolha autor={autoria} midia={ehMidia} /> : null}
+            {m.tipo === 'nao_suportada' ? (
+              <p className="whitespace-pre-wrap break-words italic text-texto-2">
+                {m.texto?.trim() || 'Mensagem não suportada'}
+                {espaco}
+              </p>
+            ) : m.tipo === 'texto' ? (
+              <div className="whitespace-pre-wrap break-words">
+                {citacao}
+                {assinatura}
+                {textoFormatado}
+                {espaco}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {citacao}
+                <ConteudoMidia m={m} autor={autor} />
+                {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
+                  <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
+                    {assinatura}
+                    {textoFormatado}
+                    {espaco}
+                  </div>
+                ) : null}
+              </div>
+            )}
+            <span
+              className={cn(
+                'absolute bottom-1 right-2',
+                midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
+                midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
+              )}
+            >
+              <Meta m={m} saida={saida} />
+            </span>
+            {podeReagir && aoReagir ? (
+              <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />
+            ) : null}
+            {podeResponder ? <BotaoResponder saida={saida} desabilitado={semIdWhatsApp} aoResponder={aoResponder!} /> : null}
+          </div>
+        </MenuToqueBolha>
         <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />
         {falhou ? (
           <div className="mt-1 flex items-center gap-1 text-xs text-perigo-texto">

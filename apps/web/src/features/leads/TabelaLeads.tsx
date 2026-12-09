@@ -53,7 +53,7 @@ export function TabelaLeads({
   className?: string
 }) {
   return (
-    <Table className={cn('min-w-[1080px] table-fixed text-[13px]', className)}>
+    <Table className={cn('min-w-[1200px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
         <TableRow className="hover:bg-transparent">
           {COLUNAS.map((c, i) => (

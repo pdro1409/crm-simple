@@ -6,8 +6,9 @@ import { PainelEmoji } from '../emoji/SeletorEmoji'
 import { REACOES_RAPIDAS, type ReacoesMensagem } from './hooks-reacoes'
 
 /**
- * Botão de reagir ao lado da bolha (aparece no hover e no foco; no toque fica sempre visível):
- * 6 reações rápidas e "+" para o seletor completo. Escolher a reação que já é a do CRM remove.
+ * Botão de reagir ao lado da bolha (aparece no hover e no foco; no toque fica escondido e o toque
+ * longo na bolha abre o `MenuToqueBolha`): 6 reações rápidas e "+" para o seletor completo.
+ * Escolher a reação que já é a do CRM remove.
  */
 export function BotaoReagir({
   saida,
@@ -43,44 +44,62 @@ export function BotaoReagir({
         aria-label={desabilitado ? 'Reagir (aguardando confirmação do WhatsApp)' : 'Reagir'}
         title={desabilitado ? 'Aguardando confirmação do WhatsApp' : undefined}
         className={cn(
-          'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 data-[state=open]:opacity-100 pointer-coarse:opacity-70',
+          'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 data-[state=open]:opacity-100 max-md:hidden pointer-coarse:hidden',
           saida ? 'right-full mr-1.5' : 'left-full ml-1.5',
         )}
       >
         <SmilePlus className="size-4" aria-hidden />
       </PopoverTrigger>
       <PopoverContent side="top" align={saida ? 'end' : 'start'} className={cn('p-1', completo ? 'w-[min(352px,calc(100vw-16px))] p-0' : 'w-auto rounded-full')}>
-        {completo ? (
-          <PainelEmoji aoEscolher={escolher} />
-        ) : (
-          <div className="flex items-center gap-0.5" role="group" aria-label="Reações rápidas">
-            {REACOES_RAPIDAS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                aria-label={`Reagir com ${e}`}
-                aria-pressed={e === atual}
-                onClick={() => escolher(e)}
-                className={cn(
-                  'inline-flex size-9 items-center justify-center rounded-full text-[22px] leading-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco',
-                  e === atual && 'bg-primaria-suave',
-                )}
-              >
-                {e}
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-label="Mais emojis"
-              onClick={() => setCompleto(true)}
-              className="inline-flex size-9 items-center justify-center rounded-full text-texto-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco"
-            >
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </div>
-        )}
+        <EscolherReacao atual={atual} completo={completo} aoAbrirCompleto={() => setCompleto(true)} aoEscolher={escolher} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** As 6 reações rápidas e "+" (que troca para o seletor completo). Usado no botão e no menu de toque. */
+export function EscolherReacao({
+  atual,
+  completo,
+  aoAbrirCompleto,
+  aoEscolher,
+  desabilitado,
+}: {
+  atual?: string
+  completo: boolean
+  aoAbrirCompleto: () => void
+  aoEscolher: (emoji: string) => void
+  desabilitado?: boolean
+}) {
+  if (completo) return <PainelEmoji aoEscolher={aoEscolher} />
+  return (
+    <div className="flex items-center gap-0.5" role="group" aria-label="Reações rápidas">
+      {REACOES_RAPIDAS.map((e) => (
+        <button
+          key={e}
+          type="button"
+          disabled={desabilitado}
+          aria-label={`Reagir com ${e}`}
+          aria-pressed={e === atual}
+          onClick={() => aoEscolher(e)}
+          className={cn(
+            'inline-flex size-9 items-center justify-center rounded-full text-[22px] leading-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-50 pointer-coarse:size-11',
+            e === atual && 'bg-primaria-suave',
+          )}
+        >
+          {e}
+        </button>
+      ))}
+      <button
+        type="button"
+        disabled={desabilitado}
+        aria-label="Mais emojis"
+        onClick={aoAbrirCompleto}
+        className="inline-flex size-9 items-center justify-center rounded-full text-texto-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-50 pointer-coarse:size-11"
+      >
+        <Plus className="size-4" aria-hidden />
+      </button>
+    </div>
   )
 }
 

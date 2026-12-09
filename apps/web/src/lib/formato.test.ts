@@ -40,6 +40,17 @@ describe('nomeOuTelefone e iniciais', () => {
     expect(iniciais('(11) 98765-4321')).toBe('#')
     expect(iniciais('')).toBe('?')
   })
+
+  it('iniciais por grafema, ignorando emoji e símbolos', () => {
+    expect(iniciais('Juliana 🌸')).toBe('J')
+    expect(iniciais('🌸 Juliana Prado')).toBe('JP')
+    expect(iniciais('Ana 💼 Souza ✨')).toBe('AS')
+    expect(iniciais('Érica — Loja')).toBe('ÉL')
+    expect(iniciais('E\u0301rica Lima')).toBe('ÉL')
+    expect(iniciais('🌸🌸')).toBe('?')
+    expect(iniciais('—')).toBe('—')
+    expect(iniciais('João (Vendas)')).toBe('JV')
+  })
 })
 
 describe('previaMensagem', () => {

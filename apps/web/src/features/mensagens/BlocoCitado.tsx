@@ -137,7 +137,7 @@ export function BotaoResponder({
       aria-label={desabilitado ? 'Responder (aguardando confirmação do WhatsApp)' : 'Responder'}
       title={desabilitado ? 'Aguardando confirmação do WhatsApp' : 'Responder'}
       className={cn(
-        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 pointer-coarse:opacity-70',
+        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 max-md:hidden pointer-coarse:hidden',
         saida ? 'right-full mr-11' : 'left-full ml-11',
       )}
     >

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, PenLine, SendHorizontal, Trash2, X } from 'lucide-react'
+import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, PenLine, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dica } from '@/components/ui/tooltip'
 import { duracao, tamanhoArquivo } from '@/lib/formato'
 import { cn } from '@/lib/utils'
@@ -56,6 +56,7 @@ export function CaixaEnvio({
   const [agendando, setAgendando] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const inputArquivo = useRef<HTMLInputElement>(null)
+  const setaAgendar = useRef<HTMLButtonElement>(null)
   const gravador = useGravadorAudio()
   const finalizacaoAtual = useRef<Promise<File | null> | null>(null)
   /** Cursor a aplicar depois de inserir um emoji (o textarea só tem o valor novo após o render). */
@@ -78,6 +79,8 @@ export function CaixaEnvio({
     const el = area.current
     if (!el) return
     el.style.height = 'auto'
+    // Vazio: uma linha. O `scrollHeight` contaria o placeholder quebrado num campo estreito.
+    if (!texto) return
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
   }, [texto])
 
@@ -202,7 +205,7 @@ export function CaixaEnvio({
   const mostrarContador = anexo !== null && texto.length >= AVISO_LEGENDA
 
   return (
-    <div className="border-t border-borda bg-superficie-2">
+    <div className="@container border-t border-borda bg-superficie-2">
       {respondendo && aoCancelarResposta ? (
         <FaixaResposta respondendo={respondendo} aoCancelar={aoCancelarResposta} />
       ) : null}
@@ -222,7 +225,13 @@ export function CaixaEnvio({
           </Button>
         </div>
       ) : null}
-      <div className="flex min-h-16 items-end gap-1.5 px-3 py-2.5">
+      {/*
+        Caixa estreita (menos de 32rem: celular, ou chat apertado entre lista e painel): "+" (anexar, agendar,
+        assinar), emoji dentro da pílula do campo e enviar/microfone; o campo fica com ~65% da largura.
+        Caixa larga (`@lg`, container query): anexar, emoji, assinar, campo e enviar, cada um solto
+        (a pílula vira `contents` e a ordem vem de `@lg:order-*`).
+      */}
+      <div className="flex min-h-16 items-end gap-1.5 px-3 py-2.5 @max-lg:px-2">
         <input
           ref={inputArquivo}
           type="file"
@@ -231,47 +240,95 @@ export function CaixaEnvio({
           onChange={(e) => aoEscolherArquivo(e.target.files)}
           data-testid="input-arquivo"
         />
+        <Menu>
+          <MenuTrigger asChild>
+            <Button
+              variant="fantasma"
+              tamanho="icone"
+              aria-label={assinatura?.ligado ? 'Mais opções (assinatura ligada)' : 'Mais opções'}
+              disabled={desabilitado}
+              className="relative size-11 rounded-full text-texto-2 @lg:hidden [&_svg]:size-6"
+            >
+              <Plus />
+              {assinatura?.ligado ? (
+                <span aria-hidden className="absolute right-2 top-2 size-2 rounded-full bg-primaria ring-2 ring-superficie-2" />
+              ) : null}
+            </Button>
+          </MenuTrigger>
+          <MenuContent side="top" align="start" className="w-64">
+            <MenuItem onSelect={() => inputArquivo.current?.click()}>
+              <Paperclip /> Anexar arquivo
+            </MenuItem>
+            {aoAgendar ? (
+              <MenuItem disabled={legendaGrande} onSelect={() => setAgendando(true)}>
+                <CalendarClock /> Agendar mensagem…
+              </MenuItem>
+            ) : null}
+            {assinatura ? (
+              <>
+                <MenuSeparator />
+                <MenuCheckboxItem checked={assinatura.ligado} onCheckedChange={() => assinatura.alternar()}>
+                  <PenLine />
+                  <span className="min-w-0 flex-1 truncate">
+                    {assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'}
+                  </span>
+                </MenuCheckboxItem>
+              </>
+            ) : null}
+          </MenuContent>
+        </Menu>
         <Button
           variant="fantasma"
           tamanho="icone"
           aria-label="Anexar arquivo"
           disabled={desabilitado}
           onClick={() => inputArquivo.current?.click()}
-          className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
+          className="size-11 rounded-full text-texto-2 @max-lg:hidden [&_svg]:size-5"
         >
           <Paperclip />
         </Button>
-        <SeletorEmoji aoEscolher={inserirEmoji} desabilitado={desabilitado} aoFecharFocar={() => area.current?.focus()} />
-        {botaoAssinar}
-        <textarea
-          ref={area}
-          rows={1}
-          value={texto}
-          disabled={desabilitado}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={aoTeclar}
-          placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : anexo ? 'Adicionar legenda' : 'Digite uma mensagem'}
-          aria-label={anexo ? 'Legenda' : 'Mensagem'}
-          maxLength={anexo ? LIMITE_LEGENDA : undefined}
-          aria-invalid={legendaGrande || undefined}
-          aria-describedby={mostrarContador ? 'contador-legenda' : undefined}
-          className={cn(
-            'max-h-40 min-h-11 flex-1 resize-none rounded-[22px] border border-transparent bg-superficie px-4 py-[11px] text-[15px] leading-5 shadow-ui placeholder:text-texto-3 focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:cursor-not-allowed disabled:opacity-70',
-          )}
-        />
+        {assinatura ? (
+          <BotaoAssinar
+            assinatura={assinatura}
+            desabilitado={desabilitado}
+            audio={false}
+            className="@max-lg:hidden @lg:order-1"
+          />
+        ) : null}
+        <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
+          <SeletorEmoji aoEscolher={inserirEmoji} desabilitado={desabilitado} aoFecharFocar={() => area.current?.focus()} />
+          <textarea
+            ref={area}
+            rows={1}
+            value={texto}
+            disabled={desabilitado}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={aoTeclar}
+            placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : anexo ? 'Adicionar legenda' : 'Digite uma mensagem'}
+            aria-label={anexo ? 'Legenda' : 'Mensagem'}
+            maxLength={anexo ? LIMITE_LEGENDA : undefined}
+            aria-invalid={legendaGrande || undefined}
+            aria-describedby={mostrarContador ? 'contador-legenda' : undefined}
+            className={cn(
+              'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] pl-0.5 pr-3 text-[15px] leading-5 placeholder:text-texto-3 focus-visible:outline-none disabled:cursor-not-allowed pointer-coarse:text-base',
+              '@lg:order-2 @lg:rounded-[22px] @lg:border @lg:border-transparent @lg:bg-superficie @lg:px-4 @lg:shadow-ui @lg:focus-visible:border-primaria @lg:focus-visible:ring-3 @lg:focus-visible:ring-primaria/15 @lg:disabled:opacity-70',
+            )}
+          />
+        </div>
         {podeEnviar ? (
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center @lg:order-3">
             <Button
               tamanho="icone"
               aria-label="Enviar"
               onClick={enviar}
               disabled={desabilitado || legendaGrande}
               onContextMenu={(e) => {
-                if (!aoAgendar) return
+                // Na caixa estreita o agendamento fica no "+" (a seta ao lado do enviar some).
+                if (!aoAgendar || !setaAgendar.current?.offsetParent) return
                 e.preventDefault()
                 setMenuAberto(true)
               }}
-              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && 'rounded-r-none')}
+              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && '@lg:rounded-r-none')}
             >
               <SendHorizontal />
             </Button>
@@ -279,10 +336,11 @@ export function CaixaEnvio({
               <Menu open={menuAberto} onOpenChange={setMenuAberto}>
                 <MenuTrigger asChild>
                   <Button
+                    ref={setaAgendar}
                     tamanho="icone"
                     aria-label="Mais opções de envio"
                     disabled={desabilitado || legendaGrande}
-                    className="h-11 w-8 rounded-l-none rounded-r-full border-l border-sobre-primaria/25 pointer-coarse:w-9 [&_svg]:size-4"
+                    className="h-11 w-8 rounded-l-none rounded-r-full border-l border-sobre-primaria/25 @max-lg:hidden pointer-coarse:w-9 [&_svg]:size-4"
                   >
                     <ChevronUp />
                   </Button>
@@ -302,7 +360,7 @@ export function CaixaEnvio({
             aria-label="Gravar áudio"
             disabled={desabilitado || gravador.estado === 'pedindo'}
             onClick={() => void gravador.iniciar()}
-            className="size-11 rounded-full text-texto-2 [&_svg]:size-5"
+            className="size-11 rounded-full text-texto-2 @lg:order-3 [&_svg]:size-5"
           >
             <Mic />
           </Button>
@@ -337,10 +395,12 @@ function BotaoAssinar({
   assinatura,
   desabilitado,
   audio,
+  className,
 }: {
   assinatura: AssinaturaCaixa
   desabilitado?: boolean
   audio: boolean
+  className?: string
 }) {
   const rotulo = audio ? 'Áudio vai sem assinatura' : assinatura.nome ? `Assinar como ${assinatura.nome}` : 'Assinar mensagens'
   return (
@@ -354,6 +414,7 @@ function BotaoAssinar({
         onClick={assinatura.alternar}
         className={cn(
           'size-11 rounded-full text-texto-2 [&_svg]:size-5',
+          className,
           !audio && assinatura.ligado && 'bg-primaria-suave text-primaria-texto hover:bg-primaria-suave hover:text-primaria-texto',
         )}
       >
