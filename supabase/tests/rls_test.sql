@@ -11,9 +11,10 @@ insert into auth.users (id, email) values
 
 select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin.a@example.test', 'Conta A', 'Admin A') as conta_a \gset
 select public.criar_conta('00000000-0000-0000-0000-0000000000b1', 'admin.b@example.test', 'Conta B', 'Admin B') as conta_b \gset
-insert into public.membros (conta_id, usuario_id, papel, nome, email) values
-  (:'conta_a', '00000000-0000-0000-0000-0000000000a2', 'atendente', 'At 1', 'at1.a@example.test'),
-  (:'conta_a', '00000000-0000-0000-0000-0000000000a3', 'atendente', 'At 2', 'at2.a@example.test');
+select id as cargo_atendente from public.cargos where conta_id = :'conta_a' and nome = 'Atendente' \gset
+insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
+  (:'conta_a', '00000000-0000-0000-0000-0000000000a2', :'cargo_atendente', 'At 1', 'at1.a@example.test'),
+  (:'conta_a', '00000000-0000-0000-0000-0000000000a3', :'cargo_atendente', 'At 2', 'at2.a@example.test');
 
 select id as funil_a from public.funis where conta_id = :'conta_a' \gset
 select id as funil_b from public.funis where conta_id = :'conta_b' \gset

@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(51);
 
 -- Conta A: admin (a1), atendente 1 (a2, acesso à conexão Vendas), atendente 2 (a3, sem acesso),
--- supervisor (a4, Vendas com ver_todas). Conta B: admin (b1).
+-- a4 (Vendas, cargo com conversas.ver_todas e sem automacoes.ver). Conta B: admin (b1).
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'admin.a@example.test'),
   ('00000000-0000-0000-0000-0000000000a2', 'at1.a@example.test'),
@@ -12,17 +12,20 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000b1', 'admin.b@example.test');
 select public.criar_conta('00000000-0000-0000-0000-0000000000a1', 'admin.a@example.test', 'Conta A', 'Admin A') as conta_a \gset
 select public.criar_conta('00000000-0000-0000-0000-0000000000b1', 'admin.b@example.test', 'Conta B', 'Admin B') as conta_b \gset
-insert into public.membros (conta_id, usuario_id, papel, nome, email) values
-  (:'conta_a', '00000000-0000-0000-0000-0000000000a2', 'atendente', 'At 1', 'at1.a@example.test'),
-  (:'conta_a', '00000000-0000-0000-0000-0000000000a3', 'atendente', 'At 2', 'at2.a@example.test'),
-  (:'conta_a', '00000000-0000-0000-0000-0000000000a4', 'atendente', 'Sup', 'sup.a@example.test');
+select id as cargo_atendente from public.cargos where conta_id = :'conta_a' and nome = 'Atendente' \gset
+insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
+  (:'conta_a', '00000000-0000-0000-0000-0000000000a2', :'cargo_atendente', 'At 1', 'at1.a@example.test'),
+  (:'conta_a', '00000000-0000-0000-0000-0000000000a3', :'cargo_atendente', 'At 2', 'at2.a@example.test'),
+  (:'conta_a', '00000000-0000-0000-0000-0000000000a4', public.salvar_cargo(:'conta_a', null, 'Atendente + ver todas', array[
+    'mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'leads.ver', 'leads.editar', 'conversas.ver_todas']),
+   'Sup', 'sup.a@example.test');
 select id as funil_a from public.funis where conta_id = :'conta_a' \gset
 insert into public.conexoes (id, conta_id, nome, evolution_url, instancia, funil_entrada_id) values
   ('00000000-0000-0000-0000-00000000c0a1', :'conta_a', 'Vendas', 'https://evo.example.test', 'vendas', :'funil_a');
 insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id)
   values (:'conta_a', '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-00000000c0a1');
-insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id, ver_todas)
-  values (:'conta_a', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-00000000c0a1', true);
+insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id)
+  values (:'conta_a', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-00000000c0a1');
 
 select conversa_id as conv1, lead_id as lead1 from public.registrar_mensagem_recebida(
   '00000000-0000-0000-0000-00000000c0a1', '5511977770001', 'Lead 1', 'X1', false, 'texto', 'oi') \gset
@@ -122,11 +125,11 @@ select throws_ok($$select public.horario_comercial_aberto(public.minha_conta(), 
 select throws_ok($$select public.registrar_mensagem_enviada(gen_random_uuid(), gen_random_uuid(), null, 'texto', 'x')$$, '42501', null,
   'authenticated não executa registrar_mensagem_enviada');
 
--- Supervisor (ver_todas na conexão): vê também o lead 2, atribuído a outro atendente (regra de permissões por número).
+-- a4 (conversas.ver_todas no cargo, atende Vendas): vê também o lead 2, atribuído a outro atendente.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a4","role":"authenticated"}', true);
 select is((select count(*)::int from public.automacao_execucoes), 2, 'ver_todas: vê as execuções dos leads de conversas de outros');
 select is((select count(*)::int from public.automacao_passos), 2, 'ver_todas: vê os passos dos leads de conversas de outros');
-select is((select count(*)::int from public.automacao_versoes), 0, 'ver_todas não dá acesso às versões (só admin)');
+select is((select count(*)::int from public.automacao_versoes), 0, 'ver_todas não dá acesso às versões (só com automacoes.ver)');
 
 -- Admin B: isolamento entre contas
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
