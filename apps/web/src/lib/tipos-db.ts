@@ -827,14 +827,14 @@ isOneToOne: false
                   ]
                 },"notas_internas": {
                   Row: {
-                    "autor_id": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"id": string,"mencoes": string[],"texto": string
+                    "autor_id": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"id": string,"mencoes": (string)[],"texto": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "autor_id"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"id"?: string,"mencoes"?: string[],"texto": string
+                    "autor_id"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"id"?: string,"mencoes"?: (string)[],"texto": string
                   }
                   Update: {
-                    "autor_id"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"id"?: string,"mencoes"?: string[],"texto"?: string
+                    "autor_id"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"id"?: string,"mencoes"?: (string)[],"texto"?: string
                   }
                   Relationships: [
                     {
@@ -992,6 +992,23 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"atribuir_responsavel_conversa":
+{ Args: { "p_conta_id": string,"p_conversa_id": string,"p_so_sem_responsavel"?: boolean,"p_usuario_id": string }; Returns: {
+              "conexao_id": string,
+"conta_id": string,
+"criado_em": string,
+"id": string,
+"lead_id": string,
+"nao_lidas": number,
+"responsavel_id": string | null,
+"ultima_mensagem_em": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "conversas"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "atualizar_dados_lead":
 { Args: { "p_conta_id": string,"p_dados": Json,"p_lead_id": string,"p_usuario_id": string }; Returns: (string)[]
                            },
@@ -1130,11 +1147,6 @@ isOneToOne: false
               "agora_banco": string,"automacao_id": string,"conexao_id": string,"conta_id": string,"conversa_id": string,"esperando": Json,"etapa_referencia": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": Json,"id": string,"iniciado_em": string,"lead_id": string,"no_atual": string,"passo_final_saida": string,"passo_final_status": Database["public"]['Enums']["automacao_passo_status"],"passo_iniciado_id": string,"passo_iniciado_mensagem_id": string,"passo_iniciado_provedor_em": string,"saida": Json,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string,"trava_token": string,"versao_id": string
             }[]
                            },
-"atribuir_responsavel_conversa":
-{ Args: { "p_conta_id": string,"p_conversa_id": string,"p_so_sem_responsavel"?: boolean,"p_usuario_id": string }; Returns: {
-              "conexao_id": string,"conta_id": string,"criado_em": string,"id": string,"lead_id": string,"nao_lidas": number,"responsavel_id": string | null,"ultima_mensagem_em": string | null
-            }[]
-                           },
 "cancelar_troca_email":
 { Args: { "p_usuario_id": string }; Returns: boolean
                            },
@@ -1150,6 +1162,9 @@ isOneToOne: false
 { Args: { "p_agora"?: string,"p_conta_id": string,"p_conversa_id": string,"p_mensagem_id": string }; Returns: {
               "lead_nome": string,"mensagem": string,"periodo_inicio": string,"proxima_abertura": string
             }[]
+                           },
+"conversa_aguardando_resposta":
+{ Args: { "p_conversa_id": string }; Returns: boolean
                            },
 "criar_cargos_padrao":
 { Args: { "p_conta_id": string }; Returns: string
@@ -1198,17 +1213,17 @@ isOneToOne: false
 "iniciar_conversa":
 { Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },
-"membro_ve_conversa":
-{ Args: { "p_conversa_id": string,"p_usuario_id": string }; Returns: boolean
-                           },
-"mencionaveis_da_conversa":
-{ Args: { "p_conta_id": string,"p_conversa_id": string }; Returns: string[]
-                           },
 "marcar_precisa_revisao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
 "mascarar_documento":
 { Args: { "p_documento": string }; Returns: string
+                           },
+"membro_ve_conversa":
+{ Args: { "p_conversa_id": string,"p_usuario_id": string }; Returns: boolean
+                           },
+"mencionaveis_da_conversa":
+{ Args: { "p_conta_id": string,"p_conversa_id": string }; Returns: string[]
                            },
 "mensagem_do_whatsapp":
 { Args: { "p_conexao_id": string,"p_externo_id": string,"p_from_me"?: boolean,"p_telefone"?: string }; Returns: string
@@ -1221,9 +1236,6 @@ isOneToOne: false
                            },
 "parar_execucao":
 { Args: { "p_conta_id": string,"p_execucao_id": string,"p_motivo": string }; Returns: boolean
-                           },
-"preencher_responsavel_dos_leads":
-{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "pausar_automacao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: {
@@ -1252,6 +1264,9 @@ isOneToOne: false
                            },
 "pode_ver_lead":
 { Args: { "p_lead_id": string }; Returns: boolean
+                           },
+"preencher_responsavel_dos_leads":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "previa_citacao":
 { Args: { "p_midia_nome": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: string
@@ -1308,8 +1323,8 @@ isOneToOne: false
             }[]
                            },
 "registrar_nota_interna":
-{ Args: { "p_autor_id": string,"p_conta_id": string,"p_conversa_id": string,"p_mencoes"?: string[],"p_texto": string }; Returns: {
-              "ignoradas": string[],"mencionados": string[],"nota_id": string
+{ Args: { "p_autor_id": string,"p_conta_id": string,"p_conversa_id": string,"p_mencoes"?: (string)[],"p_texto": string }; Returns: {
+              "ignoradas": (string)[],"mencionados": (string)[],"nota_id": string
             }[]
                            },
 "registrar_reacao":
