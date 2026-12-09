@@ -3,7 +3,7 @@ import { act, render as renderBase, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { CaixaEnvio, type NotaCaixa } from './CaixaEnvio'
+import { AVISO_SO_NOTA, CaixaEnvio, type NotaCaixa } from './CaixaEnvio'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -84,6 +84,29 @@ describe('CaixaEnvio: alternador Mensagem | Nota interna', () => {
     await userEvent.type(screen.getByLabelText('Texto da nota'), 'importante{Enter}')
     await act(async () => {})
     expect(screen.getByLabelText('Texto da nota')).toHaveValue('importante')
+  })
+})
+
+describe('CaixaEnvio: cargo que só vê mensagens (soNota)', () => {
+  it('abre direto no modo nota, sem "Mensagem", com o aviso e o placeholder da nota', () => {
+    montar({ soNota: true })
+    expect(screen.queryByRole('group', { name: 'Tipo de envio' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mensagem' })).toBeNull()
+    expect(screen.getByRole('note')).toHaveTextContent(AVISO_SO_NOTA)
+    expect(AVISO_SO_NOTA).toBe('Seu cargo não envia mensagens ao cliente; você pode escrever notas internas.')
+    expect(screen.queryByText('Seu cargo não permite responder.')).toBeNull()
+    const campo = screen.getByLabelText('Texto da nota')
+    expect(campo).toHaveAttribute('placeholder', 'Só a equipe vê — não vai para o cliente')
+    expect(campo.closest('.\\@container')).toHaveClass('bg-nota')
+    expect(screen.getByRole('button', { name: 'Anexar arquivo', hidden: true })).toHaveClass('hidden')
+    expect(screen.queryByRole('button', { name: 'Gravar áudio' })).toBeNull()
+  })
+
+  it('Enter envia a nota (com menção), nunca a mensagem', async () => {
+    const { aoEnviarTexto, aoEnviarNota } = montar({ soNota: true })
+    await userEvent.type(screen.getByLabelText('Texto da nota'), '@br{Enter}ligar amanhã{Enter}')
+    expect(aoEnviarNota).toHaveBeenCalledWith('@Bruna Lima ligar amanhã', ['u2'])
+    expect(aoEnviarTexto).not.toHaveBeenCalled()
   })
 })
 

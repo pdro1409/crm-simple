@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(97);
+select plan(100);
 
 -- Conta A: admin, atendente 1 (acesso à conexão), atendente 2 (sem acesso). Conta B: admin.
 insert into auth.users (id, email) values
@@ -193,15 +193,15 @@ select set_config('request.jwt.claims', '', true);
 \set at2 '00000000-0000-0000-0000-0000000009a3'
 
 select has_column('public', 'leads', 'responsavel_id', 'leads.responsavel_id existe');
-select has_column('public', 'conversa_previas', 'direcao', 'conversa_previas.direcao existe');
+select has_column('public', 'conversa_previas', 'aguardando_resposta', 'conversa_previas.aguardando_resposta existe');
 select fk_ok('public', 'leads', array['conta_id', 'responsavel_id'], 'public', 'membros', array['conta_id', 'usuario_id'],
   'leads.responsavel_id aponta para o membro da mesma conta');
 
 -- Lead 3: chega sem responsável.
 select conversa_id as conv3, lead_id as lead3 from public.registrar_mensagem_recebida(
   :'cx', '5511977770003', 'Lead 3', 'PA5', false, 'texto', 'oi') \gset
-select is((select direcao::text from public.conversa_previas where conversa_id = :'conv3'), 'entrada',
-  'mensagem do lead: prévia com direção entrada (aguardando resposta)');
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv3'), true,
+  'mensagem do lead: aguardando resposta');
 
 -- Automação não define responsável.
 update public.mensagens set criado_em = criado_em - interval '1 minute' where conversa_id = :'conv3';
@@ -211,16 +211,16 @@ select ok(
 );
 select is((select responsavel_id from public.conversas where id = :'conv3'), null, 'automação não define o responsável da conversa');
 select is((select responsavel_id from public.leads where id = :'lead3'), null, 'automação não define o atendente principal');
-select is((select direcao::text from public.conversa_previas where conversa_id = :'conv3'), 'saida',
-  'envio: prévia com direção saída (respondida)');
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv3'), true,
+  'automação não é resposta de pessoa: continua aguardando resposta');
 
 -- Eco do celular (fromMe) não define responsável.
 update public.mensagens set criado_em = criado_em - interval '1 minute' where conversa_id = :'conv3';
 select public.registrar_mensagem_recebida(:'cx', '5511977770003', null, 'PA6', true, 'texto', 'respondi pelo celular') \gset
 select is((select responsavel_id from public.conversas where id = :'conv3'), null, 'mensagem do celular não define responsável');
 select is((select responsavel_id from public.leads where id = :'lead3'), null, 'nem o atendente principal');
-select is((select direcao::text from public.conversa_previas where conversa_id = :'conv3'), 'saida',
-  'eco do celular: prévia com direção saída');
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv3'), false,
+  'eco do celular é resposta de pessoa: respondida');
 
 -- Resposta fora do horário não define responsável.
 select public.salvar_horario_comercial(:'conta_a', '[{"diaSemana":1,"inicio":"08:00","fim":"18:00"}]'::jsonb) as horario \gset
@@ -234,6 +234,14 @@ select isnt(
 );
 select is((select responsavel_id from public.conversas where id = :'conv4'), null, 'fora do horário não define responsável');
 select is((select responsavel_id from public.leads where id = :'lead4'), null, 'fora do horário não define atendente principal');
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv4'), true,
+  'lead escreve e sai a resposta fora do horário: continua aguardando resposta');
+
+-- O lead escreve depois da resposta: volta a aguardar.
+update public.mensagens set criado_em = criado_em - interval '1 minute' where conversa_id = :'conv3';
+select public.registrar_mensagem_recebida(:'cx', '5511977770003', null, 'PA6B', false, 'texto', 'e aí?') \gset
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv3'), true,
+  'lead escreve depois da resposta de pessoa: volta a aguardar resposta');
 
 -- CRM: quem envia vira responsável da conversa e do lead, só quando vazio.
 update public.mensagens set criado_em = criado_em - interval '1 minute' where conversa_id = :'conv3';
@@ -242,6 +250,8 @@ select is((select responsavel_id from public.conversas where id = :'conv3'), :'a
   'envio pelo CRM numa conversa sem responsável: quem enviou vira responsável');
 select is((select responsavel_id from public.leads where id = :'lead3'), :'at1'::uuid,
   'e também atendente principal do lead sem principal');
+select is((select aguardando_resposta from public.conversa_previas where conversa_id = :'conv3'), false,
+  'envio pelo CRM é resposta de pessoa: respondida');
 update public.mensagens set criado_em = criado_em - interval '1 minute' where conversa_id = :'conv3';
 select public.registrar_mensagem_enviada(:'conta_a', :'conv3', :'adm', 'texto', 'admin entrou') \gset
 select is((select responsavel_id from public.conversas where id = :'conv3'), :'at1'::uuid,
@@ -302,7 +312,7 @@ select is((select responsavel_id from public.leads where id = :'lead3'), :'at1':
 -- ---------------------------------------------------------------------------
 -- conv3 volta para o At 1 (ele vê); o At 2 não tem o número.
 update public.conversas set responsavel_id = :'at1', nao_lidas = 2 where id = :'conv3';
-select (c.nao_lidas, c.ultima_mensagem_em, c.responsavel_id, p.previa, p.tipo, p.direcao, l.etapa_id, l.ultima_mensagem_em)::text as antes
+select (c.nao_lidas, c.ultima_mensagem_em, c.responsavel_id, p.previa, p.tipo, p.aguardando_resposta, l.etapa_id, l.ultima_mensagem_em)::text as antes
   from public.conversas c join public.conversa_previas p on p.conversa_id = c.id join public.leads l on l.id = c.lead_id
  where c.id = :'conv3' \gset
 select count(*)::int as msgs_antes from public.mensagens where conversa_id = :'conv3' \gset
@@ -331,7 +341,7 @@ select is(
   'alerta só para os mencionados válidos, sem o próprio autor'
 );
 select is(
-  (select (c.nao_lidas, c.ultima_mensagem_em, c.responsavel_id, p.previa, p.tipo, p.direcao, l.etapa_id, l.ultima_mensagem_em)::text
+  (select (c.nao_lidas, c.ultima_mensagem_em, c.responsavel_id, p.previa, p.tipo, p.aguardando_resposta, l.etapa_id, l.ultima_mensagem_em)::text
      from public.conversas c join public.conversa_previas p on p.conversa_id = c.id join public.leads l on l.id = c.lead_id
     where c.id = :'conv3'),
   :'antes',

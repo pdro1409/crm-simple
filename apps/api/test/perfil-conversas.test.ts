@@ -276,8 +276,14 @@ describe('responsável automático, atendente principal e nota interna', () => {
     const { contaId, conexao, conversa } = await cenario();
     const ana = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
     const bia = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const aguardando = async () =>
+      (await amb.admin.from('conversa_previas').select('aguardando_resposta').eq('conversa_id', conversa.id).single()).data!
+        .aguardando_resposta;
+    expect(await aguardando()).toBe(true);
 
     expect((await amb.api(ana).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'olá' })).status).toBe(201);
+    // Resposta de pessoa pelo CRM: sai de "Aguardando resposta".
+    expect(await aguardando()).toBe(false);
     const depois1 = await amb.admin.from('conversas').select('responsavel_id').eq('id', conversa.id).single();
     const lead1 = await amb.admin.from('leads').select('responsavel_id').eq('id', conversa.lead_id).single();
     expect(depois1.data!.responsavel_id).toBe(ana.id);
@@ -348,5 +354,18 @@ describe('responsável automático, atendente principal e nota interna', () => {
     expect((await amb.api(admin).post(`/api/conversas/${conversa.id}/notas`).send({ texto: '   ' })).status).toBe(422);
     expect((await amb.api(admin).post(`/api/conversas/${conversa.id}/notas`).send({ texto: 'x'.repeat(4001) })).status).toBe(422);
     expect((await amb.api(semNumero).post(`/api/conversas/${conversa.id}/notas`).send({ texto: 'oi' })).status).toBe(404);
+  });
+
+  it('quem tem mensagens.ver sem mensagens.enviar escreve nota, mas não envia ao cliente', async () => {
+    const { contaId, conexao, conversa } = await cenario();
+    const soVe = await amb.criarCargo(contaId, 'Só lê mensagens', ['mensagens.ver']);
+    const leitor = await amb.criarMembro(contaId, soVe, [conexao.id]);
+    const enviosAntes = amb.fake.enviosTexto.length;
+
+    const nota = await amb.api(leitor).post(`/api/conversas/${conversa.id}/notas`).send({ texto: 'cliente pediu retorno' });
+    expect(nota.status).toBe(201);
+    expect(nota.body.nota).toMatchObject({ conversa_id: conversa.id, autor_id: leitor.id, texto: 'cliente pediu retorno' });
+    expect((await amb.api(leitor).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'oi' })).status).toBe(403);
+    expect(amb.fake.enviosTexto.length).toBe(enviosAntes);
   });
 });

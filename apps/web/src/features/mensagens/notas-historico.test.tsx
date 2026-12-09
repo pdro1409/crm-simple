@@ -174,6 +174,21 @@ describe('notas internas no histórico', () => {
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Carlos Dias não vê esta conversa e não foi avisado'))
   })
 
+  it('sem mensagens.enviar: a caixa abre no modo nota, com o aviso, e envia a nota', async () => {
+    h.paginas = [{ itens: [msg('2026-12-08T10:00:00Z')], proximo: null }]
+    h.enviarNota.mockResolvedValue({ nota: nota('n9', '2026-12-08T10:10:00Z'), mencoesIgnoradas: [] })
+    montar(<Historico conversaId="cv" bloqueada={false} podeEnviar={false} leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
+    expect(screen.queryByText('Seu cargo não permite responder.')).toBeNull()
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Seu cargo não envia mensagens ao cliente; você pode escrever notas internas.',
+    )
+    expect(screen.queryByRole('button', { name: 'Mensagem' })).toBeNull()
+    expect(h.modoNota.at(-1)).toBe(true)
+    await userEvent.type(screen.getByLabelText('Texto da nota'), 'retornar amanhã{Enter}')
+    expect(h.enviarNota).toHaveBeenCalledWith({ texto: 'retornar amanhã', mencoes: [] })
+    expect(h.enviar).not.toHaveBeenCalled()
+  })
+
   it('erro ao enviar: aviso de erro e o texto volta', async () => {
     h.paginas = [{ itens: [msg('2026-12-08T10:00:00Z')], proximo: null }]
     const erro = new Error('Muitas requisições')

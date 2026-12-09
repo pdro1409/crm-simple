@@ -63,7 +63,14 @@ export type NotaCaixa = {
   aoEnviar: (texto: string, mencoes: string[]) => void | Promise<unknown>
   /** Avisa a troca de modo (ex.: buscar os mencionáveis só no modo nota). */
   aoMudarModo?: (nota: boolean) => void
+  /**
+   * Cargo com `mensagens.ver` sem `mensagens.enviar`: a caixa abre direto no modo nota, sem "Mensagem", com o aviso
+   * `AVISO_SO_NOTA` acima.
+   */
+  soNota?: boolean
 }
+
+export const AVISO_SO_NOTA = 'Seu cargo não envia mensagens ao cliente; você pode escrever notas internas.'
 
 export function CaixaEnvio({
   aoEnviarTexto,
@@ -97,7 +104,8 @@ export function CaixaEnvio({
 }) {
   const [texto, setTexto] = useState('')
   const [modoNota, setModoNota] = useState(false)
-  const emNota = Boolean(nota) && modoNota
+  const soNota = Boolean(nota?.soNota)
+  const emNota = soNota || (Boolean(nota) && modoNota)
   // Texto da nota separado do da mensagem: trocar de modo nunca manda ao cliente o que era nota.
   const [textoNota, setTextoNota] = useState('')
   const [escolhidas, setEscolhidas] = useState<MencaoEscolhida[]>([])
@@ -159,7 +167,7 @@ export function CaixaEnvio({
   }
 
   function trocarModo(paraNota: boolean) {
-    if (paraNota === emNota) return
+    if (soNota || paraNota === emNota) return
     setModoNota(paraNota)
     setMencao(null)
     nota?.aoMudarModo?.(paraNota)
@@ -337,7 +345,12 @@ export function CaixaEnvio({
 
   return (
     <div className={cn('@container relative border-t', emNota ? 'border-nota-borda bg-nota' : 'border-borda bg-superficie-2')}>
-      {nota ? (
+      {soNota ? (
+        <p role="note" className="flex items-center gap-1.5 px-4 pt-2 text-xs text-nota-texto @max-lg:px-3">
+          <Lock className="size-3.5 shrink-0" aria-hidden />
+          {AVISO_SO_NOTA}
+        </p>
+      ) : nota ? (
         <div className="flex items-center px-3 pt-2 @max-lg:px-2">
           <div role="group" aria-label="Tipo de envio" className={cn('inline-flex rounded-full p-0.5', emNota ? 'bg-nota-borda/50' : 'bg-hover')}>
             <SegmentoModo ativo={!emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(false)}>

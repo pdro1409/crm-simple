@@ -8,7 +8,6 @@ import {
   PanelRight,
   PanelRightClose,
   UserRoundCheck,
-  Lock,
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
@@ -343,7 +342,7 @@ export function Historico({
 }: {
   conversaId: string
   bloqueada: boolean
-  /** `mensagens.enviar`: sem ela, nada de responder, reagir nem reenviar (a caixa vira um aviso). */
+  /** `mensagens.enviar`: sem ela, nada de responder, reagir nem reenviar (a caixa fica só com a nota interna). */
   podeEnviar: boolean
   leadId: string
   nomeLead: string
@@ -371,7 +370,8 @@ export function Historico({
   useNotasTempoReal(conversaId)
   const enviarNota = useEnviarNota(conversaId)
   const [modoNota, setModoNota] = useState(false)
-  const mencionaveis = useMencionaveis(conversaId, euId, modoNota)
+  // Sem `mensagens.enviar` a caixa já abre no modo nota.
+  const mencionaveis = useMencionaveis(conversaId, euId, modoNota || !podeEnviar)
   // "Respondendo a": por conversa (o Historico é remontado ao trocar de conversa, e o estado some).
   const [respondendoA, setRespondendoA] = useState<string | null>(null)
   const [destacada, setDestacada] = useState<string | null>(null)
@@ -596,48 +596,47 @@ export function Historico({
           </div>
         )}
       </div>
-      {podeEnviar ? (
-        <CaixaEnvio
-          desabilitado={Boolean(motivoBloqueio)}
-          motivoDesabilitado={motivoBloqueio}
-          assinatura={assinatura}
-          respondendo={respondendo}
-          aoCancelarResposta={() => setRespondendoA(null)}
-          aoEnviarTexto={(texto) =>
-            enviarEDescer(() =>
-              enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
+      <CaixaEnvio
+        desabilitado={Boolean(motivoBloqueio)}
+        motivoDesabilitado={motivoBloqueio}
+        assinatura={assinatura}
+        respondendo={respondendo}
+        aoCancelarResposta={() => setRespondendoA(null)}
+        aoEnviarTexto={(texto) =>
+          enviarEDescer(() =>
+            enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
+          )
+        }
+        aoEnviarArquivo={(arquivo, tipo, legenda) =>
+          enviarEDescer(() =>
+            enviar({
+              tipo,
+              arquivo,
+              legenda,
+              assinatura: nomeAssinado(assinatura),
+              ...citarNoEnvio(),
+            }),
+          )
+        }
+        aoAgendar={podeEnviar ? ({ texto, quando, anexo }) => criarAgendada.mutateAsync({ texto, quando, anexo }) : undefined}
+        aoEnviarFigurinha={
+          podeEnviar ? (f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() })) : undefined
+        }
+        nota={{
+          soNota: !podeEnviar,
+          mencionaveis,
+          aoMudarModo: setModoNota,
+          aoEnviar: (texto, mencoes) => {
+            pertoDoFim.current = true
+            const envio = enviarNota.mutateAsync({ texto, mencoes })
+            envio.then(
+              (r) => avisarIgnoradas(r.mencoesIgnoradas, membros),
+              (e: unknown) => avisarErro(e),
             )
-          }
-          aoEnviarArquivo={(arquivo, tipo, legenda) =>
-            enviarEDescer(() =>
-              enviar({
-                tipo,
-                arquivo,
-                legenda,
-                assinatura: nomeAssinado(assinatura),
-                ...citarNoEnvio(),
-              }),
-            )
-          }
-          aoAgendar={({ texto, quando, anexo }) => criarAgendada.mutateAsync({ texto, quando, anexo })}
-          aoEnviarFigurinha={(f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() }))}
-          nota={{
-            mencionaveis,
-            aoMudarModo: setModoNota,
-            aoEnviar: (texto, mencoes) => {
-              pertoDoFim.current = true
-              const envio = enviarNota.mutateAsync({ texto, mencoes })
-              envio.then(
-                (r) => avisarIgnoradas(r.mencoesIgnoradas, membros),
-                (e: unknown) => avisarErro(e),
-              )
-              return envio
-            },
-          }}
-        />
-      ) : (
-        <SemEnvio />
-      )}
+            return envio
+          },
+        }}
+      />
     </ProvedorCitacao>
   )
 }
@@ -656,17 +655,4 @@ function avisarIgnoradas(ids: readonly string[], membros: ReadonlyMap<string, { 
     const nome = membros.get(id)?.nome ?? 'Esse membro'
     toast.warning(`${nome} não vê esta conversa e não foi avisado`)
   }
-}
-
-/** No lugar da caixa de envio, para cargo sem `mensagens.enviar`. */
-export function SemEnvio() {
-  return (
-    <div
-      role="status"
-      className="flex min-h-14 shrink-0 items-center justify-center gap-2 border-t border-borda bg-superficie-2 px-4 pb-[env(safe-area-inset-bottom)] text-[13px] text-texto-3"
-    >
-      <Lock className="size-4 shrink-0" aria-hidden />
-      Seu cargo não permite responder.
-    </div>
-  )
 }

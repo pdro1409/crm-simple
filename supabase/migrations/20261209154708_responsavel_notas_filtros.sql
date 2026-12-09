@@ -9,8 +9,9 @@
 --     O responsável da CONVERSA continua como estava: registrar_mensagem_enviada (versão de 20261209082402)
 --     só atribui com origem 'crm' e só quando está vazio; automação, fora do horário (registrar_resposta_fora_horario)
 --     e eco do celular (registrar_mensagem_recebida com p_from_me) nunca atribuem. Nenhuma função de envio muda aqui.
---   * conversa_previas.direcao: direção da última mensagem (filtros "Aguardando resposta" e "Respondidas"),
---     preenchida pelo mesmo trigger que já preenche `tipo`.
+--   * conversa_previas.aguardando_resposta: filtros "Aguardando resposta" e "Respondidas", preenchida pelo mesmo
+--     trigger que já preenche `tipo`. Só mensagem de pessoa (origem 'crm' ou 'celular') conta como resposta:
+--     automação e fora do horário não tiram a conversa de "Aguardando resposta".
 --   * notas_internas: tabela própria, fora de `mensagens`. Assim nada que lê mensagens a enxerga: prévia e tipo
 --     (trigger conversa_previas_tipo), nao_lidas, ultima_mensagem_em, gatilhos de automação (automacao_evento_mensagem),
 --     resposta fora do horário, eco/reconciliação do webhook, reenviar, som de nova mensagem e envio à Evolution.
@@ -144,44 +145,85 @@ grant execute on function public.preencher_responsavel_dos_leads() to service_ro
 select public.preencher_responsavel_dos_leads();
 
 -- ---------------------------------------------------------------------------
--- Direção da última mensagem (filtros "Aguardando resposta" / "Respondidas")
+-- Aguardando resposta (filtros "Aguardando resposta" / "Respondidas")
 -- ---------------------------------------------------------------------------
-alter table public.conversa_previas add column direcao public.mensagem_direcao;
+-- Só mensagem de pessoa é resposta: saída com origem 'crm' (enviada pelo CRM) ou 'celular' (eco do celular).
+-- Automação e fora do horário não contam. Valores:
+--   true  = existe mensagem do lead depois da última mensagem de pessoa (ou o lead escreveu e ninguém respondeu);
+--   false = houve mensagem de pessoa e o lead não escreveu depois dela;
+--   null  = nem uma coisa nem outra (sem mensagens, ou só saídas automáticas sem mensagem do lead).
+alter table public.conversa_previas add column aguardando_resposta boolean;
 
-comment on column public.conversa_previas.direcao is
-  'Direção da mensagem mais recente da conversa (entrada = do lead, aguardando resposta). Preenchida pelo trigger conversa_previas_tipo.';
+comment on column public.conversa_previas.aguardando_resposta is
+  'true = há mensagem do lead depois da última mensagem de pessoa (origem crm ou celular); false = pessoa respondeu e o lead não escreveu depois; null = nenhum dos dois. Automação e fora do horário não contam como resposta. Preenchida pelo trigger conversa_previas_tipo.';
 
--- Mesmo trigger de 20261209145929 (antes de insert ou update da prévia), agora com a direção.
+-- Regra da coluna para uma conversa. Ordem igual à da prévia (criado_em, id). Usa mensagens_conversa_idx.
+create or replace function public.conversa_aguardando_resposta(p_conversa_id uuid)
+returns boolean
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_pessoa_em timestamptz;
+  v_pessoa_id uuid;
+  v_lead_em timestamptz;
+  v_lead_id uuid;
+begin
+  select m.criado_em, m.id into v_pessoa_em, v_pessoa_id
+    from public.mensagens m
+   where m.conversa_id = p_conversa_id
+     and m.direcao = 'saida'
+     and m.origem in ('crm', 'celular')
+   order by m.criado_em desc, m.id desc
+   limit 1;
+
+  select m.criado_em, m.id into v_lead_em, v_lead_id
+    from public.mensagens m
+   where m.conversa_id = p_conversa_id
+     and m.direcao = 'entrada'
+   order by m.criado_em desc, m.id desc
+   limit 1;
+
+  if v_lead_id is null then
+    return case when v_pessoa_id is null then null else false end;
+  end if;
+  if v_pessoa_id is null then
+    return true;
+  end if;
+  return (v_lead_em, v_lead_id) > (v_pessoa_em, v_pessoa_id);
+end;
+$$;
+
+revoke all on function public.conversa_aguardando_resposta(uuid) from public, anon, authenticated;
+-- service_role: o trigger roda com o papel de quem grava a prévia (funções security definer ou a API).
+grant execute on function public.conversa_aguardando_resposta(uuid) to service_role;
+
+-- Mesmo trigger de 20261209145929 (antes de insert ou update da prévia), agora com aguardando_resposta.
 create or replace function public.conversa_previa_tipo()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  select m.tipo, m.direcao into new.tipo, new.direcao
+  select m.tipo into new.tipo
     from public.mensagens m
    where m.conversa_id = new.conversa_id
    order by m.criado_em desc, m.id desc
    limit 1;
+  new.aguardando_resposta := public.conversa_aguardando_resposta(new.conversa_id);
   return new;
 end;
 $$;
 
 revoke all on function public.conversa_previa_tipo() from public, anon, authenticated;
 
+-- Prévias que já existem. Não dispara o trigger (só muda aguardando_resposta).
 update public.conversa_previas p
-   set direcao = (
-     select m.direcao
-       from public.mensagens m
-      where m.conversa_id = p.conversa_id
-      order by m.criado_em desc, m.id desc
-      limit 1
-   )
- where p.direcao is null
-   and exists (select 1 from public.mensagens m where m.conversa_id = p.conversa_id);
+   set aguardando_resposta = public.conversa_aguardando_resposta(p.conversa_id);
 
--- Sem índice em direcao: a lista parte de conversas (conta, ordem pela última mensagem) e chega à prévia pela PK;
--- direcao tem dois valores, e indexá-la tiraria o update HOT da prévia, que muda a cada mensagem.
+-- Sem índice em aguardando_resposta: a lista parte de conversas (conta, ordem pela última mensagem) e chega à prévia
+-- pela PK; a coluna tem três valores, e indexá-la tiraria o update HOT da prévia, que muda a cada mensagem.
 
 -- ---------------------------------------------------------------------------
 -- Notas internas

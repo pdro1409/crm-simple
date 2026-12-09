@@ -20,7 +20,7 @@ const F = (over: Partial<FiltrosInbox>): FiltrosInbox => ({ ...FILTROS_INICIAIS,
 
 class Fake implements ConsultaFiltravel<Fake> {
   chamadas: [string, ...unknown[]][] = []
-  eq(c: string, v: string) {
+  eq(c: string, v: string | boolean) {
     this.chamadas.push(['eq', c, v])
     return this
   }
@@ -88,10 +88,10 @@ describe('aplicarFiltrosConversas', () => {
   it('status: não lidas, aguardando e respondidas', () => {
     expect(aplicarFiltrosConversas(new Fake(), F({ status: 'nao_lidas' }), 'u1').chamadas).toEqual([['gt', 'nao_lidas', 0]])
     expect(aplicarFiltrosConversas(new Fake(), F({ status: 'aguardando' }), 'u1').chamadas).toEqual([
-      ['eq', 'previas.direcao', 'entrada'],
+      ['eq', 'previas.aguardando_resposta', true],
     ])
     expect(aplicarFiltrosConversas(new Fake(), F({ status: 'respondidas' }), 'u1').chamadas).toEqual([
-      ['eq', 'previas.direcao', 'saida'],
+      ['eq', 'previas.aguardando_resposta', false],
     ])
   })
 
@@ -133,7 +133,7 @@ describe('aplicarFiltrosConversas', () => {
     expect(q.chamadas).toEqual([
       ['eq', 'responsavel_id', 'u1'],
       ['in', 'lead.etapa_id', [U1]],
-      ['eq', 'previas.direcao', 'entrada'],
+      ['eq', 'previas.aguardando_resposta', true],
       ['in', 'lead.filtro.tag_id', [U2]],
       ['or', 'nome.ilike.*Ana*,email.ilike.*ana*', { referencedTable: 'lead' }],
     ])
@@ -188,12 +188,12 @@ describe('selectConversas', () => {
     expect(selectConversas(FILTROS_INICIAIS)).not.toContain('filtro:')
     expect(selectConversas(F({ tags: [U1] }))).toContain('filtro:lead_tags!inner(tag_id)')
   })
-  it('lê a prévia de conversa_previas; !inner só com filtro de direção', () => {
+  it('lê a prévia de conversa_previas; !inner só com filtro de resposta', () => {
     expect(selectConversas(FILTROS_INICIAIS)).toContain('previas:conversa_previas(previa, tipo)')
     expect(selectConversas(FILTROS_INICIAIS)).not.toContain('ultima_mensagem_previa')
     expect(selectConversas(F({ status: 'nao_lidas' }))).not.toContain('!inner(previa')
-    expect(selectConversas(F({ status: 'aguardando' }))).toContain('previas:conversa_previas!inner(previa, tipo, direcao)')
-    expect(selectConversas(F({ status: 'respondidas' }))).toContain('previas:conversa_previas!inner(previa, tipo, direcao)')
+    expect(selectConversas(F({ status: 'aguardando' }))).toContain('previas:conversa_previas!inner(previa, tipo, aguardando_resposta)')
+    expect(selectConversas(F({ status: 'respondidas' }))).toContain('previas:conversa_previas!inner(previa, tipo, aguardando_resposta)')
   })
   it('traz o atendente principal do lead', () => {
     expect(selectConversas(FILTROS_INICIAIS)).toMatch(/lead:leads!inner\([^)]*responsavel_id/)

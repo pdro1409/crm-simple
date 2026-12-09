@@ -276,7 +276,7 @@ export function partesBuscaLead(busca: string, documentoLeadId?: string | null):
 
 /** Interface mínima do builder do supabase-js usada pelos filtros (facilita teste). */
 export interface ConsultaFiltravel<Q> {
-  eq(coluna: string, valor: string): Q
+  eq(coluna: string, valor: string | boolean): Q
   is(coluna: string, valor: null): Q
   in(coluna: string, valores: readonly string[]): Q
   gt(coluna: string, valor: number | string): Q
@@ -311,8 +311,9 @@ export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
   if (filtros.etapas.length) q = q.in('lead.etapa_id', filtros.etapas)
 
   if (filtros.status === 'nao_lidas') q = q.gt('nao_lidas', 0)
-  else if (filtros.status === 'aguardando') q = q.eq('previas.direcao', 'entrada')
-  else if (filtros.status === 'respondidas') q = q.eq('previas.direcao', 'saida')
+  // Só mensagem de pessoa (CRM ou celular) é resposta; automação e fora do horário não contam (coluna do banco).
+  else if (filtros.status === 'aguardando') q = q.eq('previas.aguardando_resposta', true)
+  else if (filtros.status === 'respondidas') q = q.eq('previas.aguardando_resposta', false)
 
   const { desde, ate } = intervaloPeriodo(filtros, agora)
   if (desde) q = q.gte('ultima_mensagem_em', desde)
@@ -326,18 +327,18 @@ export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
   return q
 }
 
-function filtraDirecao(f: Pick<FiltrosInbox, 'status'>): boolean {
+function filtraResposta(f: Pick<FiltrosInbox, 'status'>): boolean {
   return f.status === 'aguardando' || f.status === 'respondidas'
 }
 
 /**
  * Select das conversas (com a prévia de `conversa_previas`). O embed `filtro` só existe com filtro por tag; a prévia
- * vira `!inner` só com filtro de direção (sem prévia, a conversa não tem mensagem e não entra).
+ * vira `!inner` só com filtro de resposta (sem prévia, a conversa não tem mensagem e não entra).
  */
 export function selectConversas(filtros: Pick<FiltrosInbox, 'tags' | 'status'>): string {
   const comTag = filtros.tags.length > 0
   const lead = `id, nome, telefone, foto_path, etapa_id, responsavel_id, aniversario_dia, aniversario_mes, lead_tags(tag_id)${comTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
-  const previa = filtraDirecao(filtros) ? 'previas:conversa_previas!inner(previa, tipo, direcao)' : EMBED_PREVIA
+  const previa = filtraResposta(filtros) ? 'previas:conversa_previas!inner(previa, tipo, aguardando_resposta)' : EMBED_PREVIA
   return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ${previa}, lead:leads!inner(${lead})`
 }
 

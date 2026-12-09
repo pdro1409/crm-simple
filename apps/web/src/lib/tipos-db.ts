@@ -379,14 +379,14 @@ isOneToOne: false
                   ]
                 },"conversa_previas": {
                   Row: {
-                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"direcao": Database["public"]['Enums']["mensagem_direcao"] | null,"previa": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"] | null
+                    "aguardando_resposta": boolean | null,"atualizado_em": string,"conta_id": string,"conversa_id": string,"previa": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"] | null,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
+                    "aguardando_resposta"?: boolean | null,"atualizado_em"?: string,"conta_id": string,"conversa_id": string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Update: {
-                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"] | null,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
+                    "aguardando_resposta"?: boolean | null,"atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Relationships: [
                     {
