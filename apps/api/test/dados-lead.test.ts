@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Ambiente, mensagemTexto, type Usuario } from './ambiente.js';
 
-const CPF = '52998224725';
-const CPF_FORMATADO = '529.982.247-25';
+const CPF = '38471926555';
+const CPF_FORMATADO = '384.719.265-55';
 const CNPJ = '11222333000181';
 
 describe('dados do lead (ficha)', () => {
@@ -21,9 +21,9 @@ describe('dados do lead (ficha)', () => {
     await amb.webhook(webhook, mensagemTexto('5511987650001', 'oi'));
     await amb.webhook(webhook, mensagemTexto('5511987650002', 'oi'));
     const { data: leads } = await amb.admin.from('leads').select('id, telefone').eq('conta_id', contaId).order('telefone');
-    const comAcesso = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
-    const semAcesso = await amb.criarMembro(contaId, 'atendente');
-    return { admin, contaId, funil, lead1: leads![0]!.id, lead2: leads![1]!.id, comAcesso, semAcesso };
+    const comAcesso = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const semAcesso = await amb.criarMembro(contaId, 'Atendente');
+    return { admin, contaId, funil, conexao, lead1: leads![0]!.id, lead2: leads![1]!.id, comAcesso, semAcesso };
   }
 
   async function eventos(leadId: string) {
@@ -57,7 +57,7 @@ describe('dados do lead (ficha)', () => {
       aniversario_dia: 12,
       aniversario_mes: 3,
       aniversario_ano: 1990,
-      documento_mascarado: '***.982.247-**',
+      documento_mascarado: '***.***.***-55',
       cep: '01310100',
       uf: 'SP',
     });
@@ -78,7 +78,7 @@ describe('dados do lead (ficha)', () => {
   it('valida os campos (422) e não grava nada', async () => {
     const { lead1, admin } = await cenario();
     const casos = [
-      { documento: '529.982.247-24' },
+      { documento: '384.719.265-54' },
       { documento: '123' },
       { email: 'sem-arroba' },
       { aniversario: { dia: 29, mes: 2, ano: 2023 } },
@@ -110,7 +110,19 @@ describe('dados do lead (ficha)', () => {
     expect((await amb.api(admin).patch(`/api/leads/${lead1}`).send({ documento: CPF })).status).toBe(200);
 
     const cnpj = await amb.api(admin).patch(`/api/leads/${lead2}`).send({ documento: CNPJ });
-    expect(cnpj.body.documento_mascarado).toBe('**.222.333/****-**');
+    expect(cnpj.body.documento_mascarado).toBe('**.***.***/****-81');
+  });
+
+  it('409 documento_duplicado não revela o leadId de lead que o membro não vê', async () => {
+    const { lead1, lead2, admin, comAcesso } = await cenario();
+    expect((await amb.api(admin).patch(`/api/leads/${lead1}`).send({ documento: CPF })).status).toBe(200);
+    // A conversa do lead1 passa a ser do admin: o atendente deixa de vê-la.
+    await amb.admin.from('conversas').update({ responsavel_id: admin.id }).eq('lead_id', lead1);
+
+    const r = await amb.api(comAcesso).patch(`/api/leads/${lead2}`).send({ documento: CPF });
+    expect(r.status).toBe(409);
+    expect(r.body.erro.codigo).toBe('documento_duplicado');
+    expect(r.body).not.toHaveProperty('leadId');
   });
 
   it('revelar devolve o número inteiro e registra o evento sem o número', async () => {
@@ -129,36 +141,81 @@ describe('dados do lead (ficha)', () => {
     expect((await amb.api(comAcesso).post(`/api/leads/${lead2}/documento/revelar`)).status).toBe(404);
   });
 
-  it('busca por documento devolve só o id, e só de lead visível', async () => {
+  it('busca por documento devolve só o id, e só de lead visível; registra quem buscou sem o número', async () => {
     const { lead1, admin, comAcesso, semAcesso } = await cenario();
     await amb.api(admin).patch(`/api/leads/${lead1}`).send({ documento: CPF });
+    const antes = (await eventos(lead1)).length;
 
     const r = await amb.api(comAcesso).post('/api/leads/busca-documento').send({ documento: CPF_FORMATADO });
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ leadId: lead1 });
+    const evs = await eventos(lead1);
+    expect(evs).toHaveLength(antes + 1);
+    expect(evs.at(-1)).toMatchObject({ tipo: 'documento_buscado', campo: 'cpf', usuario_id: comAcesso.id });
+    expect(JSON.stringify(evs)).not.toContain(CPF);
+
+    // Quem não vê o lead não acha nada e não deixa evento.
     expect((await amb.api(semAcesso).post('/api/leads/busca-documento').send({ documento: CPF })).body).toEqual({ leadId: null });
+    expect(await eventos(lead1)).toHaveLength(antes + 1);
     expect((await amb.api(admin).post('/api/leads/busca-documento').send({ documento: '11144477735' })).body).toEqual({ leadId: null });
     expect((await amb.api(admin).post('/api/leads/busca-documento').send({ documento: '123' })).status).toBe(422);
   });
 
-  it('pela RLS, o front não lê o documento, só a máscara', async () => {
+  it('pela RLS, o front não lê nem filtra pelo documento, só vê a máscara', async () => {
     const { lead1, admin } = await cenario();
     await amb.api(admin).patch(`/api/leads/${lead1}`).send({ documento: CPF });
     const cliente = amb.clienteDe(admin);
-    const proibido = await cliente.from('leads').select('id, documento').eq('id', lead1);
-    expect(proibido.error?.code).toBe('42501');
-    const tudo = await cliente.from('leads').select('*').eq('id', lead1);
-    expect(tudo.error?.code).toBe('42501');
-    const mascara = await cliente.from('leads').select('id, documento_mascarado').eq('id', lead1).single();
-    expect(mascara.data?.documento_mascarado).toBe('***.982.247-**');
-    // Filtro pela coluna também é negado (nada de adivinhar o CPF pelo PostgREST).
+    // A coluna não existe mais em leads: nem select nem filtro por ela.
+    const coluna = await cliente.from('leads').select('id, documento').eq('id', lead1);
+    expect(coluna.error?.code).toBe('42703');
     const filtro = await cliente.from('leads').select('id').eq('documento', CPF);
-    expect(filtro.error?.code).toBe('42501');
+    expect(filtro.error?.code).toBe('42703');
+    // select * funciona e só traz a máscara.
+    const tudo = await cliente.from('leads').select('*').eq('id', lead1).single();
+    expect(tudo.error).toBeNull();
+    expect(tudo.data).not.toHaveProperty('documento');
+    expect(tudo.data?.documento_mascarado).toBe('***.***.***-55');
+    expect(JSON.stringify(tudo.data)).not.toContain(CPF);
+    // A tabela do número não tem grant para o front.
+    const tabela = await cliente.from('lead_documentos').select('*');
+    expect(tabela.error?.code).toBe('42501');
 
     const mover = await amb.api(admin).post(`/api/leads/${lead1}/mover`).send({
       etapaId: (await amb.admin.from('leads').select('etapa_id').eq('id', lead1).single()).data!.etapa_id,
     });
-    expect(mover.body).not.toHaveProperty('documento');
+    expect(JSON.stringify(mover.body)).not.toContain(CPF);
+  });
+
+  it('cargo sem leads.editar não edita a ficha, não revela o documento nem escreve anotação (403)', async () => {
+    const { contaId, conexao, lead1, admin } = await cenario();
+    await amb.api(admin).patch(`/api/leads/${lead1}`).send({ documento: CPF });
+    const cargo = await amb.criarCargo(contaId, 'Só leitura', ['mensagens.ver', 'leads.ver']);
+    const leitor = await amb.criarMembro(contaId, cargo, [conexao.id]);
+    const api = amb.api(leitor);
+    expect((await api.patch(`/api/leads/${lead1}`).send({ email: 'x@example.test' })).status).toBe(403);
+    expect((await api.post(`/api/leads/${lead1}/documento/revelar`)).status).toBe(403);
+    expect((await api.post(`/api/leads/${lead1}/telefones`).send({ numero: '11 3333-4444' })).status).toBe(403);
+    expect((await api.post(`/api/leads/${lead1}/anotacoes`).send({ texto: 'x' })).status).toBe(403);
+    // Buscar pelo documento continua liberado para quem vê leads.
+    expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).body).toEqual({ leadId: lead1 });
+  });
+
+  it('PATCH com documento entra no limite de documento; sem documento não conta', async () => {
+    const outro = new Ambiente({ limites: { documentoPorMinuto: 1 } });
+    try {
+      const { admin, contaId, funil } = await outro.criarConta();
+      const { webhook } = await outro.criarConexao(admin, funil.id);
+      await outro.webhook(webhook, mensagemTexto('5511987650001', 'oi'));
+      const { data: lead } = await outro.admin.from('leads').select('id').eq('conta_id', contaId).single();
+      const api = outro.api(admin);
+      expect((await api.patch(`/api/leads/${lead!.id}`).send({ email: 'a@example.test' })).status).toBe(200);
+      expect((await api.patch(`/api/leads/${lead!.id}`).send({ documento: CPF })).status).toBe(200);
+      expect((await api.patch(`/api/leads/${lead!.id}`).send({ documento: CNPJ })).status).toBe(429);
+      expect((await api.post('/api/leads/busca-documento').send({ documento: CPF })).status).toBe(429);
+      expect((await api.patch(`/api/leads/${lead!.id}`).send({ email: 'b@example.test' })).status).toBe(200);
+    } finally {
+      await outro.limpar();
+    }
   });
 
   it('quem não vê a conversa do lead não edita a ficha (404)', async () => {
@@ -194,7 +251,7 @@ describe('dados do lead (ficha)', () => {
   it('anotações: autor edita e apaga; admin apaga a de outro mas não edita; outro atendente não mexe', async () => {
     const { contaId, lead1, admin, comAcesso } = await cenario();
     const conexao = (await amb.admin.from('conexoes').select('id').eq('conta_id', contaId).single()).data!.id;
-    const colega: Usuario = await amb.criarMembro(contaId, 'atendente', [conexao]);
+    const colega: Usuario = await amb.criarMembro(contaId, 'Atendente', [conexao]);
 
     const nota = await amb.api(comAcesso).post(`/api/leads/${lead1}/anotacoes`).send({ texto: '  Prefere contato à tarde.  ' });
     expect(nota.status).toBe(201);

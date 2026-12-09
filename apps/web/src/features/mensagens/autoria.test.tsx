@@ -157,7 +157,7 @@ describe('agrupamento por autor no histórico', () => {
     ])
   })
   const renderHistorico = () =>
-    comQuery(<Historico conversaId="cv" bloqueada={false} leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
+    comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
   const autorDa = (m: MensagemVista) =>
     within(document.querySelector<HTMLElement>(`[data-mensagem-id="${m.id}"]`)!).queryByTestId('autor-bolha')?.textContent ?? null
 

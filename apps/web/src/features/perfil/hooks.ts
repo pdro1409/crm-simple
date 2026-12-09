@@ -1,13 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, avisarErro } from '@/lib/api'
-import type { Papel } from '@/lib/tipos'
 
 /** `GET /api/eu/perfil`. `assinatura` é o nome efetivo (nome da assinatura ou, vazio, o nome). */
 export type Perfil = {
   usuarioId: string
   contaId: string
-  papel: Papel
+  cargo: { id: string; nome: string; acessoTotal: boolean }
   nome: string
   nomeAssinatura: string | null
   assinatura: string

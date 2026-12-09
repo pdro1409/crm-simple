@@ -6,26 +6,32 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { mensagemDeErro } from '@/lib/api'
 import { dataHora } from '@/lib/formato'
 import type { LeadAnotacao } from '@/lib/tipos'
-import { useEuObrigatorio } from '../auth/sessao'
+import { pode, useEuObrigatorio, usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
 import { useAnotacoesLead, useApagarAnotacao, useSalvarAnotacao } from './hooks'
 
 const LIMITE = 5000
 
-/** Anotações internas do lead, a mais recente no topo. O autor edita e apaga a sua; o admin apaga qualquer uma. */
+/**
+ * Anotações internas do lead, a mais recente no topo. Escrever, editar e apagar exigem `leads.editar`;
+ * o autor edita e apaga a sua; o cargo com acesso total apaga qualquer uma.
+ */
 export function BlocoAnotacoes({ leadId }: { leadId: string }) {
+  const podeEditar = usePode('leads.editar')
   const anotacoes = useAnotacoesLead(leadId)
   const lista = anotacoes.data ?? []
   return (
     <BlocoRecolhivel titulo="Anotações" extra={lista.length > 0 ? lista.length : undefined}>
       <div className="flex flex-col gap-3">
-        <NovaAnotacao leadId={leadId} />
+        {podeEditar ? <NovaAnotacao leadId={leadId} /> : null}
         {anotacoes.isPending ? (
           <Skeleton className="h-12" />
         ) : anotacoes.isError ? (
           <p className="text-[13px] text-texto-3">Não foi possível carregar as anotações.</p>
-        ) : lista.length === 0 ? null : (
+        ) : lista.length === 0 ? (
+          podeEditar ? null : <p className="text-[13px] text-texto-3">Sem anotações.</p>
+        ) : (
           <ul className="flex flex-col gap-2.5">
             {lista.map((a) => (
               <ItemAnotacao key={a.id} anotacao={a} />
@@ -112,8 +118,10 @@ function ItemAnotacao({ anotacao: a }: { anotacao: LeadAnotacao }) {
   const salvar = useSalvarAnotacao()
   const apagar = useApagarAnotacao()
 
+  const podeEditar = pode(eu, 'leads.editar')
   const minha = a.autor_id === eu.usuarioId
-  const podeApagar = minha || eu.papel === 'admin'
+  const podeEditarEsta = podeEditar && minha
+  const podeApagar = podeEditar && (minha || eu.cargo.acessoTotal)
   const autor = minha ? 'Você' : a.autor_id ? (membros.get(a.autor_id)?.nome ?? 'Ex-atendente') : 'Ex-atendente'
 
   function salvarEdicao(e?: FormEvent) {
@@ -186,9 +194,9 @@ function ItemAnotacao({ anotacao: a }: { anotacao: LeadAnotacao }) {
       ) : (
         <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-5 text-texto">{a.texto}</p>
       )}
-      {!editando && (minha || podeApagar) ? (
+      {!editando && (podeEditarEsta || podeApagar) ? (
         <div className="-mb-1 mt-1 flex gap-1">
-          {minha ? (
+          {podeEditarEsta ? (
             <Button
               variant="link"
               tamanho="sm"

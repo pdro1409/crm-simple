@@ -31,7 +31,7 @@ describe('SessaoProvider', () => {
     h.get.mockResolvedValue({
       usuarioId: 'u1',
       contaId: 'ct',
-      papel: 'atendente',
+      cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false },
       nome: 'Ana',
       nomeAssinatura: null,
       assinatura: 'Ana',

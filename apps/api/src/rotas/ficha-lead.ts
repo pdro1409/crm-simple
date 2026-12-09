@@ -1,20 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { leadVisivel } from '../acesso.js';
-import { membroDe } from '../auth.js';
+import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
-import { ok, talvez, type Linha } from '../db/cliente.js';
+import { ok, talvez } from '../db/cliente.js';
 import { digitos, documentoValido, normalizarTelefoneExtra, tipoDocumento } from '../documento.js';
 import { ErroApi, erroDoBanco, naoEncontrado } from '../erros.js';
 import { idDe, validar } from '../validacao.js';
-
-/** Lead sem o documento inteiro: é o que pode sair para o front (que lê `documento_mascarado`). */
-export type LeadPublico = Omit<Linha<'leads'>, 'documento'>;
-
-export function leadPublico(lead: Linha<'leads'>): LeadPublico {
-  const { documento: _documento, ...resto } = lead;
-  return resto;
-}
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
@@ -99,9 +91,10 @@ const corpoBuscaDocumento = z
   })
   .strict();
 
-function documentoDuplicado(documento: string, leadId: string): ErroApi {
+/** 409 `documento_duplicado`. `leadId` só vai quando o membro vê aquele lead (senão revelaria um lead oculto). */
+function documentoDuplicado(documento: string, leadId: string | null): ErroApi {
   return new ErroApi(409, 'documento_duplicado', `Já existe um lead com este ${tipoDocumento(documento)}.`, {
-    extra: { leadId },
+    extra: leadId ? { leadId } : undefined,
   });
 }
 
@@ -122,41 +115,58 @@ function dadosParaBanco(c: z.infer<typeof corpoDados>): Record<string, string | 
 export function rotasFichaLead(deps: Deps): Router {
   const r = Router();
 
+  /** Lead da conta com este documento (em `lead_documentos`, que só a service role lê). */
   async function leadComDocumento(contaId: string, documento: string, excetoId?: string): Promise<string | null> {
-    let q = deps.supabase.from('leads').select('id').eq('conta_id', contaId).eq('documento', documento);
-    if (excetoId) q = q.neq('id', excetoId);
-    return talvez(await q.maybeSingle())?.id ?? null;
+    let q = deps.supabase.from('lead_documentos').select('lead_id').eq('conta_id', contaId).eq('documento', documento);
+    if (excetoId) q = q.neq('lead_id', excetoId);
+    return talvez(await q.maybeSingle())?.lead_id ?? null;
   }
 
-  /** Busca por CPF/CNPJ: devolve só o id do lead, e só se o membro o vê. Nunca o número. */
-  r.post('/leads/busca-documento', async (req, res) => {
-    const membro = membroDe(res);
-    const { documento } = validar(corpoBuscaDocumento, req.body);
-    const id = await leadComDocumento(membro.contaId, documento);
-    if (!id) {
-      res.json({ leadId: null });
-      return;
-    }
+  /** O lead, se o membro o vê; senão null (sem distinguir de "não existe"). */
+  async function seVisivel(membro: Membro, leadId: string): Promise<string | null> {
     try {
-      await leadVisivel(deps, membro, id);
-      res.json({ leadId: id });
+      return (await leadVisivel(deps, membro, leadId)).id;
     } catch (e) {
-      if (e instanceof ErroApi && e.status === 404) {
-        res.json({ leadId: null });
-        return;
-      }
+      if (e instanceof ErroApi && e.status === 404) return null;
       throw e;
     }
+  }
+
+  /**
+   * Busca por CPF/CNPJ: devolve só o id do lead, e só se o membro o vê. Nunca o número. Achou: grava
+   * "buscou pelo CPF" no histórico do lead (sem o valor).
+   */
+  r.post('/leads/busca-documento', exigir('mensagens.ver', 'funil.ver', 'leads.ver'), async (req, res) => {
+    const membro = membroDe(res);
+    const { documento } = validar(corpoBuscaDocumento, req.body);
+    const achado = await leadComDocumento(membro.contaId, documento);
+    const id = achado ? await seVisivel(membro, achado) : null;
+    if (id) {
+      ok(
+        await deps.supabase.rpc('registrar_evento_lead', {
+          p_conta_id: membro.contaId,
+          p_lead_id: id,
+          p_usuario_id: membro.usuarioId,
+          p_tipo: 'documento_buscado',
+          p_campo: documento.length === 14 ? 'cnpj' : 'cpf',
+        }),
+      );
+    }
+    res.json({ leadId: id });
   });
 
-  /** Campos parciais da ficha. Cada campo alterado vira um evento no histórico. */
-  r.patch('/leads/:id', async (req, res) => {
+  /** Campos parciais da ficha (`leads.editar`). Cada campo alterado vira um evento no histórico. */
+  r.patch('/leads/:id', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const corpo = validar(corpoDados, req.body);
+    const duplicado = async (documento: string) => {
+      const outro = await leadComDocumento(membro.contaId, documento, lead.id);
+      return outro ? documentoDuplicado(documento, await seVisivel(membro, outro)) : null;
+    };
     if (corpo.documento) {
-      const outro = await leadComDocumento(membro.contaId, corpo.documento, lead.id);
-      if (outro) throw documentoDuplicado(corpo.documento, outro);
+      const erro = await duplicado(corpo.documento);
+      if (erro) throw erro;
     }
     const r1 = await deps.supabase.rpc('atualizar_dados_lead', {
       p_conta_id: membro.contaId,
@@ -166,20 +176,23 @@ export function rotasFichaLead(deps: Deps): Router {
     });
     if (r1.error) {
       // Corrida: outro lead recebeu o mesmo documento entre a checagem e a gravação.
-      if (r1.error.code === '23505' && corpo.documento && r1.error.message?.includes('leads_documento_unico')) {
-        const outro = await leadComDocumento(membro.contaId, corpo.documento, lead.id);
-        if (outro) throw documentoDuplicado(corpo.documento, outro);
+      if (r1.error.code === '23505' && corpo.documento && r1.error.message?.includes('lead_documentos_documento_unico')) {
+        const erro = await duplicado(corpo.documento);
+        if (erro) throw erro;
       }
       throw erroDoBanco(r1.error);
     }
     const atualizado = ok(
       await deps.supabase.from('leads').select('*').eq('id', lead.id).eq('conta_id', membro.contaId).single(),
     );
-    res.json(leadPublico(atualizado));
+    res.json(atualizado);
   });
 
-  /** Único caminho para o documento inteiro. Registra "revelou o CPF" no histórico. */
-  r.post('/leads/:id/documento/revelar', async (req, res) => {
+  /**
+   * Único caminho para o documento inteiro. Registra "revelou o CPF" no histórico. Não há chave própria para o
+   * documento no catálogo de cargos: vale `leads.editar` (quem edita o CPF também o vê).
+   */
+  r.post('/leads/:id/documento/revelar', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const documento = talvez(
@@ -210,7 +223,7 @@ export function rotasFichaLead(deps: Deps): Router {
 
   const msgTelefoneRepetido = { '23505': 'Este telefone já está na ficha.' };
 
-  r.post('/leads/:id/telefones', async (req, res) => {
+  r.post('/leads/:id/telefones', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const { numero, rotulo } = validar(corpoTelefone, req.body);
@@ -227,7 +240,7 @@ export function rotasFichaLead(deps: Deps): Router {
     res.status(201).json(await telefoneDoLead(membro.contaId, lead.id, id));
   });
 
-  r.patch('/leads/:id/telefones/:telefoneId', async (req, res) => {
+  r.patch('/leads/:id/telefones/:telefoneId', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const atual = await telefoneDoLead(membro.contaId, lead.id, idDe(req, 'telefoneId'));
@@ -245,7 +258,7 @@ export function rotasFichaLead(deps: Deps): Router {
     res.json(await telefoneDoLead(membro.contaId, lead.id, atual.id));
   });
 
-  r.delete('/leads/:id/telefones/:telefoneId', async (req, res) => {
+  r.delete('/leads/:id/telefones/:telefoneId', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const atual = await telefoneDoLead(membro.contaId, lead.id, idDe(req, 'telefoneId'));
@@ -273,7 +286,7 @@ export function rotasFichaLead(deps: Deps): Router {
     return a;
   }
 
-  r.post('/leads/:id/anotacoes', async (req, res) => {
+  r.post('/leads/:id/anotacoes', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const { texto } = validar(corpoAnotacao, req.body);
@@ -288,8 +301,8 @@ export function rotasFichaLead(deps: Deps): Router {
     res.status(201).json(await anotacaoDoLead(membro.contaId, lead.id, id));
   });
 
-  /** Só o autor edita (nem o admin edita a de outro). */
-  r.patch('/leads/:id/anotacoes/:anotacaoId', async (req, res) => {
+  /** Só o autor edita (nem o acesso total edita a de outro). */
+  r.patch('/leads/:id/anotacoes/:anotacaoId', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const atual = await anotacaoDoLead(membro.contaId, lead.id, idDe(req, 'anotacaoId'));
@@ -306,8 +319,8 @@ export function rotasFichaLead(deps: Deps): Router {
     res.json(await anotacaoDoLead(membro.contaId, lead.id, atual.id));
   });
 
-  /** O autor ou um admin apaga. */
-  r.delete('/leads/:id/anotacoes/:anotacaoId', async (req, res) => {
+  /** O autor ou quem tem acesso total apaga. */
+  r.delete('/leads/:id/anotacoes/:anotacaoId', exigir('leads.editar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));
     const atual = await anotacaoDoLead(membro.contaId, lead.id, idDe(req, 'anotacaoId'));
@@ -317,7 +330,7 @@ export function rotasFichaLead(deps: Deps): Router {
         p_anotacao_id: atual.id,
         p_usuario_id: membro.usuarioId,
       }),
-      { '42501': 'Só quem escreveu a anotação ou um admin pode apagá-la.' },
+      { '42501': 'Só quem escreveu a anotação ou um administrador pode apagá-la.' },
     );
     res.status(204).end();
   });

@@ -27,6 +27,7 @@ export function CampoEditavel({
   placeholder,
   icone,
   acessorio,
+  somenteLeitura = false,
 }: {
   /** Nome do campo (rótulo acessível e do botão). */
   rotulo: string
@@ -54,6 +55,8 @@ export function CampoEditavel({
   icone?: ReactNode
   /** Conteúdo à direita do valor no modo leitura (ex.: botão Revelar). */
   acessorio?: ReactNode
+  /** Sem `leads.editar`: só mostra o valor (vazio vira "—"). */
+  somenteLeitura?: boolean
 }) {
   const [estado, setEstadoBase] = useState<Estado>('lendo')
   // O blur pode chegar depois do Enter (ou ao desmontar): o ref evita salvar duas vezes.
@@ -119,6 +122,22 @@ export function CampoEditavel({
       e.stopPropagation()
       cancelar()
     }
+  }
+
+  if (somenteLeitura) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-sm pointer-coarse:min-h-11">
+          {icone ? <span className="shrink-0 text-texto-3 [&_svg]:size-4">{icone}</span> : null}
+          {valor ? (
+            <span className="min-w-0 flex-1 truncate text-texto">{exibir ? exibir(valor) : valor}</span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-texto-3">—</span>
+          )}
+        </div>
+        {acessorio}
+      </div>
+    )
   }
 
   if (estado === 'lendo') {

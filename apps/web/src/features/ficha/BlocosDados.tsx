@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ApiError, mensagemDeErro } from '@/lib/api'
 import { formatarTelefone } from '@/lib/formato'
 import type { LeadTelefone } from '@/lib/tipos'
+import { usePode } from '../auth/sessao'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
 import type { LeadDetalhe } from '../mensagens/hooks-lead'
 import { aniversarioParaEdicao, lerAniversario, textoAniversario } from './aniversario'
@@ -33,6 +34,7 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 /* ---------- Dados de contato ---------- */
 
 export function BlocoContato({ lead }: { lead: LeadDetalhe }) {
+  const podeEditar = usePode('leads.editar')
   const salvar = useSalvarCampo(lead.id)
   const telefones = useTelefonesLead(lead.id)
   const [novo, setNovo] = useState(false)
@@ -52,16 +54,18 @@ export function BlocoContato({ lead }: { lead: LeadDetalhe }) {
             maxLength={254}
             validar={(t) => (t.trim() && !emailValido(t) ? 'E-mail inválido.' : null)}
             aoSalvar={(t) => salvar({ email: t.trim() || null })}
+            somenteLeitura={!podeEditar}
           />
         </Linha>
         <Linha rotulo="Outros telefones">
           <ul className="flex flex-col">
             {lista.map((t) => (
-              <ItemTelefone key={t.id} leadId={lead.id} telefone={t} />
+              <ItemTelefone key={t.id} leadId={lead.id} telefone={t} podeEditar={podeEditar} />
             ))}
           </ul>
           {telefones.isError ? <p className="text-xs text-texto-3">Não foi possível carregar os telefones.</p> : null}
-          {lista.length < 10 ? (
+          {!podeEditar && lista.length === 0 && !telefones.isError ? <p className="text-sm text-texto-3">—</p> : null}
+          {podeEditar && lista.length < 10 ? (
             <Popover open={novo} onOpenChange={setNovo}>
               <PopoverTrigger asChild>
                 <button
@@ -83,9 +87,18 @@ export function BlocoContato({ lead }: { lead: LeadDetalhe }) {
   )
 }
 
-function ItemTelefone({ leadId, telefone }: { leadId: string; telefone: LeadTelefone }) {
+function ItemTelefone({ leadId, telefone, podeEditar }: { leadId: string; telefone: LeadTelefone; podeEditar: boolean }) {
   const [aberto, setAberto] = useState(false)
   const numero = formatarTelefone(telefone.numero)
+  if (!podeEditar) {
+    return (
+      <li className="flex min-h-8 min-w-0 items-center gap-2 text-sm pointer-coarse:min-h-11">
+        <Phone className="size-4 shrink-0 text-texto-3" aria-hidden />
+        <span className="shrink-0 tabular-nums">{numero}</span>
+        {telefone.rotulo ? <span className="min-w-0 truncate text-xs text-texto-3">{telefone.rotulo}</span> : null}
+      </li>
+    )
+  }
   return (
     <li>
       <Popover open={aberto} onOpenChange={setAberto}>
@@ -111,6 +124,7 @@ function ItemTelefone({ leadId, telefone }: { leadId: string; telefone: LeadTele
 /* ---------- Dados pessoais ---------- */
 
 export function BlocoPessoal({ lead }: { lead: LeadDetalhe }) {
+  const podeEditar = usePode('leads.editar')
   const salvar = useSalvarCampo(lead.id)
   const temAniversario = lead.aniversario_dia != null && lead.aniversario_mes != null
   return (
@@ -140,6 +154,7 @@ export function BlocoPessoal({ lead }: { lead: LeadDetalhe }) {
               if ('erro' in r) throw new Error(r.erro)
               return salvar({ aniversario: r })
             }}
+            somenteLeitura={!podeEditar}
           />
         </Linha>
         <Linha rotulo="CPF ou CNPJ">
@@ -168,6 +183,8 @@ export function ErroDocumentoDuplicado({ erro }: { erro: unknown }) {
 }
 
 function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
+  // Editar e revelar o documento exigem `leads.editar` (não há chave própria para o documento).
+  const podeEditar = usePode('leads.editar')
   const salvar = useSalvarCampo(lead.id)
   const revelar = useRevelarDocumento()
   // O número inteiro só fica na memória deste campo, enquanto estiver revelado.
@@ -175,7 +192,7 @@ function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
   const numero = revelado && revelado.mascara === lead.documento_mascarado ? revelado.numero : null
   const tipo = tipoDocumento(lead.documento_mascarado)
 
-  const acessorio = lead.documento_mascarado ? (
+  const acessorio = lead.documento_mascarado && podeEditar ? (
     <Button
       variant="fantasma"
       tamanho="icone-sm"
@@ -223,6 +240,7 @@ function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
           e instanceof ApiError && e.codigo === 'documento_duplicado' ? <ErroDocumentoDuplicado erro={e} /> : null
         }
         acessorio={acessorio}
+        somenteLeitura={!podeEditar}
       />
       {revelar.isError ? (
         <p role="alert" className="text-xs text-perigo-texto">
@@ -236,6 +254,7 @@ function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
 /* ---------- Empresa e endereço ---------- */
 
 export function BlocoEmpresa({ lead }: { lead: LeadDetalhe }) {
+  const podeEditar = usePode('leads.editar')
   const salvar = useSalvarCampo(lead.id)
   const [aberto, setAberto] = useState(false)
   const linhas = linhasEndereco(lead)
@@ -251,9 +270,26 @@ export function BlocoEmpresa({ lead }: { lead: LeadDetalhe }) {
             maxLength={120}
             autoComplete="organization"
             aoSalvar={(t) => salvar({ empresa: t.trim() || null })}
+            somenteLeitura={!podeEditar}
           />
         </Linha>
         <Linha rotulo="Endereço">
+          {!podeEditar ? (
+            <div className="flex min-h-8 min-w-0 items-start gap-2 py-1 text-sm pointer-coarse:min-h-11">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-texto-3" aria-hidden />
+              {linhas.length ? (
+                <span className="flex min-w-0 flex-col">
+                  {linhas.map((l, i) => (
+                    <span key={i} className={i === 0 ? 'break-words text-texto' : 'break-words text-[13px] text-texto-2'}>
+                      {l}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-texto-3">—</span>
+              )}
+            </div>
+          ) : (
           <button
             type="button"
             onClick={() => setAberto(true)}
@@ -273,9 +309,10 @@ export function BlocoEmpresa({ lead }: { lead: LeadDetalhe }) {
               <span className="text-texto-3">Adicionar endereço</span>
             )}
           </button>
+          )}
         </Linha>
       </div>
-      <DialogoEndereco lead={lead} aberto={aberto} aoMudar={setAberto} />
+      {podeEditar ? <DialogoEndereco lead={lead} aberto={aberto} aoMudar={setAberto} /> : null}
     </BlocoRecolhivel>
   )
 }

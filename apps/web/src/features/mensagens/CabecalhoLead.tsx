@@ -5,6 +5,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { dataCompleta, formatarTelefone } from '@/lib/formato'
 import { useFotoLead } from '@/lib/fotos-leads'
+import { usePode } from '../auth/sessao'
 import { SeloAniversario } from '../ficha/SeloAniversario'
 import type { LeadDetalhe } from './hooks-lead'
 import { useRenomearLead } from './hooks-lead'
@@ -26,6 +27,7 @@ export function CabecalhoLead({
   lead: Pick<LeadDetalhe, 'id' | 'nome' | 'telefone' | 'foto_path' | 'criado_em'> &
     Partial<Pick<LeadDetalhe, 'aniversario_dia' | 'aniversario_mes'>>
 }) {
+  const podeEditar = usePode('leads.editar')
   const foto = useFotoLead(lead.foto_path)
   const [editando, setEditando] = useState(false)
   const [valor, setValor] = useState(lead.nome ?? '')
@@ -53,7 +55,12 @@ export function CabecalhoLead({
     <header className="flex items-center gap-3.5 border-b border-borda bg-linear-to-b from-primaria/5 to-transparent px-5 py-4">
       <Avatar nome={nome || telefone} semente={lead.id} src={foto} className="size-[54px] text-base" />
       <div className="min-w-0 flex-1">
-        {editando ? (
+        {!podeEditar ? (
+          <p className="flex h-8 min-w-0 items-center gap-1.5" title={nome || telefone}>
+            <span className="truncate text-xl font-semibold tracking-tight">{nome || telefone}</span>
+            <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-lg" />
+          </p>
+        ) : editando ? (
           <input
             autoFocus
             value={valor}

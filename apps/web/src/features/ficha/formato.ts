@@ -1,6 +1,6 @@
 /** Máscaras de exibição da ficha. Os valores vêm do banco só com dígitos. */
 
-/** "529.982.247-25" (CPF) ou "11.222.333/0001-81" (CNPJ). Outro tamanho volta como veio. */
+/** "384.719.265-55" (CPF) ou "11.222.333/0001-81" (CNPJ). Outro tamanho volta como veio. */
 export function formatarDocumento(digitos: string): string {
   const d = digitos.replace(/\D/g, '')
   if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
@@ -8,7 +8,7 @@ export function formatarDocumento(digitos: string): string {
   return digitos
 }
 
-/** "CPF" ou "CNPJ" pela máscara (`***.456.789-**`) ou pelos dígitos. */
+/** "CPF" ou "CNPJ" pela máscara (`***.***.***-55`; CNPJ tem a barra) ou pelos dígitos. */
 export function tipoDocumento(valor: string | null | undefined): 'CPF' | 'CNPJ' {
   if (!valor) return 'CPF'
   return valor.includes('/') || valor.replace(/\D/g, '').length === 14 ? 'CNPJ' : 'CPF'

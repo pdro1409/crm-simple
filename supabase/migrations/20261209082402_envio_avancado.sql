@@ -1,12 +1,14 @@
 -- Envio avançado: assinatura do atendente, reações com emoji, mensagens agendadas e resposta com citação.
--- Vem depois de 20261208161254_automacoes.sql: as funções recriadas aqui (registrar_mensagem_enviada e
--- registrar_mensagem_recebida) partem das versões da migration de automações e só acrescentam a assinatura
--- e a citação.
+-- Vem depois de 20261209000511_cargos.sql: as funções recriadas aqui (registrar_mensagem_enviada e
+-- registrar_mensagem_recebida) partem das versões da migration de cargos (que gravam a prévia em conversa_previas
+-- e não usam mais conversas.ultima_mensagem_previa) e só acrescentam a assinatura e a citação.
 -- confirmar_envio, falhar_envio, atualizar_status_mensagem e os triggers de evento de automação não mudam.
+-- RLS das tabelas novas segue a regra de mensagens da migration de cargos: conversa visível e mensagens.ver.
 -- Locks antes de qualquer DDL, na ordem em que a aplicação trava (leads → conversas → mensagens;
 -- contas e membros só são lidos ou referenciados por FK depois). auth.users entra por causa da FK de
 -- mensagem_reacoes.usuario_id (share row exclusive basta para criar a FK e não bloqueia leituras).
--- As tabelas de automação não entram: esta migration não muda nenhuma delas (só corpos de função as citam).
+-- As tabelas de automação e as de cargos (cargos, cargo_permissoes, conversa_previas) não entram: esta migration
+-- não muda nenhuma delas (só corpos de função e policies as citam).
 -- Se a aplicação abortar por lock_timeout ou deadlock, nada fica pela metade: basta reaplicar.
 -- Transação explícita: set local e lock table valem para o arquivo inteiro, seja qual for o aplicador.
 begin;
@@ -64,19 +66,20 @@ $$;
 revoke execute on function public.previa_citacao(public.mensagem_tipo, text, text) from public, anon, authenticated;
 grant execute on function public.previa_citacao(public.mensagem_tipo, text, text) to service_role;
 
--- Envio (CRM ou automação) com a assinatura e a citação. Base: a versão de 20261208161254_automacoes.sql,
--- com p_assinatura e p_responde_a_id acrescentados no fim. A versão de 9 argumentos sai e nenhum overload
--- fica: chamadas posicionais com p_origem (automacao_iniciar_envio, 9 argumentos) e chamadas nomeadas do
--- PostgREST (a API, com ou sem p_origem/p_assinatura/p_responde_a_id) resolvem para a única função.
+-- Envio (CRM ou automação) com a assinatura e a citação. Base: a versão de 20261209000511_cargos.sql (prévia em
+-- conversa_previas), com p_assinatura e p_responde_a_id acrescentados no fim. A versão de 9 argumentos sai e
+-- nenhum overload fica: chamadas posicionais com p_origem (automacao_iniciar_envio, 9 argumentos) e chamadas
+-- nomeadas do PostgREST (a API, com ou sem p_origem/p_assinatura/p_responde_a_id) resolvem para a única função.
 drop function public.registrar_mensagem_enviada(
   uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem);
 
--- Registra mensagem enviada (status pendente) e atualiza prévias.
+-- Registra mensagem enviada (status pendente) e atualiza a prévia e o horário da conversa.
 --  * p_origem 'crm' (padrão): atribui o responsável se a conversa não tem um e zera nao_lidas.
 --  * p_origem 'automacao': não mexe no responsável nem em nao_lidas; p_usuario_id pode ser nulo.
 --  * p_assinatura: nome que vai como prefixo "*{nome}:*\n" no WhatsApp; mensagens.texto fica sem ele.
 --  * p_responde_a_id: mensagem citada. Tem de ser da mesma conversa e ter externo_id (o WhatsApp cita
 --    pelo id); senão, citacao_invalida (22023). Grava também citacao_externo_id e citacao_previa.
+-- A prévia mora em conversa_previas (só quem tem mensagens.ver lê), como na migration de cargos.
 -- Trava na mesma ordem de registrar_mensagem_recebida (advisory → lead → conversa) para não haver deadlock.
 create or replace function public.registrar_mensagem_enviada(
   p_conta_id uuid,
@@ -141,10 +144,13 @@ begin
 
   update public.conversas
      set ultima_mensagem_em = now(),
-         ultima_mensagem_previa = v_previa,
          nao_lidas = case when v_automacao then nao_lidas else 0 end,
          responsavel_id = case when v_automacao then responsavel_id else coalesce(responsavel_id, p_usuario_id) end
    where id = v_conversa.id;
+
+  insert into public.conversa_previas (conversa_id, conta_id, previa, atualizado_em)
+  values (v_conversa.id, v_conversa.conta_id, v_previa, now())
+  on conflict (conversa_id) do update set previa = excluded.previa, atualizado_em = excluded.atualizado_em;
 
   update public.leads
      set ultima_mensagem_em = now()
@@ -175,16 +181,16 @@ $$;
 revoke execute on function public.texto_assinado(text, text) from public, anon, authenticated;
 grant execute on function public.texto_assinado(text, text) to service_role;
 
--- REGRA CENTRAL. Igual à de 20261208161254_automacoes.sql (evento lead_novo, eco casando com 'crm' ou
--- 'automacao'), com duas mudanças.
+-- REGRA CENTRAL. Igual à de 20261209000511_cargos.sql (evento lead_novo, eco casando com 'crm' ou 'automacao',
+-- prévia em conversa_previas só quando a mensagem é a mais recente), com duas mudanças.
 -- 1) Citação: p_citacao_externo_id (contextInfo.stanzaId) e p_citacao_previa (trecho do quotedMessage),
 --    com default null no fim. responde_a_id só resolve para mensagem da MESMA conversa (mesma conta, lead e
 --    conexão). A versão de 11 argumentos sai: nenhum overload fica, e as chamadas antigas (posicionais ou
 --    nomeadas) resolvem para esta.
--- 2) Conciliação do eco (fromMe) de envio que ficou sem confirmação: a mensagem
--- assinada chega da Evolution com o prefixo "*{nome}:*\n", e o banco guarda o texto sem ele. Mensagem sem assinatura casa pelo texto puro; mensagem assinada só casa com o texto
--- com o prefixo da própria assinatura (o CRM sempre envia o prefixo, então um eco sem ele é outra mensagem,
--- escrita no celular, e entra como mensagem do celular).
+-- 2) Conciliação do eco (fromMe) de envio que ficou sem confirmação: a mensagem assinada chega da Evolution com o
+--    prefixo "*{nome}:*\n", e o banco guarda o texto sem ele. Mensagem sem assinatura casa pelo texto puro;
+--    mensagem assinada só casa com o texto com o prefixo da própria assinatura (texto_assinado; o CRM sempre envia
+--    o prefixo, então um eco sem ele é outra mensagem, escrita no celular, e entra como mensagem do celular).
 drop function public.registrar_mensagem_recebida(
   uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz);
 
@@ -219,6 +225,7 @@ declare
   v_reentrou boolean := false;
   v_existe boolean;
   v_criado timestamptz;
+  v_ultima timestamptz;
   v_citada uuid;
   v_citacao_id text := left(nullif(trim(p_citacao_externo_id), ''), 200);
 begin
@@ -335,11 +342,18 @@ begin
 
   v_previa := public.previa_mensagem(p_tipo, p_texto);
 
+  select c.ultima_mensagem_em into v_ultima from public.conversas c where c.id = v_conversa;
   update public.conversas
      set ultima_mensagem_em = greatest(coalesce(ultima_mensagem_em, v_criado), v_criado),
-         ultima_mensagem_previa = case when ultima_mensagem_em is null or v_criado >= ultima_mensagem_em then v_previa else ultima_mensagem_previa end,
          nao_lidas = nao_lidas + case when p_from_me then 0 else 1 end
    where id = v_conversa;
+
+  -- A prévia mora em conversa_previas (só quem tem mensagens.ver lê). Só a mensagem mais recente a troca.
+  if v_ultima is null or v_criado >= v_ultima then
+    insert into public.conversa_previas (conversa_id, conta_id, previa, atualizado_em)
+    values (v_conversa, v_conexao.conta_id, v_previa, now())
+    on conflict (conversa_id) do update set previa = excluded.previa, atualizado_em = excluded.atualizado_em;
+  end if;
 
   update public.leads
      set ultima_mensagem_em = greatest(coalesce(ultima_mensagem_em, v_criado), v_criado)
@@ -563,11 +577,20 @@ grant all on public.mensagem_reacoes, public.mensagens_agendadas to service_role
 alter table public.mensagem_reacoes enable row level security;
 alter table public.mensagens_agendadas enable row level security;
 
--- Mesma regra de mensagens: conversas já passa pela RLS (visibilidade da conversa).
+-- Mesma regra de mensagens (20261209000511_cargos.sql): conversa visível (conversas passa pela RLS) e mensagens.ver.
+-- Quem vê a conversa só pelo Funil ou por Leads não lê reações nem agendadas.
 create policy mensagem_reacoes_select on public.mensagem_reacoes for select to authenticated
-  using (conta_id = (select public.minha_conta()) and conversa_id in (select c.id from public.conversas c));
+  using (
+    conta_id = (select public.minha_conta())
+    and (select public.tenho_permissao('mensagens.ver'))
+    and conversa_id in (select c.id from public.conversas c)
+  );
 create policy mensagens_agendadas_select on public.mensagens_agendadas for select to authenticated
-  using (conta_id = (select public.minha_conta()) and conversa_id in (select c.id from public.conversas c));
+  using (
+    conta_id = (select public.minha_conta())
+    and (select public.tenho_permissao('mensagens.ver'))
+    and conversa_id in (select c.id from public.conversas c)
+  );
 
 -- ---------------------------------------------------------------------------
 -- Realtime. Mesma limitação das outras tabelas: DELETE chega só com a chave primária (id), sem RLS.

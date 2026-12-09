@@ -5,7 +5,7 @@ import { ConfirmarDialog } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import type { MensagemAgendada } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { useEuObrigatorio } from '../auth/sessao'
+import { pode as podeChave, useEuObrigatorio } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { useAssinar } from '../perfil/hooks'
 import { DialogoAgendar } from './DialogoAgendar'
@@ -97,8 +97,9 @@ function ItemAgendada({
   const [confirmando, setConfirmando] = useState(false)
 
   const minha = a.usuario_id === eu.usuarioId
-  // Admin cancela e envia agora a de outros; editar é só de quem agendou (a API responde 403).
-  const pode = eu.papel === 'admin' || minha
+  // Tudo exige `mensagens.enviar`. O admin (acesso total) cancela e envia agora a de outros; editar é só de
+  // quem agendou (a API responde 403).
+  const pode = podeChave(eu, 'mensagens.enviar') && (eu.cargo.acessoTotal || minha)
   const pendente = a.status === 'pendente'
   const falhou = a.status === 'falhou'
   const autor = minha ? 'você' : (membros.get(a.usuario_id)?.nome ?? null)

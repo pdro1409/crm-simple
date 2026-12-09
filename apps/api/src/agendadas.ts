@@ -1,5 +1,6 @@
 import { carregarAcesso, podeVerConversa } from './acesso.js';
 import { resolverAssinatura } from './assinatura.js';
+import { carregarMembro, pode } from './auth.js';
 import type { Deps } from './deps.js';
 import { ok, talvez, type Linha } from './db/cliente.js';
 import { despacharMensagem, registrarEnvio } from './envio.js';
@@ -32,22 +33,15 @@ export interface ResultadoAgendada {
 export async function processarAgendada(deps: Deps, a: Agendada): Promise<ResultadoAgendada> {
   let mensagemId: string | null = null;
   try {
-    const autor = talvez(
-      await deps.supabase
-        .from('membros')
-        .select('usuario_id, conta_id, papel, nome')
-        .eq('conta_id', a.conta_id)
-        .eq('usuario_id', a.usuario_id)
-        .maybeSingle(),
-    );
+    const autor = await carregarMembro(deps, a.usuario_id, a.conta_id);
     const conversa = talvez(
       await deps.supabase.from('conversas').select('*').eq('id', a.conversa_id).eq('conta_id', a.conta_id).maybeSingle(),
     );
     if (!autor || !conversa) {
       return { agendada: await finalizar(deps, a, 'falhou', 'A conversa ou quem agendou não existe mais.'), mensagem: null };
     }
-    const membro = { usuarioId: autor.usuario_id, contaId: autor.conta_id, papel: autor.papel, nome: autor.nome };
-    if (!podeVerConversa(await carregarAcesso(deps, membro), conversa)) {
+    // Na hora do envio vale o cargo atual de quem agendou: precisa ainda poder responder e ver a conversa.
+    if (!pode(autor, 'mensagens.enviar') || !podeVerConversa(await carregarAcesso(deps, autor), conversa)) {
       return {
         agendada: await finalizar(deps, a, 'falhou', 'Quem agendou não tem mais acesso a esta conversa.'),
         mensagem: null,

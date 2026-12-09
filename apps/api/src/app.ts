@@ -114,6 +114,15 @@ export function criarApp(entrada: DepsApp) {
   const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
   api.post('/leads/:id/documento/revelar', limiteDocumento);
   api.post('/leads/busca-documento', limiteDocumento);
+  // Gravar o documento também conta (mesmo contador): senão o 409 documento_duplicado viraria um oráculo de CPFs.
+  api.patch('/leads/:id', (req, res, next) => {
+    const corpo: unknown = req.body;
+    if (corpo && typeof corpo === 'object' && 'documento' in corpo) {
+      limiteDocumento(req, res, next);
+      return;
+    }
+    next();
+  });
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
   const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);

@@ -1,5 +1,5 @@
 import { codigosDoPeriodo, type PeriodoAniversario } from '../ficha/aniversario'
-import { partesBuscaLead } from '../mensagens/filtros'
+import { documentoDaBusca, partesBuscaLead } from '../mensagens/filtros'
 
 export const TAMANHO_PAGINA = 50
 
@@ -180,7 +180,8 @@ export function filtrosDaUrl(p: URLSearchParams): { filtros: FiltrosLeads; pagin
 
 export function urlDosFiltros(f: FiltrosLeads, pagina: number): URLSearchParams {
   const p = new URLSearchParams()
-  if (f.busca) p.set('q', f.busca)
+  // CPF/CNPJ nunca vai para a URL (histórico do navegador, logs, link copiado).
+  if (f.busca && !documentoDaBusca(f.busca)) p.set('q', f.busca)
   if (f.funilId) p.set('funil', f.funilId)
   if (f.etapaId) p.set('etapa', f.etapaId)
   if (f.tagId) p.set('tag', f.tagId)

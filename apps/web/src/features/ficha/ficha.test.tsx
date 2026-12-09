@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
+import type { Chave } from '@/lib/permissoes'
 import type { LeadAnotacao } from '@/lib/tipos'
 import { CampoEditavel } from './CampoEditavel'
 import { BlocoPessoal } from './BlocosDados'
@@ -17,7 +18,7 @@ const h = vi.hoisted(() => ({
   patch: vi.fn(),
   post: vi.fn(),
   delete: vi.fn(),
-  eu: { usuarioId: 'u-autor', contaId: 'c1', papel: 'atendente' as 'admin' | 'atendente', nome: 'Autora' },
+  eu: { usuarioId: 'u-autor', contaId: 'c1', nome: 'Autora', cargo: { id: 'cg-at', nome: 'Atendente', acessoTotal: false }, permissoes: ['mensagens.ver', 'leads.ver', 'leads.editar'] as Chave[] },
   anotacoes: [] as LeadAnotacao[],
 }))
 
@@ -27,7 +28,13 @@ vi.mock('@/lib/api', async (original) => {
   const real = await original<typeof import('@/lib/api')>()
   return { ...real, api: { ...real.api, patch: h.patch, post: h.post, delete: h.delete } }
 })
-vi.mock('../auth/sessao', () => ({ useEuObrigatorio: () => h.eu }))
+vi.mock('../auth/sessao', () => ({
+  useEuObrigatorio: () => h.eu,
+  useEu: () => ({ data: h.eu }),
+  pode: (eu: { cargo: { acessoTotal: boolean }; permissoes: readonly string[] } | null | undefined, chave: string) =>
+    !!eu && (eu.cargo.acessoTotal || eu.permissoes.includes(chave)),
+  usePode: (chave: Chave) => h.eu.cargo.acessoTotal || h.eu.permissoes.includes(chave),
+}))
 vi.mock('../config/hooks', () => ({
   useMapaMembros: () =>
     new Map([
@@ -56,7 +63,7 @@ beforeEach(() => {
   h.patch.mockReset()
   h.post.mockReset()
   h.delete.mockReset()
-  h.eu = { usuarioId: 'u-autor', contaId: 'c1', papel: 'atendente', nome: 'Autora' }
+  h.eu = { usuarioId: 'u-autor', contaId: 'c1', nome: 'Autora', cargo: { id: 'cg-at', nome: 'Atendente', acessoTotal: false }, permissoes: ['mensagens.ver', 'leads.ver', 'leads.editar'] as Chave[] }
   h.anotacoes = []
 })
 
@@ -111,21 +118,21 @@ describe('CampoEditavel (edição no lugar)', () => {
 
 describe('Dados pessoais: documento', () => {
   it('mostra a máscara; Revelar busca o número inteiro na API; Ocultar esconde', async () => {
-    h.post.mockResolvedValue({ documento: '52998224725' })
-    envolver(<BlocoPessoal lead={leadDeTeste({ documento_mascarado: '***.982.247-**' })} />)
-    expect(screen.getByText('***.982.247-**')).toBeInTheDocument()
-    expect(screen.queryByText('529.982.247-25')).not.toBeInTheDocument()
+    h.post.mockResolvedValue({ documento: '38471926555' })
+    envolver(<BlocoPessoal lead={leadDeTeste({ documento_mascarado: '***.***.***-55' })} />)
+    expect(screen.getByText('***.***.***-55')).toBeInTheDocument()
+    expect(screen.queryByText('384.719.265-55')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Revelar CPF' }))
     expect(h.post).toHaveBeenCalledWith('/api/leads/l1/documento/revelar')
-    expect(await screen.findByText('529.982.247-25')).toBeInTheDocument()
+    expect(await screen.findByText('384.719.265-55')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ocultar CPF' }))
-    expect(screen.getByText('***.982.247-**')).toBeInTheDocument()
+    expect(screen.getByText('***.***.***-55')).toBeInTheDocument()
   })
 
   it('CPF inválido não vai para a API', async () => {
     envolver(<BlocoPessoal lead={leadDeTeste()} />)
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar CPF ou CNPJ' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'CPF ou CNPJ' }), '52998224724{Enter}')
+    await userEvent.type(screen.getByRole('textbox', { name: 'CPF ou CNPJ' }), '38471926554{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('CPF inválido.')
     expect(h.patch).not.toHaveBeenCalled()
   })
@@ -137,12 +144,12 @@ describe('Dados pessoais: documento', () => {
     envolver(<BlocoPessoal lead={leadDeTeste()} />)
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar CPF ou CNPJ' }))
     const input = screen.getByRole('textbox', { name: 'CPF ou CNPJ' })
-    await userEvent.type(input, '52998224725{Enter}')
-    expect(h.patch).toHaveBeenCalledWith('/api/leads/l1', { documento: '52998224725' })
+    await userEvent.type(input, '38471926555{Enter}')
+    expect(h.patch).toHaveBeenCalledWith('/api/leads/l1', { documento: '38471926555' })
     const alerta = await screen.findByRole('alert')
     expect(alerta).toHaveTextContent('Já existe um lead com este CPF.')
     expect(within(alerta).getByRole('link', { name: 'Abrir lead' })).toHaveAttribute('href', '/leads?lead=l-outro')
-    expect(input).toHaveValue('529.982.247-25')
+    expect(input).toHaveValue('384.719.265-55')
   })
 
   it('aniversário: lê dd/mm/aaaa e mostra "12 de março de 1990 (N anos)"', async () => {
@@ -242,7 +249,7 @@ describe('Anotações', () => {
   })
 
   it('o admin apaga a de outro, mas não edita', async () => {
-    h.eu = { usuarioId: 'u-admin', contaId: 'c1', papel: 'admin', nome: 'Admin' }
+    h.eu = { usuarioId: 'u-admin', contaId: 'c1', nome: 'Admin', cargo: { id: 'cg-ad', nome: 'Administrador', acessoTotal: true }, permissoes: [] }
     h.anotacoes = [nota('n2', 'u-outro', 'Nota do Bruno')]
     h.delete.mockResolvedValue(undefined)
     envolver(<BlocoAnotacoes leadId="l1" />)
@@ -251,6 +258,16 @@ describe('Anotações', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Apagar' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Apagar' }))
     expect(h.delete).toHaveBeenCalledWith('/api/leads/l1/anotacoes/n2')
+  })
+
+  it('cargo sem leads.editar só lê: sem nova anotação, sem editar nem apagar a própria', () => {
+    h.eu = { ...h.eu, permissoes: ['mensagens.ver', 'leads.ver'] }
+    h.anotacoes = [nota('n1', 'u-autor', 'Minha nota')]
+    envolver(<BlocoAnotacoes leadId="l1" />)
+    expect(screen.getByText('Minha nota')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Nova anotação' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apagar' })).not.toBeInTheDocument()
   })
 
   it('nova anotação vai para a API', async () => {

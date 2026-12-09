@@ -3,10 +3,10 @@ import { cnpjValido, cpfValido, documentoValido, normalizarTelefoneExtra } from 
 
 describe('documento', () => {
   it('CPF: confere os dígitos verificadores', () => {
-    expect(cpfValido('52998224725')).toBe(true);
-    expect(cpfValido('52998224724')).toBe(false);
+    expect(cpfValido('38471926555')).toBe(true);
+    expect(cpfValido('38471926554')).toBe(false);
     expect(cpfValido('11111111111')).toBe(false);
-    expect(cpfValido('5299822472')).toBe(false);
+    expect(cpfValido('3847192655')).toBe(false);
   });
 
   it('CNPJ: confere os dígitos verificadores', () => {
@@ -16,7 +16,7 @@ describe('documento', () => {
   });
 
   it('documentoValido escolhe pelo tamanho', () => {
-    expect(documentoValido('52998224725')).toBe(true);
+    expect(documentoValido('38471926555')).toBe(true);
     expect(documentoValido('11222333000181')).toBe(true);
     expect(documentoValido('123')).toBe(false);
   });

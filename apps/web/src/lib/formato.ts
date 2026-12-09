@@ -159,7 +159,7 @@ const ACAO_EVENTO: Partial<Record<LeadEventoTipo, string>> = {
 
 /**
  * Texto de um item do histórico do lead: movimento no funil ("Movido para Ganho por Maria") ou
- * evento da ficha ("Maria alterou o e-mail", "Maria revelou o CPF"). Nunca mostra valores.
+ * evento da ficha ("Maria alterou o e-mail", "Maria revelou o CPF", "Maria buscou pelo CPF"). Nunca mostra valores.
  */
 export function descreverMovimento(
   mov: Pick<LeadMovimento, 'motivo' | 'para_etapa_nome' | 'usuario_id'> &
@@ -172,6 +172,7 @@ export function descreverMovimento(
     const campo = CAMPO_EVENTO[mov.campo ?? ''] ?? 'um dado'
     if (tipo === 'dado_alterado') return `${quem} alterou ${campo}`
     if (tipo === 'documento_revelado') return `${quem} revelou ${campo}`
+    if (tipo === 'documento_buscado') return `${quem} buscou pelo ${mov.campo === 'cnpj' ? 'CNPJ' : 'CPF'}`
     return `${quem} ${ACAO_EVENTO[tipo] ?? 'alterou a ficha'}`
   }
   switch (mov.motivo) {

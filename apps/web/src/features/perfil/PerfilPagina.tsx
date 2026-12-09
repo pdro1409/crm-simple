@@ -18,9 +18,7 @@ import {
   type Perfil,
 } from './hooks'
 
-const ROTULO_PAPEL = { admin: 'Admin', atendente: 'Atendente' } as const
-
-/** Configurações › Meu perfil: dados da conta (só leitura), nome da assinatura e som. Todos os papéis. */
+/** Configurações › Meu perfil: dados da conta (só leitura), nome da assinatura e som. Todos os cargos. */
 export function PerfilPagina() {
   const perfil = usePerfil()
   return (
@@ -53,7 +51,7 @@ function DadosConta({ perfil }: { perfil: Perfil }) {
   const { sessao } = useSessao()
   const linhas: [string, string][] = [
     ['Nome', perfil.nome],
-    ['Papel', ROTULO_PAPEL[perfil.papel]],
+    ['Cargo', perfil.cargo.nome],
     ['E-mail', sessao?.user.email ?? '—'],
   ]
   return (

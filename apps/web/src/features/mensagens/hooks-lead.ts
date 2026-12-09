@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import type { CorTag, Lead } from '@/lib/tipos'
 import { useUsuariosDaConexao } from '../conexoes/hooks'
 
-/** Colunas que o front pode ler (todas menos `documento`, que a RLS esconde). */
+/** Colunas da ficha. O documento inteiro não está em `leads` (fica em `lead_documentos`, sem acesso do front). */
 export const COLUNAS_FICHA =
   'id, nome, telefone, funil_id, etapa_id, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf'
 

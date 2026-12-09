@@ -55,7 +55,7 @@ const mensagensDe = (qc: QueryClient, conversaId: string) =>
 
 beforeEach(() => {
   h.post.mockReset()
-  h.get.mockReset().mockResolvedValue({ usuarioId: 'u1', contaId: 'ct', papel: 'atendente', nome: 'Ana', nomeAssinatura: null, assinatura: 'Ana', assinaturaPadrao: false })
+  h.get.mockReset().mockResolvedValue({ usuarioId: 'u1', contaId: 'ct', cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false }, nome: 'Ana', nomeAssinatura: null, assinatura: 'Ana', assinaturaPadrao: false })
   vi.mocked(toast.error).mockClear()
 })
 

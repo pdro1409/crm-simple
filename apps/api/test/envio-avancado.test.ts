@@ -36,17 +36,17 @@ describe('envio avançado', () => {
   describe('assinatura', () => {
     it('perfil, assinatura padrão da conta (só admin) e nome de assinatura do membro', async () => {
       const { admin, contaId, conexao } = await cenario();
-      const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+      const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
 
       const perfil = await amb.api(atendente).get('/api/eu/perfil');
       expect(perfil.status).toBe(200);
       expect(perfil.body).toMatchObject({
         usuarioId: atendente.id,
         contaId,
-        papel: 'atendente',
-        nome: 'Membro atendente',
+        cargo: { nome: 'Atendente', acessoTotal: false },
+        nome: 'Membro Teste',
         nomeAssinatura: null,
-        assinatura: 'Membro atendente',
+        assinatura: 'Membro Teste',
         assinaturaPadrao: false,
       });
 
@@ -76,7 +76,7 @@ describe('envio avançado', () => {
 
     it('texto assinado: prefixo vai ao WhatsApp, o banco guarda o texto sem ele e a assinatura à parte', async () => {
       const { admin, contaId, conversa, conexao } = await cenario();
-      const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+      const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       await amb.api(atendente).patch('/api/eu/perfil').send({ nomeAssinatura: 'Ana' });
 
       const r = await amb
@@ -224,7 +224,7 @@ describe('envio avançado', () => {
 
     it('enviada: chama a Evolution, grava a do usuário, o eco mantém quem reagiu e emoji vazio remove', async () => {
       const { contaId, conexao, webhook } = await cenario();
-      const atendente = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+      const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       const { data: msg } = await amb.admin.from('mensagens').select('id').eq('externo_id', 'LEAD-1').eq('conta_id', contaId).single();
 
       const r = await amb.api(atendente).post(`/api/mensagens/${msg!.id}/reacao`).send({ emoji: '👍🏽' });
@@ -251,7 +251,7 @@ describe('envio avançado', () => {
     it('enviada: 404 sem ver a conversa ou de outra conta, 409 sem externo_id, 422 se não é emoji', async () => {
       const { admin, contaId, conversa } = await cenario();
       const { data: msg } = await amb.admin.from('mensagens').select('id').eq('externo_id', 'LEAD-1').eq('conta_id', contaId).single();
-      const semAcesso = await amb.criarMembro(contaId, 'atendente');
+      const semAcesso = await amb.criarMembro(contaId, 'Atendente');
       expect((await amb.api(semAcesso).post(`/api/mensagens/${msg!.id}/reacao`).send({ emoji: '👍' })).status).toBe(404);
 
       const outra = await amb.criarConta();
@@ -463,7 +463,7 @@ describe('envio avançado', () => {
         .attach('arquivo', Buffer.from('<svg/>'), { filename: 'x.svg', contentType: 'image/svg+xml' });
       expect(svg.status).toBe(422);
 
-      const semAcesso = await amb.criarMembro(contaId, 'atendente');
+      const semAcesso = await amb.criarMembro(contaId, 'Atendente');
       expect((await agendarTexto(semAcesso, conversa.id)).status).toBe(404);
       const outra = await amb.criarConta();
       expect((await agendarTexto(outra.admin, conversa.id)).status).toBe(404);
@@ -475,8 +475,8 @@ describe('envio avançado', () => {
 
     it('editar só o autor; cancelar e enviar agora: autor ou admin (403), só pendente (409), 404 de outra conta', async () => {
       const { admin, contaId, conexao, conversa } = await cenario();
-      const autor = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
-      const colega = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+      const autor = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+      const colega = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       const a = (await agendarTexto(autor, conversa.id)).body;
 
       // O colega vê a conversa (e a agendada), mas não muda o que não é dele.
@@ -537,7 +537,7 @@ describe('envio avançado', () => {
 
     it('enviar agora: envia com quem agendou e a assinatura dele', async () => {
       const { admin, contaId, conexao, conversa } = await cenario();
-      const autor = await amb.criarMembro(contaId, 'atendente', [conexao.id]);
+      const autor = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       await amb.api(autor).patch('/api/eu/perfil').send({ nomeAssinatura: 'Bia' });
       const a = (await agendarTexto(autor, conversa.id, { texto: 'agora vai', assinar: true })).body;
 

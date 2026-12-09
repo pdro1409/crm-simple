@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { conversaVisivel } from '../acesso.js';
 import { processarAgendada } from '../agendadas.js';
 import { perfilAssinatura } from '../assinatura.js';
-import { membroDe, type Membro } from '../auth.js';
+import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao, type Linha } from '../db/cliente.js';
 import { conflito, ErroApi, invalido, naoEncontrado, proibido } from '../erros.js';
@@ -61,7 +61,7 @@ export function rotasAgendadas(deps: Deps): Router {
   const r = Router();
 
   /** JSON para texto; multipart (campo `arquivo`) para mídia, como o envio normal. */
-  r.post('/conversas/:id/agendadas', upload.single('arquivo'), async (req, res) => {
+  r.post('/conversas/:id/agendadas', exigir('mensagens.enviar'), upload.single('arquivo'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     const arquivo = req.file;
@@ -123,7 +123,7 @@ export function rotasAgendadas(deps: Deps): Router {
     res.status(201).json(ok(ins));
   });
 
-  r.patch('/agendadas/:id', async (req, res) => {
+  r.patch('/agendadas/:id', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const atual = await agendadaEditavel(deps, membro, idDe(req), 'autor');
     const corpo = validar(corpoEdicao, req.body);
@@ -155,7 +155,7 @@ export function rotasAgendadas(deps: Deps): Router {
   });
 
   /** Cancela (status 'cancelada') e remove a mídia do bucket. */
-  r.delete('/agendadas/:id', async (req, res) => {
+  r.delete('/agendadas/:id', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const atual = await agendadaEditavel(deps, membro, idDe(req));
     const linhas = ok(
@@ -178,7 +178,7 @@ export function rotasAgendadas(deps: Deps): Router {
   });
 
   /** Envia agora uma agendada pendente, pelo mesmo caminho do agendador (remetente = quem agendou). */
-  r.post('/agendadas/:id/enviar-agora', async (req, res) => {
+  r.post('/agendadas/:id/enviar-agora', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const atual = await agendadaEditavel(deps, membro, idDe(req));
     const reservada = ok(
@@ -199,7 +199,7 @@ export function rotasAgendadas(deps: Deps): Router {
 
 /**
  * Agendada da conta, numa conversa que o membro vê (404 se não), ainda pendente (409) e que ele pode mudar
- * (403): `autorOuAdmin` para cancelar e enviar agora; `autor` para editar texto, assinatura e horário
+ * (403). Todas as rotas exigem `mensagens.enviar`. `autorOuAdmin` (admin = cargo com acesso total) para cancelar e enviar agora; `autor` para editar texto, assinatura e horário
  * (o conteúdo sai com o nome de quem agendou, então nem o admin edita a de outro).
  */
 async function agendadaEditavel(
@@ -220,7 +220,7 @@ async function agendadaEditavel(
   }
   if (a.usuario_id !== membro.usuarioId) {
     if (quem === 'autor') throw new ErroApi(403, 'agendada_de_outro', 'Só quem agendou pode editar este agendamento.');
-    if (membro.papel !== 'admin') throw proibido('Só quem agendou ou um administrador pode mudar este agendamento.');
+    if (!membro.acessoTotal) throw proibido('Só quem agendou ou um administrador pode mudar este agendamento.');
   }
   if (a.status !== 'pendente') throw naoPendente();
   return a;

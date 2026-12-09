@@ -12,20 +12,20 @@ import {
 
 describe('máscaras da ficha', () => {
   it('CPF, CNPJ e CEP', () => {
-    expect(formatarDocumento('52998224725')).toBe('529.982.247-25')
+    expect(formatarDocumento('38471926555')).toBe('384.719.265-55')
     expect(formatarDocumento('11222333000181')).toBe('11.222.333/0001-81')
     expect(formatarCep('01310100')).toBe('01310-100')
     expect(mascararCepDigitando('013101')).toBe('01310-1')
-    expect(mascararDocumentoDigitando('5299822')).toBe('529.982.2')
-    expect(mascararDocumentoDigitando('52998224725')).toBe('529.982.247-25')
+    expect(mascararDocumentoDigitando('3847192')).toBe('384.719.2')
+    expect(mascararDocumentoDigitando('38471926555')).toBe('384.719.265-55')
     expect(mascararDocumentoDigitando('112223330001')).toBe('11.222.333/0001')
-    expect(tipoDocumento('***.982.247-**')).toBe('CPF')
-    expect(tipoDocumento('**.222.333/****-**')).toBe('CNPJ')
+    expect(tipoDocumento('***.***.***-55')).toBe('CPF')
+    expect(tipoDocumento('**.***.***/****-81')).toBe('CNPJ')
   })
 
   it('dígito verificador', () => {
-    expect(documentoValido('52998224725')).toBe(true)
-    expect(documentoValido('52998224724')).toBe(false)
+    expect(documentoValido('38471926555')).toBe(true)
+    expect(documentoValido('38471926554')).toBe(false)
     expect(documentoValido('11222333000181')).toBe(true)
     expect(documentoValido('11111111111')).toBe(false)
   })

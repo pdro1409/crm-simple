@@ -97,7 +97,7 @@ describe('ItemConversa', () => {
       <MemoryRouter>
         <ul>
           <ItemConversa
-            conversa={{ ...conversa, ultima_mensagem_previa: 'O *frete é grátis* e _rápido_' }}
+            conversa={{ ...conversa, previa: 'O *frete é grátis* e _rápido_' }}
             selecionada={false}
             agora={new Date(2026, 11, 8, 15, 0)}
             tags={[]}

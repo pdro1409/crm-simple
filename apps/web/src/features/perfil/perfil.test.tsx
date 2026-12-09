@@ -3,7 +3,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { secaoInicial, secoesDoPapel } from '../config/secoes'
+import { secaoInicial, secoesPermitidas } from '../config/secoes'
 import { escolherAssinar, limparEscolhasAssinar, prefixoAssinatura, useAssinar, validarNomeAssinatura, type Perfil } from './hooks'
 
 const h = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }))
@@ -14,7 +14,7 @@ vi.mock('@/lib/api', async (original) => {
   return { ...real, api: { ...real.api, get: h.get, patch: h.patch } }
 })
 vi.mock('../auth/sessao', () => ({
-  useEuObrigatorio: () => ({ usuarioId: 'u1', contaId: 'ct', papel: 'atendente', nome: 'Pedro' }),
+  useEuObrigatorio: () => ({ usuarioId: 'u1', contaId: 'ct', nome: 'Pedro', cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false }, permissoes: [] }),
   useSessao: () => ({ sessao: { user: { email: 'pedro@example.test' } } }),
 }))
 
@@ -23,7 +23,7 @@ import { EmpresaPagina, PerfilPagina } from './PerfilPagina'
 const perfil = (extra: Partial<Perfil> = {}): Perfil => ({
   usuarioId: 'u1',
   contaId: 'ct',
-  papel: 'atendente',
+  cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false },
   nome: 'Pedro',
   nomeAssinatura: null,
   assinatura: 'Pedro',
@@ -137,7 +137,7 @@ describe('Meu perfil', () => {
 
 describe('Empresa', () => {
   it('liga a assinatura padrão pela API da conta', async () => {
-    h.get.mockResolvedValue(perfil({ papel: 'admin' }))
+    h.get.mockResolvedValue(perfil({ cargo: { id: 'ca', nome: 'Administrador', acessoTotal: true } }))
     h.patch.mockResolvedValue({ id: 'ct', nome: 'Loja', assinaturaPadrao: true })
     render(<EmpresaPagina />, { wrapper: comQuery() })
     const toggle = await screen.findByRole('switch', { name: 'Assinar mensagens por padrão' })
@@ -148,12 +148,14 @@ describe('Empresa', () => {
 })
 
 describe('guarda de seções', () => {
-  it('atendente vê só Meu perfil; admin vê tudo com Meu perfil primeiro', () => {
-    expect(secoesDoPapel('atendente').map((s) => s.caminho)).toEqual(['perfil'])
-    expect(secoesDoPapel('admin').map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'funis', 'tags', 'empresa'])
+  const atendente = { cargo: { acessoTotal: false }, permissoes: ['mensagens.ver' as const] }
+  const admin = { cargo: { acessoTotal: true }, permissoes: [] }
+  it('sem permissão de configuração vê só Meu perfil; admin vê tudo com Meu perfil primeiro', () => {
+    expect(secoesPermitidas(atendente).map((s) => s.caminho)).toEqual(['perfil'])
+    expect(secoesPermitidas(admin).map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'cargos', 'funis', 'tags', 'empresa'])
   })
-  it('seção inicial: Conexões para o admin, Meu perfil para o atendente', () => {
-    expect(secaoInicial('admin')?.caminho).toBe('conexoes')
-    expect(secaoInicial('atendente')?.caminho).toBe('perfil')
+  it('seção inicial: Conexões para o admin, Meu perfil para quem não tem outra', () => {
+    expect(secaoInicial(admin)?.caminho).toBe('conexoes')
+    expect(secaoInicial(atendente)?.caminho).toBe('perfil')
   })
 })

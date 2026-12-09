@@ -14,6 +14,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { dataHora, descreverMovimento } from '@/lib/formato'
 import type { Etapa, Tag } from '@/lib/tipos'
+import { usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { corDaEtapa, estilosDaEtapa } from '../funil/cores-etapa'
 import { useFunis } from '../funil/hooks-funis'
@@ -94,11 +95,13 @@ function BolinhaEtapa({ etapa, indice }: { etapa: Pick<Etapa, 'tipo'>; indice: n
 function SecaoFunil({ leadId, etapaId }: { leadId: string; etapaId: string }) {
   const { data: funis = [] } = useFunis()
   const mover = useMoverLead()
+  const podeMover = usePode('funil.mover')
   const funil = funis.find((f) => f.etapas.some((e) => e.id === etapaId))
   return (
     <BlocoRecolhivel titulo="Funil" extra={funil?.nome}>
       <Select
         value={etapaId}
+        disabled={!podeMover}
         onValueChange={(v) => {
           const destino = funis.find((f) => f.etapas.some((e) => e.id === v))
           mover.mutate({ leadId, etapaId: v, funilId: destino?.id })
@@ -132,18 +135,23 @@ function SecaoTags({ leadId, tagIds }: { leadId: string; tagIds: string[] }) {
   const mapa = useMapaTags()
   const aplicar = useAplicarTag()
   const remover = useRemoverTag()
+  const podeEditar = usePode('leads.editar')
   const tags = tagIds.map((id) => mapa.get(id)).filter((t): t is Tag => Boolean(t))
   return (
     <BlocoRecolhivel titulo="Tags" extra={tags.length > 0 ? tags.length : undefined}>
       <div className="flex flex-wrap items-center gap-1.5">
         {tags.map((t) => (
-          <TagChip key={t.id} tag={t} aoRemover={() => remover.mutate({ leadId, tagId: t.id })} />
+          <TagChip key={t.id} tag={t} aoRemover={podeEditar ? () => remover.mutate({ leadId, tagId: t.id }) : undefined} />
         ))}
-        <TagCombobox
-          aplicadas={tagIds}
-          aoAplicar={(tagId) => aplicar.mutate({ leadId, tagId })}
-          aoCriar={(nome, cor) => aplicar.mutate({ leadId, nome, cor })}
-        />
+        {podeEditar ? (
+          <TagCombobox
+            aplicadas={tagIds}
+            aoAplicar={(tagId) => aplicar.mutate({ leadId, tagId })}
+            aoCriar={(nome, cor) => aplicar.mutate({ leadId, nome, cor })}
+          />
+        ) : tags.length === 0 ? (
+          <span className="text-[13px] text-texto-3">Sem tags</span>
+        ) : null}
       </div>
     </BlocoRecolhivel>
   )

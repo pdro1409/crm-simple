@@ -85,8 +85,8 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 - Sem status de conversa (aberta/resolvida) na v1. Iniciar conversa só para lead que já existe (por outro número), não para telefone novo.
 
 ### Assinatura do atendente
-Migration `20261208164815_envio_avancado.sql`.
-- `contas.assinatura_padrao` (padrão `false`, o admin muda em `PATCH /api/conta`) e `membros.nome_assinatura` (opcional, até 60 caracteres, sem `*` nem quebra de linha; vazio = `membros.nome`). Os dois são legíveis pela RLS (o membro lê a própria conta e os membros dela) e vêm juntos em `GET /api/eu/perfil`.
+Migration `20261209082402_envio_avancado.sql`.
+- `contas.assinatura_padrao` (padrão `false`, o cargo com acesso total muda em `PATCH /api/conta`) e `membros.nome_assinatura` (opcional, até 60 caracteres, sem `*` nem quebra de linha; vazio = `membros.nome`). Os dois são legíveis pela RLS (o membro lê a própria conta e os membros dela) e vêm juntos em `GET /api/eu/perfil`.
 - Cada envio (`/mensagens`, `/midia`, agendada) leva `assinar` opcional; ausente vale `assinatura_padrao`.
 - Assinado, o WhatsApp recebe `*{nome}:*\n{texto}`. Em imagem, vídeo e documento o prefixo vai na legenda (legenda vazia fica só `*{nome}:*`). Áudio nunca assina.
 - `mensagens.texto` guarda o texto **sem** o prefixo; o nome vai em `mensagens.assinatura` (o chat mostra na bolha). A assinatura é aplicada no despacho (`envio.ts`), então o reenvio repete o mesmo prefixo.
@@ -106,9 +106,9 @@ Migration `20261208164815_envio_avancado.sql`.
 - As duas funções continuam sem overload: os parâmetros novos têm default `null` no fim e a assinatura anterior é removida com `drop function`; chamadas posicionais antigas (`automacao_iniciar_envio`, 9 argumentos) seguem valendo.
 
 ### Mensagens agendadas
-- Tabela `mensagens_agendadas`: `tipo` (`texto`, `imagem`, `video`, `documento`, `audio`), `texto` (legenda na mídia), `midia_*`, `assinar`, `agendada_para`, `status` (`pendente` → `enviando` → `enviada` | `falhou`; `pendente` → `cancelada`), `mensagem_id` (a mensagem criada no envio), `erro`, `tentado_em`. RLS de `select` pela visibilidade da conversa; entra no Realtime.
+- Tabela `mensagens_agendadas`: `tipo` (`texto`, `imagem`, `video`, `documento`, `audio`), `texto` (legenda na mídia), `midia_*`, `assinar`, `agendada_para`, `status` (`pendente` → `enviando` → `enviada` | `falhou`; `pendente` → `cancelada`), `mensagem_id` (a mensagem criada no envio), `erro`, `tentado_em`. RLS de `select`: `mensagens.ver` e a visibilidade da conversa (igual a `mensagem_reacoes`); entra no Realtime.
 - Criar: quem vê a conversa. `agendadaPara` no futuro (tolerância de 1 min) e até 1 ano à frente. A mídia sobe na hora para `midias/{conta_id}/{conversa_id}/{uuid}.{ext}` (mesmas regras de mime do envio). `assinar` ausente = padrão da conta, resolvido na criação; o **nome** da assinatura é o de quem agendou no momento do envio.
-- Cancelar e "enviar agora": autor ou admin. Editar (texto, assinatura, horário): **só o autor**; outro membro, admin inclusive, recebe 403 `agendada_de_outro` (o conteúdo e o horário são de quem agendou e saem com o nome dele). Tudo só enquanto `pendente` (409 depois). Cancelar remove a mídia do bucket.
+- Tudo exige `mensagens.enviar` (também na hora de disparar: autor que perdeu a permissão ou a conversa faz a agendada falhar). Cancelar e "enviar agora": autor ou cargo com acesso total. Editar (texto, assinatura, horário): **só o autor**; outro membro, acesso total inclusive, recebe 403 `agendada_de_outro` (o conteúdo e o horário são de quem agendou e saem com o nome dele). Tudo só enquanto `pendente` (409 depois). Cancelar remove a mídia do bucket.
 - **Agendador** no processo web (sem worker, pelo teto de custo do Heroku): loop em `server.ts` a cada `AGENDADAS_INTERVALO_MS` (padrão 30 s; `0` desliga). Cada ciclo:
   1. `recuperar_agendadas_presas`: `enviando` há mais de 10 min (processo caiu) vira `falhou`, sem nova tentativa;
   2. `reservar_agendadas(p_limite, p_agora, p_conta_id)` (20 por ciclo; `p_conta_id` opcional, só nos testes — o agendador chama sem filtro): `pendente` vencida → `enviando` com `for update skip locked` (dois processos nunca pegam a mesma linha);
@@ -126,21 +126,23 @@ Migration `20261208164815_envio_avancado.sql`.
 - Botão "atualizar foto": `POST /api/leads/:id/foto/atualizar`, pela conexão da conversa mais recente do lead.
 
 ### Dados do lead (ficha)
-Migration `20261209120000_dados_lead.sql`.
-- **Campos em `leads`**: `email` (minúsculas, até 254), `aniversario_dia`/`aniversario_mes` (juntos) e `aniversario_ano` (opcional, 1900+, não futuro), `documento` (CPF ou CNPJ só com dígitos, 11 ou 14; dígito verificador conferido na API), `empresa`, e o endereço em colunas: `cep` (8 dígitos), `logradouro`, `numero`, `complemento`, `bairro`, `cidade`, `uf` (uma das 27). Checks no banco: tamanhos, UF, data existente (31/04 não; 29/02 com ano só em ano bissexto) e ano só com dia e mês. Cidade e UF do lead são as do endereço.
+Migration `20261209082403_dados_lead.sql`.
+- **Campos em `leads`**: `email` (minúsculas, até 254), `aniversario_dia`/`aniversario_mes` (juntos) e `aniversario_ano` (opcional, 1900+, não futuro), `documento_mascarado` (só a máscara; o número fica em `lead_documentos`, abaixo), `empresa`, e o endereço em colunas: `cep` (8 dígitos), `logradouro`, `numero`, `complemento`, `bairro`, `cidade`, `uf` (uma das 27). Checks no banco: tamanhos, UF, data existente (31/04 não; 29/02 com ano só em ano bissexto) e ano só com dia e mês. Cidade e UF do lead são as do endereço.
   - Endereço em colunas e não em jsonb: cada campo tem check próprio, entra tipado nos tipos gerados e cidade/UF ficam filtráveis.
-  - Colunas geradas: `documento_mascarado` (`***.456.789-**`; CNPJ `**.345.678/****-**`) e `aniversario_md` (mês × 100 + dia, para o filtro de aniversariantes, com índice `(conta_id, aniversario_md)`).
-- **Documento único por conta**: índice único parcial `(conta_id, documento) where documento is not null`. Repetido: 409 `documento_duplicado` com o `leadId` do lead que já tem o número (a API confere antes e trata a corrida do 23505).
-- **Documento fora do alcance do front**: privilégio de coluna. `authenticated` perdeu o `select` da tabela `leads` e ganhou `select` em todas as colunas menos `documento`. `select *` e filtro por `documento` pelo PostgREST dão 42501. O Realtime respeita o privilégio de coluna (`realtime.apply_rls` marca a coluna como não selecionável e ela sai do payload), então a assinatura de `leads` continua igual. **Coluna nova em `leads` precisa entrar no `grant select (...)`** numa migration futura; o pgTAP falha se `documento` ficar legível ou se outra coluna ficar de fora sem querer.
-  - O número inteiro só sai por `POST /api/leads/:id/documento/revelar` (`revelar_documento`, que grava o evento), com `Cache-Control: no-store`. As respostas da API com o lead (`PATCH /leads/:id`, `/mover`) tiram `documento`.
-  - Busca por CPF/CNPJ: `POST /api/leads/busca-documento { documento }` (corpo, não URL, para o número não ir a log) → `{ leadId }` só se o membro vê o lead; senão `null`. O front usa o id no filtro `or` (`id.eq.<leadId>`) junto com nome, e-mail e telefone.
+  - `documento_mascarado` mostra só os 2 últimos dígitos (CPF `***.***.***-55`; CNPJ `**.***.***/****-81`), gravado pelas funções junto com `lead_documentos`. Coluna gerada: `aniversario_md` (mês × 100 + dia, para o filtro de aniversariantes, com índice `(conta_id, aniversario_md)`).
+- **Documento em tabela própria**: `lead_documentos` (`lead_id` PK, `conta_id`, `documento` só dígitos, 11 ou 14; dígito verificador conferido na API), FK composta `(lead_id, conta_id)` → `leads` com cascade, `unique (conta_id, documento)`. Sem grant para `authenticated`/`anon`, RLS ligada sem policy, fora do Realtime: só a service role lê.
+- **Documento único por conta**: repetido dá 409 `documento_duplicado` (a API confere antes e trata a corrida do 23505). O `leadId` do lead que já tem o número só vai na resposta se o membro vê esse lead (`leadVisivel`).
+- **Documento fora do alcance do front**: `leads` não tem mais o número, então `select *` em `leads` é normal e filtro por `documento` pelo PostgREST dá 42703 (coluna não existe); `lead_documentos` dá 42501.
+  - O número inteiro só sai por `POST /api/leads/:id/documento/revelar` (`revelar_documento`, que grava o evento), com `Cache-Control: no-store`.
+  - Busca por CPF/CNPJ: `POST /api/leads/busca-documento { documento }` (corpo, não URL, para o número não ir a log) → `{ leadId }` só se o membro vê o lead; senão `null`. Quando acha, grava o evento `documento_buscado` ("Maria buscou pelo CPF"), sem o número. O front usa só o id no filtro `or` (`id.eq.<leadId>`, ou `id.is.null` sem lead achado): texto reconhecido como documento não vira filtro de nome nem de telefone e não vai para `?q=` na URL de Leads.
+  - Rate limit `documentoPorMinuto` (30/min por usuário) em revelar, busca e `PATCH /api/leads/:id` com `documento` no corpo.
 - **Telefones extras**: `lead_telefones` (`conta_id`, `lead_id`, `numero` só dígitos 8–15, `rotulo` livre até 30), `unique (lead_id, numero)`, até 10 por lead. Número com DDD sem 55 (10 ou 11 dígitos) ganha o 55.
-- **Anotações**: `lead_anotacoes` (`conta_id`, `lead_id`, `autor_id` → `membros (conta_id, usuario_id)` com `on delete set null`, `texto` 1–5000, `criado_em`, `editado_em`). Só o autor edita; o autor ou um admin apaga (o admin não edita a de outro). A regra está na API e de novo nas funções SQL (42501 → 403).
-- **Histórico**: `lead_movimentos` ganhou `tipo` (`lead_evento_tipo`: `movimento`, `dado_alterado`, `documento_revelado`, `telefone_adicionado`/`_alterado`/`_removido`, `anotacao_adicionada`/`_editada`/`_apagada`) e `campo` (`nome`, `email`, `aniversario`, `cpf`, `cnpj`, `empresa`, `endereco`). `motivo` e `para_etapa_nome` passaram a ser obrigatórios só para `movimento` (check `lead_movimentos_tipo_coerente`). **O valor nunca vai para o histórico**, só o campo e quem fez ("Maria alterou o e-mail", "Maria revelou o CPF"). O trigger de automação só age com `para_etapa_id`, nulo nos eventos.
+- **Anotações**: `lead_anotacoes` (`conta_id`, `lead_id`, `autor_id` → `membros (conta_id, usuario_id)` com `on delete set null`, `texto` 1–5000, `criado_em`, `editado_em`). Escrever, editar e apagar exigem `leads.editar`; só o autor edita; o autor ou um cargo com acesso total apaga (o acesso total não edita a de outro). A regra está na API e de novo nas funções SQL (`cargo_do_membro`; 42501 → 403).
+- **Histórico**: `lead_movimentos` ganhou `tipo` (`lead_evento_tipo`: `movimento`, `dado_alterado`, `documento_revelado`, `documento_buscado`, `telefone_adicionado`/`_alterado`/`_removido`, `anotacao_adicionada`/`_editada`/`_apagada`) e `campo` (`nome`, `email`, `aniversario`, `cpf`, `cnpj`, `empresa`, `endereco`). `motivo` e `para_etapa_nome` passaram a ser obrigatórios só para `movimento` (check `lead_movimentos_tipo_coerente`). **O valor nunca vai para o histórico**, só o campo e quem fez ("Maria alterou o e-mail", "Maria revelou o CPF"). O trigger de automação só age com `para_etapa_id`, nulo nos eventos.
 - **Escrita** só por funções `security definer` (service role), atômicas com o evento: `atualizar_dados_lead(conta, lead, usuario, dados jsonb)` (chaves ausentes não mudam, `null` apaga; um evento por campo que mudou de fato; endereço conta como um campo), `revelar_documento`, `adicionar_/alterar_/remover_telefone_lead`, `adicionar_/editar_/apagar_anotacao`.
-- **Permissão**: quem vê a conversa do lead edita a ficha (`leadVisivel`). RLS de `select` de `lead_telefones` e `lead_anotacoes` igual à de `lead_tags`. As duas tabelas entram no Realtime.
+- **Permissão**: editar a ficha, telefones, anotações e revelar o documento exigem `leads.editar` e ver o lead (`leadVisivel`); buscar por documento exige `mensagens.ver`, `funil.ver` ou `leads.ver`. RLS de `select` de `lead_telefones` e `lead_anotacoes` igual à de `lead_tags` (padrão de leads de cargos). As duas tabelas entram no Realtime.
 - **Aniversário**: data de referência em `America/Sao_Paulo`. 29/02 conta em 28/02 nos anos não bissextos (no 🎂 e no filtro). 🎂 ao lado do nome na lista de conversas, no cabeçalho do chat, na ficha e na tabela de Leads. Filtro "Aniversariantes" em Leads: hoje, esta semana (domingo a sábado) e este mês, por `aniversario_md`.
-- **Busca**: Mensagens, Funil e Leads acham também por e-mail (`email.ilike`, só quando o texto não tem espaço; o ponto vira o curinga `_`, porque o `or` do PostgREST não aceita ponto no valor) e por CPF/CNPJ quando o texto tem 11 ou 14 dígitos (via API, acima).
+- **Busca**: Mensagens, Funil e Leads acham também por e-mail (`email.ilike`, só quando o texto não tem espaço; o ponto vira o curinga `_`, porque o `or` do PostgREST não aceita ponto no valor) e por CPF/CNPJ quando o texto tem 11 ou 14 dígitos com dígito verificador válido (via API, acima; o verificador evita confundir celular com CPF).
 - **CEP**: o navegador consulta o ViaCEP (`https://viacep.com.br/ws/<8 dígitos>/json/`, timeout de 5 s) ao completar 8 dígitos. Não há CSP `connect-src` no `vercel.json` nem no `index.html`, então nada a liberar.
 
 ### Tags
@@ -177,29 +179,29 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | POST | `/api/conexoes/:id/sincronizar` | admin | consulta o estado e atualiza `status` |
 | PUT | `/api/conexoes/:id/usuarios` | admin | `{ usuarios: [{ usuarioId, verTodas, iniciarConversa, transferir }] }` substitui as linhas da conexão. O formato antigo `{ usuarioIds: [] }` continua aceito (perfil Atendente). |
 | POST | `/webhooks/evolution/:conexaoId` (token no header `x-webhook-token` ou em `?token=`) | Evolution | eventos `messages.upsert`, `messages.update`, `connection.update`; 200 depois de gravar, 500 se falhar |
-| GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, papel, nome, nomeAssinatura, assinatura, assinaturaPadrao }` (`assinatura` = nome efetivo) |
+| GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, cargo: { id, nome, acessoTotal }, nome, nomeAssinatura, assinatura, assinaturaPadrao }` (`assinatura` = nome efetivo) |
 | PATCH | `/api/eu/perfil` | membro | `{ nomeAssinatura: string \| null }` (vazio/null = usa o nome; 422 com `*` ou quebra de linha; até 60) → mesmo formato do GET |
-| PATCH | `/api/conta` | admin | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
+| PATCH | `/api/conta` | acesso total | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
 | POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar?, respondeA? }`. 422 `citacao_invalida` se a citada não é da conversa ou não tem `externo_id` |
 | POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`), `respondeA?`. 422 `citacao_invalida` como acima |
-| POST | `/api/mensagens/:id/reacao` | quem vê | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
-| POST | `/api/conversas/:id/agendadas` | quem vê | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
-| PATCH | `/api/agendadas/:id` | só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive admin), 404 sem ver, 409 `agendada_nao_pendente` |
-| DELETE | `/api/agendadas/:id` | autor ou admin | cancela (`status = 'cancelada'`) e remove a mídia → a linha. 403/404/409 como acima |
-| POST | `/api/agendadas/:id/enviar-agora` | autor ou admin | envia já, como quem agendou → `{ agendada, mensagem }`. 403/404/409 como acima |
+| POST | `/api/mensagens/:id/reacao` | `mensagens.enviar` e vê a conversa | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
+| POST | `/api/conversas/:id/agendadas` | `mensagens.enviar` e vê a conversa | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
+| PATCH | `/api/agendadas/:id` | `mensagens.enviar`, só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive acesso total), 404 sem ver, 409 `agendada_nao_pendente` |
+| DELETE | `/api/agendadas/:id` | `mensagens.enviar`, autor ou acesso total | cancela (`status = 'cancelada'`) e remove a mídia → a linha. 403/404/409 como acima |
+| POST | `/api/agendadas/:id/enviar-agora` | `mensagens.enviar`, autor ou acesso total | envia já, como quem agendou → `{ agendada, mensagem }`. 403/404/409 como acima |
 | POST | `/api/mensagens/:id/reenviar` | quem vê | `origem = 'crm'` e `falhou`, ou `pendente` há mais de 2 min; senão 409 |
 | POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` |
 | POST | `/api/conversas/:id/assumir` | quem vê | só se não tem responsável |
 | POST | `/api/conversas/:id/transferir` | admin, responsável ou `transferir` na conexão (403 sem) | `{ usuarioId }` (o destino precisa ter acesso à conexão, ou ser admin) |
-| PATCH | `/api/leads/:id` | quem vê | campos parciais `{ nome?, email?, aniversario?: { dia, mes, ano? } \| null, documento?, empresa?, cep?, logradouro?, numero?, complemento?, bairro?, cidade?, uf? }` (`""` ou `null` apaga) → o lead sem `documento`. 422 com campo inválido (CPF/CNPJ sem dígito verificador, data inexistente, UF), 409 `documento_duplicado` com `leadId` |
-| POST | `/api/leads/:id/documento/revelar` | quem vê | → `{ documento }` (só dígitos) e evento "revelou o CPF". 404 sem documento |
-| POST | `/api/leads/busca-documento` | membro | `{ documento }` (11 ou 14 dígitos) → `{ leadId }` (`null` se não existe ou não é visível) |
-| POST | `/api/leads/:id/telefones` | quem vê | `{ numero, rotulo? }` → 201 com a linha. 409 se o número já está na ficha |
-| PATCH | `/api/leads/:id/telefones/:telefoneId` | quem vê | `{ numero?, rotulo? }` → a linha |
-| DELETE | `/api/leads/:id/telefones/:telefoneId` | quem vê | 204 |
-| POST | `/api/leads/:id/anotacoes` | quem vê | `{ texto }` (1–5000) → 201 com a linha |
-| PATCH | `/api/leads/:id/anotacoes/:anotacaoId` | só o autor | `{ texto }` → a linha. 403 para outro membro, admin inclusive |
-| DELETE | `/api/leads/:id/anotacoes/:anotacaoId` | autor ou admin | 204. 403 para os outros |
+| PATCH | `/api/leads/:id` | `leads.editar` e vê o lead | campos parciais `{ nome?, email?, aniversario?: { dia, mes, ano? } \| null, documento?, empresa?, cep?, logradouro?, numero?, complemento?, bairro?, cidade?, uf? }` (`""` ou `null` apaga) → o lead sem `documento`. 422 com campo inválido (CPF/CNPJ sem dígito verificador, data inexistente, UF), 409 `documento_duplicado` (com `leadId` só se o membro vê o lead que já tem o número). Com `documento` no corpo, entra no limite de 30/min |
+| POST | `/api/leads/:id/documento/revelar` | `leads.editar` e vê o lead | → `{ documento }` (só dígitos) e evento "revelou o CPF". 404 sem documento |
+| POST | `/api/leads/busca-documento` | `mensagens.ver`, `funil.ver` ou `leads.ver` | `{ documento }` (11 ou 14 dígitos) → `{ leadId }` (`null` se não existe ou não é visível). Achou: evento "buscou pelo CPF" |
+| POST | `/api/leads/:id/telefones` | `leads.editar` e vê o lead | `{ numero, rotulo? }` → 201 com a linha. 409 se o número já está na ficha |
+| PATCH | `/api/leads/:id/telefones/:telefoneId` | `leads.editar` e vê o lead | `{ numero?, rotulo? }` → a linha |
+| DELETE | `/api/leads/:id/telefones/:telefoneId` | `leads.editar` e vê o lead | 204 |
+| POST | `/api/leads/:id/anotacoes` | `leads.editar` e vê o lead | `{ texto }` (1–5000) → 201 com a linha |
+| PATCH | `/api/leads/:id/anotacoes/:anotacaoId` | `leads.editar`, só o autor | `{ texto }` → a linha. 403 para outro membro, acesso total inclusive |
+| DELETE | `/api/leads/:id/anotacoes/:anotacaoId` | `leads.editar`, autor ou acesso total | 204. 403 para os outros |
 | POST | `/api/leads/:id/mover` | quem vê | `{ etapaId }` |
 | POST | `/api/leads/:id/tags` | quem vê | `{ tagId }` ou `{ nome, cor }` (cria a tag e aplica) |
 | DELETE | `/api/leads/:id/tags/:tagId` | quem vê | |

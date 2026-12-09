@@ -1,24 +1,30 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(76);
 
--- Conta R: admin, atendente 1 (vê a conexão), atendente 2 (sem acesso). Conta S: outra empresa.
+-- Conta R: admin, atendente 1 (vê a conexão), atendente 2 (sem acesso), a4 com a conexão e cargo só com funil.ver
+-- (sem mensagens.ver). Conta S: outra empresa.
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000002a1', 'admin.r@example.test'),
   ('00000000-0000-0000-0000-0000000002a2', 'at1.r@example.test'),
   ('00000000-0000-0000-0000-0000000002a3', 'at2.r@example.test'),
+  ('00000000-0000-0000-0000-0000000002a4', 'funil.r@example.test'),
   ('00000000-0000-0000-0000-0000000002b1', 'admin.s@example.test');
 
 select public.criar_conta('00000000-0000-0000-0000-0000000002a1', 'admin.r@example.test', 'Conta R', 'Admin R') as conta \gset
-insert into public.membros (conta_id, usuario_id, papel, nome, email) values
-  (:'conta', '00000000-0000-0000-0000-0000000002a2', 'atendente', 'At 1', 'at1.r@example.test'),
-  (:'conta', '00000000-0000-0000-0000-0000000002a3', 'atendente', 'At 2', 'at2.r@example.test');
+select id as cargo_atendente from public.cargos where conta_id = :'conta' and nome = 'Atendente' \gset
+select public.salvar_cargo(:'conta', null, 'Só funil', array['funil.ver']) as cargo_funil \gset
+insert into public.membros (conta_id, usuario_id, cargo_id, nome, email) values
+  (:'conta', '00000000-0000-0000-0000-0000000002a2', :'cargo_atendente', 'At 1', 'at1.r@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000002a3', :'cargo_atendente', 'At 2', 'at2.r@example.test'),
+  (:'conta', '00000000-0000-0000-0000-0000000002a4', :'cargo_funil', 'Só funil', 'funil.r@example.test');
 select id as funil from public.funis where conta_id = :'conta' \gset
 select id as ganho from public.etapas where funil_id = :'funil' and tipo = 'ganho' \gset
 insert into public.conexoes (id, conta_id, nome, evolution_url, instancia, funil_entrada_id) values
   ('00000000-0000-0000-0000-0000000c02a1', :'conta', 'Vendas', 'https://evo-r.example.test', 'vendas', :'funil');
 insert into public.usuario_conexoes (conta_id, usuario_id, conexao_id) values
-  (:'conta', '00000000-0000-0000-0000-0000000002a2', '00000000-0000-0000-0000-0000000c02a1');
+  (:'conta', '00000000-0000-0000-0000-0000000002a2', '00000000-0000-0000-0000-0000000c02a1'),
+  (:'conta', '00000000-0000-0000-0000-0000000002a4', '00000000-0000-0000-0000-0000000c02a1');
 
 select conversa_id as conv, lead_id as lead, mensagem_id as msg from public.registrar_mensagem_recebida(
   '00000000-0000-0000-0000-0000000c02a1', '5511966660001', 'Lead R', 'R1', false, 'texto', 'oi') \gset
@@ -117,6 +123,12 @@ select results_eq(
   $$select origem::text, assinatura from public.mensagens where id = '$$ || :'nomeada' || $$'$$,
   $$values ('crm', 'At 1')$$,
   'chamada nomeada com p_origem e p_assinatura');
+-- Prévia (20261209000511_cargos.sql): vai para conversa_previas, nunca para conversas.ultima_mensagem_previa.
+select is((select previa from public.conversa_previas where conversa_id = :'conv'), 'nomeada',
+  'enviada grava a prévia em conversa_previas (sem o prefixo da assinatura)');
+select is(
+  (select count(*)::int from public.conversas where conta_id = :'conta' and ultima_mensagem_previa is not null), 0,
+  'conversas.ultima_mensagem_previa não é usada');
 select throws_ok(
   format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, p_origem => %L, p_assinatura => %L)',
     :'conta', :'conv', 'texto', 'x', 'lead', 'Ana'),
@@ -326,6 +338,16 @@ select is((select count(*)::int from public.mensagem_reacoes) + (select count(*)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000002b1","role":"authenticated"}', true);
 select is((select count(*)::int from public.mensagem_reacoes) + (select count(*)::int from public.mensagens_agendadas), 0,
   'outra conta não vê');
+
+-- Cargo só com funil.ver (sem mensagens.ver): vê a conversa pelo Funil, mas não reações, agendadas nem a prévia.
+reset role;
+update public.conversas set responsavel_id = '00000000-0000-0000-0000-0000000002a4' where id = :'conv';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000002a4","role":"authenticated"}', true);
+select is((select count(*)::int from public.conversas where id = :'conv'), 1, 'cargo só funil.ver vê a conversa');
+select is((select count(*)::int from public.mensagem_reacoes), 0, 'cargo só funil.ver vê 0 reações');
+select is((select count(*)::int from public.mensagens_agendadas), 0, 'cargo só funil.ver vê 0 agendadas');
+select is((select count(*)::int from public.conversa_previas), 0, 'nem a prévia');
 
 select is(
   has_function_privilege('authenticated', 'public.registrar_reacao(uuid, text, text, boolean, text)', 'execute')

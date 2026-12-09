@@ -1,11 +1,12 @@
 -- Dados do lead: e-mail, aniversário, documento (CPF/CNPJ), empresa, endereço, telefones extras e anotações.
 -- Toda alteração vira evento no histórico do lead (lead_movimentos, estendida aqui com tipo e campo).
+-- Vem depois de 20261209000511_cargos.sql: as permissões seguem os cargos (acesso_total do cargo e as chaves
+-- tela.acao), não membros.papel.
 --
--- Documento: o front (authenticated) não lê a coluna leads.documento. O select de leads passa a ser por
--- coluna (privilégio de coluna): todas as colunas menos documento. O front lê documento_mascarado
--- (coluna gerada). O Realtime respeita o privilégio de coluna (realtime.apply_rls marca a coluna como não
--- selecionável e ela não vai no payload). Coluna nova em leads precisa entrar no grant de select abaixo
--- numa migration futura; o teste dados_lead_test.sql falha se documento ficar legível.
+-- Documento: fica numa tabela própria, lead_documentos, SEM nenhum grant para anon/authenticated e fora da
+-- publicação do Realtime. O front não lê o número nem consegue filtrar leads por ele. Em leads fica só
+-- documento_mascarado (só os 2 últimos dígitos: CPF ***.***.***-NN, CNPJ **.***.***/****-NN), gravado pelas
+-- funções junto com lead_documentos. leads continua com o select normal (sem privilégio por coluna).
 --
 -- Endereço em colunas (cep, logradouro, numero, complemento, bairro, cidade, uf), não em jsonb: cada campo
 -- tem o próprio check, entra tipado nos tipos gerados e cidade/UF ficam filtráveis. Cidade e UF do lead
@@ -13,6 +14,8 @@
 --
 -- Locks antes de qualquer DDL, na ordem da aplicação (leads → lead_movimentos); membros entra por causa da
 -- FK de lead_anotacoes.autor_id (share row exclusive basta para criar a FK e não bloqueia leituras).
+-- As tabelas de cargos não entram: esta migration não muda nenhuma delas (apagar_anotacao e editar_anotacao só as
+-- leem no corpo).
 begin;
 set local lock_timeout = '5s';
 lock table public.leads, public.lead_movimentos in access exclusive mode;
@@ -27,8 +30,11 @@ alter table public.leads
   add column aniversario_dia smallint check (aniversario_dia between 1 and 31),
   add column aniversario_mes smallint check (aniversario_mes between 1 and 12),
   add column aniversario_ano smallint check (aniversario_ano between 1900 and 2100),
-  -- Só dígitos: 11 (CPF) ou 14 (CNPJ). O dígito verificador é conferido na API.
-  add column documento text check (documento is null or documento ~ '^([0-9]{11}|[0-9]{14})$'),
+  -- Máscara do documento (o número inteiro fica em lead_documentos). Gravada por atualizar_dados_lead.
+  add column documento_mascarado text check (
+    documento_mascarado is null
+    or documento_mascarado ~ '^(\*{3}\.\*{3}\.\*{3}-[0-9]{2}|\*{2}\.\*{3}\.\*{3}/\*{4}-[0-9]{2})$'
+  ),
   add column empresa text check (empresa is null or char_length(trim(empresa)) between 1 and 120),
   add column cep text check (cep is null or cep ~ '^[0-9]{8}$'),
   add column logradouro text check (logradouro is null or char_length(trim(logradouro)) between 1 and 200),
@@ -55,33 +61,52 @@ alter table public.leads
     )
   );
 
--- Máscara que o front pode ler: CPF ***.456.789-**, CNPJ **.345.678/****-**.
+-- mês * 100 + dia (ex.: 312 = 12 de março), para o filtro de aniversariantes.
 alter table public.leads
-  add column documento_mascarado text generated always as (
-    case
-      when documento is null then null
-      when length(documento) = 11 then '***.' || substr(documento, 4, 3) || '.' || substr(documento, 7, 3) || '-**'
-      else '**.' || substr(documento, 3, 3) || '.' || substr(documento, 6, 3) || '/****-**'
-    end
-  ) stored,
-  -- mês * 100 + dia (ex.: 312 = 12 de março), para o filtro de aniversariantes.
   add column aniversario_md smallint generated always as (aniversario_mes * 100 + aniversario_dia) stored;
 
-create unique index leads_documento_unico on public.leads (conta_id, documento) where documento is not null;
 create index leads_aniversario_idx on public.leads (conta_id, aniversario_md) where aniversario_md is not null;
 
--- Privilégio de coluna: authenticated lê tudo de leads, menos documento.
-revoke select on public.leads from authenticated;
-grant select (
-  id, conta_id, telefone, nome, funil_id, etapa_id, ultima_mensagem_em, criado_em, foto_path, foto_atualizada_em,
-  email, aniversario_dia, aniversario_mes, aniversario_ano, aniversario_md, documento_mascarado, empresa,
-  cep, logradouro, numero, complemento, bairro, cidade, uf
-) on public.leads to authenticated;
+-- ---------------------------------------------------------------------------
+-- Documento (CPF/CNPJ). Um por lead, único por conta. Só a API (service role) lê e grava, pelas funções abaixo.
+-- Sem grant para anon/authenticated, RLS ligada sem policy (defesa extra) e fora do Realtime.
+-- ---------------------------------------------------------------------------
+create table public.lead_documentos (
+  lead_id uuid primary key,
+  conta_id uuid not null,
+  -- Só dígitos: 11 (CPF) ou 14 (CNPJ). O dígito verificador é conferido na API.
+  documento text not null check (documento ~ '^([0-9]{11}|[0-9]{14})$'),
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  foreign key (lead_id, conta_id) references public.leads (id, conta_id) on delete cascade,
+  constraint lead_documentos_documento_unico unique (conta_id, documento)
+);
+
+create trigger lead_documentos_atualizado_em
+  before update on public.lead_documentos
+  for each row execute function public.tocar_atualizado_em();
+
+revoke all on public.lead_documentos from public, anon, authenticated;
+grant all on public.lead_documentos to service_role;
+alter table public.lead_documentos enable row level security;
+
+-- Máscara que o front lê: só os 2 últimos dígitos. CPF ***.***.***-NN, CNPJ **.***.***/****-NN.
+create or replace function public.mascarar_documento(p_documento text)
+returns text
+language sql immutable set search_path = ''
+as $$
+  select case
+    when p_documento is null then null
+    when length(p_documento) = 11 then '***.***.***-' || right(p_documento, 2)
+    else '**.***.***/****-' || right(p_documento, 2)
+  end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Histórico: lead_movimentos passa a guardar também eventos da ficha.
 --   tipo 'movimento' = o que já existia (motivo e para_etapa_nome obrigatórios).
---   dado_alterado / documento_revelado: campo diz qual dado. Nunca o valor.
+--   dado_alterado / documento_revelado / documento_buscado: campo diz qual dado. Nunca o valor.
+--   documento_buscado: alguém achou o lead buscando pelo CPF/CNPJ (a API grava; o número não vai).
 --   telefone_* e anotacao_*: só o fato e quem fez.
 -- O trigger de automação (automacao_evento_movimento) só age com para_etapa_id, que é nulo nos eventos.
 -- ---------------------------------------------------------------------------
@@ -89,6 +114,7 @@ create type public.lead_evento_tipo as enum (
   'movimento',
   'dado_alterado',
   'documento_revelado',
+  'documento_buscado',
   'telefone_adicionado',
   'telefone_alterado',
   'telefone_removido',
@@ -105,12 +131,14 @@ alter table public.lead_movimentos
   add constraint lead_movimentos_tipo_coerente check (
     case
       when tipo = 'movimento' then motivo is not null and para_etapa_nome is not null and campo is null
-      when tipo in ('dado_alterado', 'documento_revelado') then
+      when tipo in ('dado_alterado', 'documento_revelado', 'documento_buscado') then
         campo is not null and motivo is null and para_etapa_nome is null and para_etapa_id is null and de_etapa_id is null
       else campo is null and motivo is null and para_etapa_nome is null and para_etapa_id is null and de_etapa_id is null
     end
   ),
-  add constraint lead_movimentos_revelado_documento check (tipo <> 'documento_revelado' or campo in ('cpf', 'cnpj'));
+  add constraint lead_movimentos_revelado_documento check (
+    tipo not in ('documento_revelado', 'documento_buscado') or campo in ('cpf', 'cnpj')
+  );
 
 -- ---------------------------------------------------------------------------
 -- Telefones extras
@@ -150,7 +178,8 @@ create index lead_anotacoes_lead_idx on public.lead_anotacoes (lead_id, criado_e
 create index lead_anotacoes_autor_idx on public.lead_anotacoes (conta_id, autor_id) where autor_id is not null;
 
 -- ---------------------------------------------------------------------------
--- Funções (só a API, com service role). A permissão de ver o lead é checada na API antes.
+-- Funções (só a API, com service role). A permissão de ver o lead e a do cargo (leads.editar) são checadas na
+-- API antes; as de anotação conferem de novo o cargo de quem pede.
 -- ---------------------------------------------------------------------------
 
 -- Grava um evento da ficha no histórico.
@@ -172,7 +201,8 @@ $$;
 -- nome, email, aniversario_dia, aniversario_mes, aniversario_ano, documento, empresa, cep, logradouro,
 -- numero, complemento, bairro, cidade, uf. A API já validou e normalizou.
 -- Gera um evento dado_alterado por campo que mudou de fato (endereço conta como um campo só) e devolve
--- os campos. Documento repetido na conta: unique_violation (23505) em leads_documento_unico.
+-- os campos. O documento vai para lead_documentos e a máscara para leads.documento_mascarado.
+-- Documento repetido na conta: unique_violation (23505) em lead_documentos_documento_unico.
 create or replace function public.atualizar_dados_lead(
   p_conta_id uuid,
   p_lead_id uuid,
@@ -187,6 +217,8 @@ declare
   v_depois public.leads%rowtype;
   v_campos text[] := array[]::text[];
   v_campo text;
+  v_doc_antes text;
+  v_doc_depois text;
 begin
   if p_dados is null or jsonb_typeof(p_dados) <> 'object' then
     raise exception 'dados_invalidos' using errcode = '22023';
@@ -197,13 +229,25 @@ begin
     raise exception 'lead_inexistente' using errcode = 'P0002';
   end if;
 
+  select d.documento into v_doc_antes from public.lead_documentos d where d.lead_id = v_antes.id for update;
+  v_doc_depois := case when p_dados ? 'documento' then nullif(p_dados ->> 'documento', '') else v_doc_antes end;
+  if v_doc_depois is distinct from v_doc_antes then
+    if v_doc_depois is null then
+      delete from public.lead_documentos d where d.lead_id = v_antes.id;
+    else
+      insert into public.lead_documentos (lead_id, conta_id, documento)
+      values (v_antes.id, v_antes.conta_id, v_doc_depois)
+      on conflict (lead_id) do update set documento = excluded.documento;
+    end if;
+  end if;
+
   update public.leads l set
     nome = case when p_dados ? 'nome' then nullif(trim(p_dados ->> 'nome'), '') else l.nome end,
     email = case when p_dados ? 'email' then nullif(lower(trim(p_dados ->> 'email')), '') else l.email end,
     aniversario_dia = case when p_dados ? 'aniversario_dia' then (p_dados ->> 'aniversario_dia')::smallint else l.aniversario_dia end,
     aniversario_mes = case when p_dados ? 'aniversario_mes' then (p_dados ->> 'aniversario_mes')::smallint else l.aniversario_mes end,
     aniversario_ano = case when p_dados ? 'aniversario_ano' then (p_dados ->> 'aniversario_ano')::smallint else l.aniversario_ano end,
-    documento = case when p_dados ? 'documento' then nullif(p_dados ->> 'documento', '') else l.documento end,
+    documento_mascarado = public.mascarar_documento(v_doc_depois),
     empresa = case when p_dados ? 'empresa' then nullif(trim(p_dados ->> 'empresa'), '') else l.empresa end,
     cep = case when p_dados ? 'cep' then nullif(p_dados ->> 'cep', '') else l.cep end,
     logradouro = case when p_dados ? 'logradouro' then nullif(trim(p_dados ->> 'logradouro'), '') else l.logradouro end,
@@ -221,9 +265,9 @@ begin
      is distinct from (v_depois.aniversario_dia, v_depois.aniversario_mes, v_depois.aniversario_ano) then
     v_campos := array_append(v_campos, 'aniversario');
   end if;
-  if v_antes.documento is distinct from v_depois.documento then
+  if v_doc_antes is distinct from v_doc_depois then
     -- Só o tipo (CPF ou CNPJ) vai para o histórico, nunca o número.
-    v_campos := array_append(v_campos, case when length(coalesce(v_depois.documento, v_antes.documento)) = 14 then 'cnpj' else 'cpf' end);
+    v_campos := array_append(v_campos, case when length(coalesce(v_doc_depois, v_doc_antes)) = 14 then 'cnpj' else 'cpf' end);
   end if;
   if v_antes.empresa is distinct from v_depois.empresa then v_campos := array_append(v_campos, 'empresa'); end if;
   if (v_antes.cep, v_antes.logradouro, v_antes.numero, v_antes.complemento, v_antes.bairro, v_antes.cidade, v_antes.uf)
@@ -246,10 +290,11 @@ as $$
 declare
   v_documento text;
 begin
-  select l.documento into v_documento from public.leads l where l.id = p_lead_id and l.conta_id = p_conta_id;
+  perform 1 from public.leads l where l.id = p_lead_id and l.conta_id = p_conta_id;
   if not found then
     raise exception 'lead_inexistente' using errcode = 'P0002';
   end if;
+  select d.documento into v_documento from public.lead_documentos d where d.lead_id = p_lead_id and d.conta_id = p_conta_id;
   if v_documento is null then
     return null;
   end if;
@@ -333,7 +378,24 @@ begin
 end;
 $$;
 
--- Anotações. Só o autor edita; o autor ou um admin da conta apaga. Senão, sem_permissao (42501).
+-- Anotações. Critério de cargos (20261209000511_cargos.sql), conferido de novo aqui:
+--  * escrever, editar e apagar pedem leads.editar no cargo (ou acesso total);
+--  * só o autor edita a sua (nem o acesso total edita a de outro);
+--  * apaga o autor ou quem tem acesso total.
+-- Senão, sem_permissao (42501).
+create or replace function public.cargo_do_membro(p_conta_id uuid, p_usuario_id uuid)
+returns table (acesso_total boolean, edita_lead boolean)
+language sql stable security definer set search_path = ''
+as $$
+  select g.acesso_total,
+         g.acesso_total or exists (
+           select 1 from public.cargo_permissoes cp where cp.cargo_id = g.id and cp.chave = 'leads.editar'
+         )
+    from public.membros m
+    join public.cargos g on g.id = m.cargo_id
+   where m.conta_id = p_conta_id and m.usuario_id = p_usuario_id;
+$$;
+
 create or replace function public.adicionar_anotacao(p_conta_id uuid, p_lead_id uuid, p_usuario_id uuid, p_texto text)
 returns uuid
 language plpgsql security definer set search_path = ''
@@ -344,6 +406,9 @@ begin
   perform 1 from public.leads where id = p_lead_id and conta_id = p_conta_id;
   if not found then
     raise exception 'lead_inexistente' using errcode = 'P0002';
+  end if;
+  if not coalesce((select c.edita_lead from public.cargo_do_membro(p_conta_id, p_usuario_id) c), false) then
+    raise exception 'sem_permissao' using errcode = '42501';
   end if;
   insert into public.lead_anotacoes (conta_id, lead_id, autor_id, texto)
   values (p_conta_id, p_lead_id, p_usuario_id, p_texto)
@@ -364,7 +429,8 @@ begin
   if not found then
     raise exception 'anotacao_inexistente' using errcode = 'P0002';
   end if;
-  if v_nota.autor_id is distinct from p_usuario_id then
+  if v_nota.autor_id is distinct from p_usuario_id
+     or not coalesce((select c.edita_lead from public.cargo_do_membro(p_conta_id, p_usuario_id) c), false) then
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
   if v_nota.texto = p_texto then
@@ -381,14 +447,15 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   v_nota public.lead_anotacoes%rowtype;
-  v_admin boolean;
+  v_cargo record;
 begin
   select * into v_nota from public.lead_anotacoes a where a.id = p_anotacao_id and a.conta_id = p_conta_id for update;
   if not found then
     raise exception 'anotacao_inexistente' using errcode = 'P0002';
   end if;
-  select m.papel = 'admin' into v_admin from public.membros m where m.conta_id = p_conta_id and m.usuario_id = p_usuario_id;
-  if v_nota.autor_id is distinct from p_usuario_id and not coalesce(v_admin, false) then
+  select * into v_cargo from public.cargo_do_membro(p_conta_id, p_usuario_id);
+  if not coalesce(v_cargo.edita_lead, false)
+     or (v_nota.autor_id is distinct from p_usuario_id and not v_cargo.acesso_total) then
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
   delete from public.lead_anotacoes a where a.id = v_nota.id;
@@ -396,6 +463,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.mascarar_documento(text) from public, anon, authenticated;
+revoke execute on function public.cargo_do_membro(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.registrar_evento_lead(uuid, uuid, uuid, public.lead_evento_tipo, text) from public, anon, authenticated;
 revoke execute on function public.atualizar_dados_lead(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
 revoke execute on function public.revelar_documento(uuid, uuid, uuid) from public, anon, authenticated;
@@ -405,6 +474,8 @@ revoke execute on function public.remover_telefone_lead(uuid, uuid, uuid) from p
 revoke execute on function public.adicionar_anotacao(uuid, uuid, uuid, text) from public, anon, authenticated;
 revoke execute on function public.editar_anotacao(uuid, uuid, uuid, text) from public, anon, authenticated;
 revoke execute on function public.apagar_anotacao(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.mascarar_documento(text) to service_role;
+grant execute on function public.cargo_do_membro(uuid, uuid) to service_role;
 grant execute on function public.registrar_evento_lead(uuid, uuid, uuid, public.lead_evento_tipo, text) to service_role;
 grant execute on function public.atualizar_dados_lead(uuid, uuid, uuid, jsonb) to service_role;
 grant execute on function public.revelar_documento(uuid, uuid, uuid) to service_role;
@@ -416,7 +487,9 @@ grant execute on function public.editar_anotacao(uuid, uuid, uuid, text) to serv
 grant execute on function public.apagar_anotacao(uuid, uuid, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
--- Permissões e RLS (somente leitura para authenticated, mesma regra de lead_tags)
+-- Permissões e RLS (somente leitura para authenticated). Mesma regra de leads, lead_tags e lead_movimentos na
+-- migration de cargos: acesso total, ou lead de conversa visível (a policy de conversas já exige algum "ver":
+-- mensagens.ver, funil.ver ou leads.ver). Cargo sem nenhum "ver" não lê telefones nem anotações.
 -- ---------------------------------------------------------------------------
 revoke all on public.lead_telefones, public.lead_anotacoes from anon, authenticated;
 grant select on public.lead_telefones, public.lead_anotacoes to authenticated;
@@ -438,6 +511,7 @@ create policy lead_anotacoes_select on public.lead_anotacoes for select to authe
 
 -- ---------------------------------------------------------------------------
 -- Realtime. Mesma limitação das outras tabelas: DELETE chega só com a chave primária (id), sem RLS.
+-- lead_documentos fica de fora (o número nunca vai ao front).
 -- ---------------------------------------------------------------------------
 alter publication supabase_realtime add table public.lead_telefones, public.lead_anotacoes;
 

@@ -23,7 +23,8 @@ const h = vi.hoisted(() => ({
   del: vi.fn(),
   linhas: [] as unknown[],
   realtime: null as null | ((p: unknown) => void),
-  papel: 'atendente' as 'admin' | 'atendente',
+  acessoTotal: false,
+  permissoes: ['mensagens.ver', 'mensagens.enviar'] as string[],
 }))
 vi.mock('@/lib/supabase', () => {
   const cadeia = {
@@ -46,7 +47,15 @@ vi.mock('@/lib/api', async (original) => {
   return { ...real, api: { ...real.api, post: h.post, patch: h.patch, delete: h.del } }
 })
 vi.mock('../auth/sessao', () => ({
-  useEuObrigatorio: () => ({ usuarioId: 'u1', contaId: 'ct', papel: h.papel, nome: 'Pedro' }),
+  useEuObrigatorio: () => ({
+    usuarioId: 'u1',
+    contaId: 'ct',
+    nome: 'Pedro',
+    cargo: { id: 'cg', nome: h.acessoTotal ? 'Administrador' : 'Atendente', acessoTotal: h.acessoTotal },
+    permissoes: h.permissoes,
+  }),
+  pode: (eu: { cargo: { acessoTotal: boolean }; permissoes: readonly string[] }, chave: string) =>
+    eu.cargo.acessoTotal || eu.permissoes.includes(chave),
   useEu: () => ({ data: { usuarioId: 'u1' } }),
 }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map() }))
@@ -225,7 +234,8 @@ describe('FaixaAgendadas', () => {
     h.post.mockReset()
     h.patch.mockReset()
     h.del.mockReset()
-    h.papel = 'atendente'
+    h.acessoTotal = false
+    h.permissoes = ['mensagens.ver', 'mensagens.enviar']
     vi.mocked(toast.error).mockClear()
     vi.mocked(toast.success).mockClear()
     h.linhas = [ag({}), ag({ id: 'a2', texto: 'Segunda', agendada_para: new Date(2026, 11, 8, 18, 0).toISOString() })]
@@ -296,8 +306,19 @@ describe('FaixaAgendadas', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it('cargo sem mensagens.enviar vê a própria agendada, mas sem editar, cancelar nem enviar agora', async () => {
+    h.permissoes = ['mensagens.ver']
+    h.linhas = [ag({})]
+    render(comQuery(<FaixaAgendadas conversaId="cv1" agora={() => AGORA} />))
+    await userEvent.click(await screen.findByRole('button', { name: /1 mensagem agendada/ }))
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Editar agendamento' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancelar agendamento' })).not.toBeInTheDocument()
+  })
+
   it('admin cancela e envia agora a agendada de outro, mas não edita', async () => {
-    h.papel = 'admin'
+    h.acessoTotal = true
+    h.permissoes = []
     h.linhas = [ag({ usuario_id: 'outro' })]
     render(comQuery(<FaixaAgendadas conversaId="cv1" agora={() => AGORA} />))
     await userEvent.click(await screen.findByRole('button', { name: /1 mensagem agendada/ }))

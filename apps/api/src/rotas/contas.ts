@@ -78,7 +78,7 @@ export function rotasContas(deps: Deps): Router {
     res.json({
       usuarioId: m.usuarioId,
       contaId: m.contaId,
-      papel: m.papel,
+      cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
       nome: p.nome,
       nomeAssinatura: p.nomeAssinatura,
       assinatura: nomeNaAssinatura(p),
@@ -100,7 +100,7 @@ export function rotasContas(deps: Deps): Router {
     res.json({
       usuarioId: m.usuarioId,
       contaId: m.contaId,
-      papel: m.papel,
+      cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
       nome: p.nome,
       nomeAssinatura: p.nomeAssinatura,
       assinatura: nomeNaAssinatura(p),

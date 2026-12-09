@@ -50,10 +50,17 @@ describe('aplicarFiltrosConversas', () => {
     const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: 'ana@x.com' }, 'u1')
     expect(q.chamadas).toEqual([['or', 'nome.ilike.*ana@x com*,email.ilike.*ana@x_com*', { referencedTable: 'lead' }]])
     const id = '00000000-0000-0000-0000-000000000001'
-    const doc = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '52998224725' }, 'u1', id)
-    expect(doc.chamadas).toEqual([
-      ['or', `nome.ilike.*52998224725*,telefone.like.*52998224725*,id.eq.${id}`, { referencedTable: 'lead' }],
-    ])
+    const doc = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '38471926555' }, 'u1', id)
+    expect(doc.chamadas).toEqual([['or', `id.eq.${id}`, { referencedTable: 'lead' }]])
+    // O número nunca vai para o PostgREST, nem quando a API não achou lead.
+    const semLead = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '384.719.265-55' }, 'u1')
+    expect(semLead.chamadas).toEqual([['or', 'id.is.null', { referencedTable: 'lead' }]])
+    expect(JSON.stringify(semLead.chamadas)).not.toContain('38471926555')
+  })
+
+  it('celular de 11 dígitos sem parênteses continua buscando por telefone (não é CPF válido)', () => {
+    const q = aplicarFiltrosConversas(new Fake(), { ...FILTROS_INICIAIS, busca: '11 98765-4321' }, 'u1')
+    expect(q.chamadas).toEqual([['or', 'nome.ilike.*11 98765-4321*,telefone.like.*11987654321*', { referencedTable: 'lead' }]])
   })
 
   it('busca com telefone formatado procura também pelos dígitos', () => {

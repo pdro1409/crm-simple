@@ -3,6 +3,7 @@ import { api } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { LeadAnotacao, LeadTelefone } from '@/lib/tipos'
+import { documentoDaBusca } from '../mensagens/filtros'
 import type { LeadDetalhe } from '../mensagens/hooks-lead'
 
 /** Campos que a ficha manda para PATCH /api/leads/:id (ausente = não muda; null = apaga). */
@@ -156,14 +157,6 @@ export function useApagarAnotacao() {
   return useMutacaoLista('lead-anotacoes', ({ leadId, id }: { leadId: string; id: string }) =>
     api.delete(`/api/leads/${leadId}/anotacoes/${id}`),
   )
-}
-
-/** Dígitos do texto de busca quando ele é um CPF (11) ou CNPJ (14); senão, null. */
-export function documentoDaBusca(busca: string): string | null {
-  const d = busca.replace(/\D/g, '')
-  if (d.length !== 11 && d.length !== 14) return null
-  // Só dígitos e separadores de máscara: "Maria 52998224725" não é busca por documento.
-  return /^[\d\s./-]+$/.test(busca.trim()) ? d : null
 }
 
 /**

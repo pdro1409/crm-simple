@@ -252,3 +252,19 @@ describe('dataCadastro', () => {
     expect(dataCadastro(new Date(2026, 11, 8, 13, 54).toISOString())).toBe('08/12/2026')
   })
 })
+
+describe('busca por CPF/CNPJ', () => {
+  it('o documento nunca vai para ?q= da URL; nome e telefone vão', () => {
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '384.719.265-55' }, 1).has('q')).toBe(false)
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11222333000181' }, 1).has('q')).toBe(false)
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: 'Maria' }, 1).get('q')).toBe('Maria')
+    expect(urlDosFiltros({ ...FILTROS_INICIAIS, busca: '11 98765-4321' }, 1).get('q')).toBe('11 98765-4321')
+  })
+
+  it('texto que é documento não vira filtro de nome nem de telefone, só o id do lead achado', () => {
+    const id = '00000000-0000-0000-0000-000000000001'
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, busca: '384.719.265-55' }, AGORA, id)
+    expect(JSON.stringify(q.chamadas)).not.toContain('38471926555')
+    expect(JSON.stringify(q.chamadas)).toContain(`id.eq.${id}`)
+  })
+})

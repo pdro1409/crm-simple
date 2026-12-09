@@ -259,7 +259,7 @@ describe('bloco citado na bolha', () => {
 
 describe('histórico: responder e ir até a original', () => {
   const renderHistorico = () =>
-    comQuery(<Historico conversaId="cv" bloqueada={false} leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
+    comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
 
   it('Responder abre a faixa, o envio leva respondeA e limpa a faixa', async () => {
     const original = msg({ texto: 'Tem azul?' })
@@ -317,7 +317,7 @@ describe('histórico: responder e ir até a original', () => {
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <TooltipProvider>
-          <Historico conversaId="cv" bloqueada={false} leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />
+          <Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />
         </TooltipProvider>
       </QueryClientProvider>,
     )

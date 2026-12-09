@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { MessageCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { usePode } from '../auth/sessao'
 import { FichaLead } from '../ficha/FichaLead'
 import { useConversasDoLead } from '../mensagens/hooks-iniciar'
 
@@ -25,10 +26,12 @@ export function FichaLeadSheet({ leadId, aoFechar }: { leadId: string | null; ao
   )
 }
 
+/** Só com `mensagens.ver` (a conversa abre na tela de Mensagens). */
 function AbrirConversa({ leadId }: { leadId: string }) {
+  const podeAbrir = usePode('mensagens.ver')
   const conversas = useConversasDoLead(leadId)
   const primeira = conversas.data?.[0]
-  if (!primeira) return null
+  if (!podeAbrir || !primeira) return null
   return (
     <Button asChild variant="secundaria" tamanho="sm">
       <Link to={`/mensagens/${primeira.id}`}>

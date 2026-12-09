@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CabecalhoLead } from './CabecalhoLead'
 
+const h = vi.hoisted(() => ({ podeEditar: true }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('../auth/sessao', () => ({ usePode: (chave: string) => chave === 'leads.editar' && h.podeEditar }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 import { toast } from 'sonner'
 
@@ -29,6 +31,7 @@ describe('CabecalhoLead', () => {
   beforeEach(() => {
     vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
+    h.podeEditar = true
   })
 
   it('mostra nome, telefone formatado e "Lead desde"', () => {
@@ -41,6 +44,13 @@ describe('CabecalhoLead', () => {
   it('lead sem nome mostra o telefone no lugar do nome', () => {
     renderizar({ ...lead, nome: null })
     expect(screen.getByRole('button', { name: 'Editar nome de (11) 98765-4321' })).toBeInTheDocument()
+  })
+
+  it('cargo sem leads.editar vê o nome, mas não o botão de editar', () => {
+    h.podeEditar = false
+    renderizar({ ...lead, nome: null })
+    expect(screen.getAllByText('(11) 98765-4321').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Editar nome/ })).not.toBeInTheDocument()
   })
 
   it('copia o telefone e mostra o toast', async () => {
