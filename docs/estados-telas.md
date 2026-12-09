@@ -39,17 +39,19 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Título da aba**: aplica. `(N) Atendy CRM` com o mesmo total do badge; sem não lidas, `Atendy CRM`.
 - **Som de nova mensagem**: aplica. "Plim" curto quando chega mensagem do lead com a aba oculta ou em outra conversa; no máximo um a cada 3 s; mudo até o primeiro clique ou tecla na página. Toggle "Som de novas mensagens" (ligado por padrão) em Configurações › Meu perfil.
 - **Alerta de conexão caída**: aplica. Ponto vermelho no item Configurações (e no item Conexões da coluna de Configurações) quando alguma conexão não está `conectado`.
-- **Celular**: aplica. Barra inferior com os mesmos itens.
+- **Celular**: aplica. Barra inferior com os mesmos itens e "Menções".
+- **Sino de menções**: aplica. Desktop acima do menu da conta, contador azul; popover com as menções (não lidas em destaque, link para a conversa). Vazio: "Nenhuma menção ainda." Carregando: skeleton. Erro: "Não foi possível carregar." com "Tentar de novo". Plim ao chegar menção (mesma preferência do som).
 - **Nome longo**: aplica. O nome do usuário é truncado no menu.
 
 ## 5. Mensagens (estilo WhatsApp, bolha enviada em azul claro)
 **Lista (esquerda)**
-- **Padrão**: aplica. Abas Minhas / Sem responsável / Todas, busca, filtros, itens com a foto do lead (ou iniciais coloridas), mini-avatar do responsável no canto, nome, ícone do tipo da última mensagem e prévia (truncada), hora, contador, chip da etapa na cor da etapa e até 2 tags com "+N". A selecionada tem fundo cinza.
+- **Padrão**: aplica. Abas Minhas / Todas, busca, botão "Filtros" (atendente com "Sem responsável", etapa, status, período, conexão e tag; popover no desktop, sheet no celular; estado na URL) com chips removíveis e "Limpar", itens com a foto do lead (ou iniciais coloridas), mini-avatar do responsável no canto, nome, ícone do tipo da última mensagem e prévia (truncada), hora, contador, chip da etapa na cor da etapa e até 2 tags com "+N". A selecionada tem fundo cinza.
 - **Sem responsável / sem etapa / sem tags**: aplica (o mini-avatar, o chip ou as tags não aparecem; sem nada disso, a terceira linha some).
 - **Muitas**: aplica (rolagem infinita, cabeçalho fixo). **Nome longo**: aplica (trunca em 1 linha). **Prévia longa**: aplica (trunca).
 - **Sem nome**: aplica (mostra o telefone formatado).
 - **Vazio, primeira vez**: aplica. "Nenhuma conversa ainda." Para o admin: "Conecte um número em Conexões" com o botão. Para o atendente: "Quando alguém escrever para um número da empresa, a conversa aparece aqui."
-- **Vazio por filtro**: aplica. "Nenhuma conversa encontrada." com "Limpar filtros".
+- **Vazio por filtro**: aplica. "Nenhuma conversa com esses filtros" com "Limpar filtros" (mantém a aba). Só Minhas, sem filtro: "Nenhuma conversa com você" com "Ver todas".
+- **Menção**: aplica. Selo "@" ao lado do contador quando o usuário foi mencionado numa nota e ainda não abriu a conversa (só para ele; não mexe nas não lidas). **Atendente principal diferente**: a dica do mini-avatar cita o principal do lead. **Sem `conversas.ver_todas`**: o painel não tem a seção Atendente.
 - **Carregando**: aplica (skeleton de 8 itens). **Erro ao carregar**: aplica ("Não foi possível carregar as conversas." + "Tentar de novo").
 
 **Chat (centro)**
@@ -73,7 +75,8 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
   - **Apagada**: "🚫 Mensagem apagada" em itálico com "Ver original" (expande o conteúdo numa moldura tracejada; "Ocultar original").
   - **Editada**: "editada" em itálico ao lado da hora. Com o texto anterior guardado, é um botão (alvo de 44 px no toque, Enter/Espaço no teclado) que expande e recolhe "Antes da edição" abaixo do texto, como o "Ver original" da apagada.
 - **Figurinhas**: aplica. Aba "Figurinhas" ao lado de "Emoji" no seletor da caixa de envio: "Criar figurinha" (PNG, JPG ou WebP até 5 MB; outro formato ou maior: toast), "Favoritas" (da empresa) e "Recentes" (30, sem repetir). Clicar envia na hora (com a citação, se houver), com bolha otimista e "Reenviar" se falhar. Carregando (4 skeletons por seção), vazio ("Nenhuma favorita. Use a estrela numa figurinha do chat." / "Nenhuma figurinha recebida ou enviada ainda."), erro ("Não foi possível carregar." + "Tentar de novo"). Favoritar: estrela ao lado da bolha (hover e foco) ou "Favoritar figurinha" / "Remover das favoritas" no menu de toque longo; toast de confirmação.
-- **Nenhuma conversa selecionada**: aplica. `EstadoVazio` "Selecione uma conversa" com "Ver sem responsável" (filtra a lista; some quando o filtro já está nessa aba).
+- **Nota interna**: aplica. Alternador "Mensagem | Nota interna"; no modo nota, caixa amarela, só texto (até 4000), placeholder "Só a equipe vê — não vai para o cliente", "@" abre a lista de quem vê a conversa (menção ignorada pela API: toast). Balão amarelo centralizado com cadeado, foto, nome ("Ex-membro") e hora, intercalado por horário; nunca vai ao WhatsApp nem muda prévia, não lidas ou responsável. Erro: toast e o texto continua no campo. Sem `mensagens.enviar`: a faixa "Seu cargo não permite responder." continua (sem nota).
+- **Nenhuma conversa selecionada**: aplica. `EstadoVazio` "Selecione uma conversa" com "Ver sem responsável" (liga o filtro de atendente "Sem responsável"; filtra a lista; some quando o filtro já está nessa aba).
 - **Muitas mensagens**: aplica ("carregar anteriores" ao rolar para cima). **Mensagem muito longa**: aplica (quebra, largura máxima de 65%). **Mídias**: aplica (imagem, áudio com player, vídeo, documento com ícone, nome e tamanho, e "não suportada" em itálico).
 - **Enviando / falhou**: aplica. Relógio na bolha; se falhar, ícone vermelho e "Não enviada · Reenviar".
 - **Gravando áudio**: aplica. A caixa de envio vira a barra de gravação (ponto vermelho, cronômetro, cancelar, enviar).
@@ -89,7 +92,7 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Chat no celular**: aplica. Cabeçalho com o seletor de número compacto (só o ponto de status). Caixa de envio com "+" (anexar, agendar), emoji na pílula e enviar/microfone sempre visíveis; com o teclado aberto, a caixa fica logo acima dele.
 - **Recolhido**: aplica. "Recolher painel" / "Expandir painel" no cabeçalho do chat; o chat ocupa o espaço. A preferência fica salva no navegador. Começa expandido.
 - **Padrão**: aplica. Cabeçalho com foto de 54 px (ou iniciais), nome editável, telefone com copiar ("Telefone copiado") e "Lead desde 08/12/2026". Blocos recolhíveis: Funil (etapa com a cor da etapa; nome do funil no título), Responsável (Assumir/Transferir conforme a permissão), Número (conexão desta conversa com status e as outras conversas do lead por outros números, como links), Tags (chips com "×" e "+ Tag") e Histórico (entrada, manual com quem moveu, reentrada automática; data e hora).
-- **Ficha (dados do lead)**: aplica. O painel e a tela de Leads usam o mesmo componente (`FichaLead`). Depois de Funil, Responsável e Número vêm os blocos "Dados de contato" (e-mail, outros telefones), "Dados pessoais" (aniversário, CPF ou CNPJ), "Empresa e endereço", Tags, "Anotações" e Histórico.
+- **Ficha (dados do lead)**: aplica. O painel e a tela de Leads usam o mesmo componente (`FichaLead`). Depois de Funil, "Atendente principal" (seletor com foto, `leads.editar`; sem a chave, só leitura; vazio "Sem atendente principal"), Responsável e Número vêm os blocos "Dados de contato" (e-mail, outros telefones), "Dados pessoais" (aniversário, CPF ou CNPJ), "Empresa e endereço", Tags, "Anotações" e Histórico.
   - **Campo vazio**: aplica ("Adicionar e-mail", "Adicionar aniversário", "Adicionar CPF ou CNPJ", "Adicionar empresa", "Adicionar endereço", "Adicionar telefone", em `texto-3`).
   - **Editando**: aplica. Um clique vira campo de texto; Enter ou sair do campo salva; Esc cancela. **Salvando**: campo só leitura com spinner e "Salvando…". **Erro**: mensagem em vermelho abaixo do campo, valor digitado mantido (sair do campo com o mesmo texto não tenta de novo; Enter tenta). Validação local antes da API: e-mail, data (`dd/mm` ou `dd/mm/aaaa`), CPF/CNPJ com dígito verificador.
   - **Documento**: mascarado só com os 2 últimos dígitos (`***.***.***-55`; CNPJ `**.***.***/****-81`) com o olho "Revelar CPF"; revelado mostra o número inteiro e "Ocultar CPF" (registra no histórico). **CPF repetido**: "Já existe um lead com este CPF. Abrir lead" (link para `/leads?lead=<id>`).
@@ -107,6 +110,7 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 
 ## 6. Funil
 - **Padrão**: aplica. Cabeçalho "Funil" com "N leads · Nome do funil", abas sublinhadas por funil com contagem, barra de filtros (busca, Responsável, Etapa, Tag, Conexão, botão "Filtros" com painel lateral) e chips dos filtros ativos com "N de M leads · Limpar". Colunas com bolinha na cor da etapa, nome, total e menu de ordem; cards com foto, nome, telefone, prévia, tags, conexão, responsável, último contato, menu e botão de abrir conversa.
+- **Atendente do card**: aplica. O avatar do rodapé é o atendente principal do lead (com foto); a dica cita "Conversa com {nome}" quando a conversa mais recente está com outra pessoa. Sem principal: avatar neutro "Sem atendente principal".
 - **Coluna vazia**: aplica ("Sem leads" discreto; durante o arrasto, "Soltar aqui"). **Funil inteiro vazio**: aplica ("Nenhum lead neste funil ainda. Leads entram aqui quando mandam mensagem para uma conexão ligada a este funil."). **Nada encontrado com filtros**: aplica ("Nenhum lead encontrado" + "Limpar filtros").
 - **Muitas colunas / muitos funis**: aplica (rolagem horizontal com setas e degradê; arrastar em área vazia rola o quadro). **Muitos cards**: aplica ("Carregar mais (N restantes)" por coluna). **Nome longo / muitas tags**: aplica (trunca; até 3 tags + "+N").
 - **Sem foto**: aplica (iniciais coloridas). **Sem conversa visível**: aplica (botão de abrir desabilitado).

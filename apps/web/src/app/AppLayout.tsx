@@ -16,6 +16,8 @@ import { CAMINHO_PERFIL } from '@/features/config/secoes'
 import { useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
 import { useTituloNaoLidas } from '@/features/alertas/titulo'
 import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
+import { useMencoesTempoReal } from '@/features/notas/hooks'
+import { SinoMencoes } from '@/features/notas/Sino'
 import { itensPrincipais, rotuloItem, type ItemNavegacao } from './navegacao'
 
 type Item = ItemNavegacao
@@ -31,6 +33,9 @@ export function AppLayout() {
   useTituloNaoLidas(naoLidas)
   const [som] = useSomNovasMensagens(eu.usuarioId)
   useAlertaNovasMensagens({ ligado: som, conversaAberta: emConversa?.params.conversaId })
+  // Menções a quem vê Mensagens (a nota vive na conversa): sino, selo "@" da lista e plim.
+  const veMensagens = pode(eu, 'mensagens.ver')
+  useMencoesTempoReal({ usuarioId: eu.usuarioId, som, conversaAberta: emConversa?.params.conversaId, ativo: veMensagens })
 
   const marcador = (to: string) =>
     to === '/mensagens' ? { naoLidas } : to === '/configuracoes' ? { alerta: conexaoCaida } : {}
@@ -51,7 +56,8 @@ export function AppLayout() {
             </li>
           ))}
         </ul>
-        <div className="mt-auto">
+        <div className="mt-auto flex flex-col items-center gap-1">
+          {veMensagens ? <SinoMencoes variante="lateral" /> : null}
           <MenuConta eu={eu} lado="right" />
         </div>
       </nav>
@@ -73,6 +79,7 @@ export function AppLayout() {
         {itens.map((item) => (
           <ItemInferior key={item.to} item={item} {...marcador(item.to)} />
         ))}
+        {veMensagens ? <SinoMencoes variante="inferior" /> : null}
         <div className="flex min-w-11 flex-1 items-center justify-center">
           <MenuConta eu={eu} lado="top" />
         </div>

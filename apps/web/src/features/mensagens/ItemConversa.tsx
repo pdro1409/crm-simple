@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import { Contador } from '@/components/ui/badge'
@@ -14,6 +14,8 @@ import { ListaTags } from '../tags/componentes'
 import { textoSemMarcadores } from './formatar-whatsapp'
 import type { ConversaItem } from './hooks-conversas'
 import { IconeTipoMensagem } from './IconeTipoMensagem'
+import { dicaResponsavel } from './dica-responsavel'
+import { SeloMencao } from '../notas/SeloMencao'
 
 export const ItemConversa = memo(function ItemConversa({
   conversa: c,
@@ -24,6 +26,8 @@ export const ItemConversa = memo(function ItemConversa({
   numero,
   etapa,
   responsavel,
+  principal,
+  mencionado = false,
 }: {
   conversa: ConversaItem
   selecionada: boolean
@@ -37,7 +41,13 @@ export const ItemConversa = memo(function ItemConversa({
   etapa?: EtapaVisual | null
   /** Responsável pela conversa: mini-avatar no canto da foto do lead. */
   responsavel?: Membro | null
+  /** Atendente principal do lead (`leads.responsavel_id`): entra na dica do mini-avatar quando é outra pessoa. */
+  principal?: Membro | null
+  /** O usuário foi mencionado numa nota interna desta conversa e ainda não abriu. */
+  mencionado?: boolean
 }) {
+  // Os filtros moram na URL: continuam ao abrir a conversa.
+  const { search } = useLocation()
   const nome = nomeOuTelefone(c.lead.nome, c.lead.telefone)
   const naoLidas = c.nao_lidas > 0
   // Apagada: a prévia vira "🚫 Mensagem apagada" e o tipo continua o da mensagem; sem ícone do tipo.
@@ -45,7 +55,7 @@ export const ItemConversa = memo(function ItemConversa({
   return (
     <li>
       <Link
-        to={`/mensagens/${c.id}`}
+        to={{ pathname: `/mensagens/${c.id}`, search }}
         aria-current={selecionada ? 'page' : undefined}
         className={cn(
           'group flex items-center gap-3 pl-3 pr-0 hover:bg-hover focus-visible:-outline-offset-2',
@@ -56,7 +66,11 @@ export const ItemConversa = memo(function ItemConversa({
           <Avatar nome={nome} semente={c.lead_id} src={foto} className="size-12 text-sm" />
           {responsavel ? (
             <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-superficie" data-testid="responsavel-item">
-              <AvatarMembro membro={responsavel} className="size-5 text-[9px]" titulo={`Responsável: ${responsavel.nome}`} />
+              <AvatarMembro
+                membro={responsavel}
+                className="size-5 text-[9px]"
+                titulo={dicaResponsavel(responsavel.nome, principal && principal.usuario_id !== responsavel.usuario_id ? principal.nome : null)}
+              />
             </span>
           ) : null}
         </span>
@@ -78,7 +92,10 @@ export const ItemConversa = memo(function ItemConversa({
               <IconeTipoMensagem tipo={tipoPrevia} />
               <span className="truncate">{textoSemMarcadores(textoPrevia(c.previa, tipoPrevia)) || ' '}</span>
             </span>
-            <Contador valor={c.nao_lidas} />
+            <span className="flex shrink-0 items-center gap-1">
+              {mencionado ? <SeloMencao /> : null}
+              <Contador valor={c.nao_lidas} />
+            </span>
           </div>
           {etapa || tags.length > 0 ? (
             <div className="mt-1.5 flex min-w-0 items-center gap-1 overflow-hidden">

@@ -11,12 +11,18 @@ type MensagemGrupo = Pick<Mensagem, 'id' | 'direcao' | 'origem' | 'enviado_por' 
 
 /**
  * Posição de cada mensagem (em ordem cronológica) no seu bloco. Quebra o bloco: troca de dia, de lado, de autor
- * (atendente, automação, fora do horário, celular) e o separador de não lidas (`idQuebra` começa bloco novo).
+ * (atendente, automação, fora do horário, celular), o separador de não lidas e a nota interna (`quebra`: id ou
+ * ids das mensagens que começam bloco novo).
  */
-export function agruparMensagens(mensagens: readonly MensagemGrupo[], euId: string, idQuebra?: string | null): ItemHistorico[] {
+export function agruparMensagens(
+  mensagens: readonly MensagemGrupo[],
+  euId: string,
+  quebra?: string | null | ReadonlySet<string>,
+): ItemHistorico[] {
+  const quebraAntes = (id: string) => (typeof quebra === 'string' ? id === quebra : Boolean(quebra?.has(id)))
   const juntas = (a: MensagemGrupo | undefined, b: MensagemGrupo | undefined) =>
     Boolean(a && b) &&
-    b!.id !== idQuebra &&
+    !quebraAntes(b!.id) &&
     chaveDia(a!.criado_em) === chaveDia(b!.criado_em) &&
     a!.direcao === b!.direcao &&
     chaveAutor(a!, euId) === chaveAutor(b!, euId)

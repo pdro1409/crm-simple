@@ -2,6 +2,7 @@ import { memo, type CSSProperties, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useDraggable } from '@dnd-kit/core'
 import { ArrowRightLeft, GripVertical, MessageCircle, MoreHorizontal, ThumbsDown, Trash2, Trophy } from 'lucide-react'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import {
   Menu,
@@ -20,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { textoSemMarcadores } from '../mensagens/formatar-whatsapp'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, type CardLead } from './hooks-quadro'
+import { textoAtendentes } from './texto-atendentes'
 
 export type DadosArrasto = { card: CardLead; fotoUrl: string | null }
 
@@ -106,8 +108,12 @@ function CorpoCard({
   const tags = card.lead_tags.map((t) => mapaTags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const nome = nomeOuTelefone(card.nome, card.telefone)
   const temNome = Boolean(card.nome?.trim())
-  const responsavelId = conversa?.responsavel_id ?? null
-  const responsavel = responsavelId ? membros.get(responsavelId) : undefined
+  // Avatar do rodapé: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
+  const principalId = card.responsavel_id ?? null
+  const principal = principalId ? membros.get(principalId) : undefined
+  const daConversaId = conversa?.responsavel_id ?? null
+  const daConversa = daConversaId ? membros.get(daConversaId) : undefined
+  const dicaAtendente = textoAtendentes(principalId ? (principal?.nome ?? 'Ex-membro') : null, daConversaId && daConversaId !== principalId ? (daConversa?.nome ?? 'Ex-membro') : null)
   const conexao = conversa?.conexoes?.nome ?? nomeConexao(conversa?.conexao_id ?? null)
   const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em
 
@@ -166,17 +172,12 @@ function CorpoCard({
             <span className="min-w-0 truncate text-xs text-texto-2" title={conexao ? `Conexão: ${conexao}` : undefined}>
               {conexao ?? 'Sem conexão'}
             </span>
-            <Dica texto={responsavel ? `Responsável: ${responsavel.nome}` : responsavelId ? 'Responsável' : 'Sem responsável'} lado="top">
-              <span className="inline-flex shrink-0">
-                {responsavelId ? (
-                  <Avatar
-                    nome={responsavel?.nome ?? '?'}
-                    semente={responsavelId}
-                    titulo={responsavel ? `Responsável: ${responsavel.nome}` : 'Responsável'}
-                    className="size-6 text-[10px]"
-                  />
+            <Dica texto={dicaAtendente} lado="top">
+              <span className="inline-flex shrink-0" data-testid="atendente-principal-card">
+                {principalId ? (
+                  <AvatarMembro membro={principal} titulo={dicaAtendente} className="size-6 text-[10px]" />
                 ) : (
-                  <Avatar nome="—" neutro titulo="Sem responsável" className="size-6 text-[10px]" />
+                  <Avatar nome="—" neutro titulo={dicaAtendente} className="size-6 text-[10px]" />
                 )}
               </span>
             </Dica>

@@ -24,6 +24,8 @@ export type LeadResumo = {
   foto_path: string | null
   /** Etapa do funil (chip na lista); ausente em selects antigos. */
   etapa_id?: string | null
+  /** Atendente principal do lead (`leads.responsavel_id`); ausente em selects antigos. */
+  responsavel_id?: string | null
   aniversario_dia?: number | null
   aniversario_mes?: number | null
   lead_tags: { tag_id: string }[]
@@ -48,7 +50,7 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
     queryFn: async ({ pageParam, signal }): Promise<ConversaItem[]> => {
       const base = supabase
         .from('conversas')
-        .select(selectConversas(Boolean(filtros.tagId)))
+        .select(selectConversas(filtros))
         .abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
       const { data, error } = await aplicarFiltrosConversas(base, filtros, usuarioId, documentoLeadId)

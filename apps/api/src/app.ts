@@ -131,6 +131,7 @@ export function criarApp(entrada: DepsApp) {
   });
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
+  api.post('/conversas/:id/notas', limitador(limites.notasPorMinuto, MINUTO, chaveUsuario));
   const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
   api.post('/conversas/:id/agendadas', limiteAgendadas);
   api.post('/agendadas/:id/enviar-agora', limiteAgendadas);

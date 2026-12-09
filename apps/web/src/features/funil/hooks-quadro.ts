@@ -34,6 +34,8 @@ export type ConversaCard = {
 export type CardLead = Pick<Lead, 'id' | 'nome' | 'telefone' | 'etapa_id' | 'funil_id' | 'ultima_mensagem_em'> & {
   /** Caminho da foto no bucket `fotos-leads` (opcional até a coluna existir em todo ambiente). */
   foto_path?: string | null
+  /** Atendente principal do lead (`leads.responsavel_id`); opcional em selects antigos. */
+  responsavel_id?: string | null
   lead_tags: { tag_id: string }[]
   conversas: ConversaCard[]
 }

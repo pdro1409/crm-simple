@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -35,7 +35,17 @@ import { useEtapasVisuais } from '../funil/etapas-visuais'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import type { AutorAudio } from './PlayerAudio'
-import { agruparMensagens, rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
+import { rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
+import { BolhaNota } from '../notas/BolhaNota'
+import {
+  useAoMarcarMencoesLidas,
+  useConversasComMencao,
+  useEnviarNota,
+  useMencionaveis,
+  useNotas,
+  useNotasTempoReal,
+} from '../notas/hooks'
+import { montarLinhaDoTempo } from '../notas/linha-tempo'
 import { avatarAutor, rotuloAutor, type ContextoAutoria } from './autoria'
 import { AvatarAutorBolha } from './AvatarAutorBolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
@@ -48,6 +58,7 @@ import {
   type AutoriaCitacao,
   type ContextoCitacao,
 } from './citacao'
+import { avisarErro } from '@/lib/api'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
 import { ehTemporaria } from './reconciliar-mensagens'
 import { useAbrirConversaContato, useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
@@ -115,6 +126,8 @@ export function Chat({
   const favoritas = useFavoritasFigurinhas(pode(eu, 'mensagens.ver'))
   const { mutate: alternarFavorita } = useAlternarFavorita()
   const abrirContato = useAbrirConversaContato(conversa.conexao_id)
+  // Volta para a lista com os filtros da URL.
+  const { search: busca } = useLocation()
   const caminhosFavoritos = useMemo(() => new Set((favoritas.data ?? []).map((f) => f.midia_path)), [favoritas.data])
   const figurinhas = useMemo<FigurinhasHistorico>(
     () => ({
@@ -131,7 +144,7 @@ export function Chat({
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-borda bg-superficie px-2 py-2 md:px-4">
         <Button asChild variant="fantasma" tamanho="icone" className="md:hidden">
-          <Link to="/mensagens" aria-label="Voltar para a lista">
+          <Link to={{ pathname: '/mensagens', search: busca }} aria-label="Voltar para a lista">
             <ArrowLeft />
           </Link>
         </Button>
@@ -286,20 +299,23 @@ function nomeAssinado(a: { ligado: boolean; nome: string | null }): string | nul
   return a.ligado ? a.nome : null
 }
 
+/** Marca como lida ao abrir: com não lidas ou com menção não lida ao usuário (a API marca as duas). */
 function useMarcarComoLida(conversa: ConversaDetalhe) {
   const marcar = useMarcarLida()
+  const mencionado = useConversasComMencao().has(conversa.id)
+  const aoMarcarMencoes = useAoMarcarMencoesLidas()
   const ultimo = useRef<string | null>(null)
   const { mutate } = marcar
   useEffect(() => {
-    if (conversa.nao_lidas <= 0) {
+    if (conversa.nao_lidas <= 0 && !mencionado) {
       ultimo.current = null
       return
     }
-    const chave = `${conversa.id}:${conversa.nao_lidas}`
+    const chave = `${conversa.id}:${conversa.nao_lidas}:${mencionado}`
     if (ultimo.current === chave) return
     ultimo.current = chave
-    mutate(conversa.id)
-  }, [conversa.id, conversa.nao_lidas, mutate])
+    mutate(conversa.id, { onSuccess: () => aoMarcarMencoes(conversa.id) })
+  }, [conversa.id, conversa.nao_lidas, mencionado, mutate, aoMarcarMencoes])
 }
 
 /** Favoritas da empresa e a estrela das bolhas de figurinha (só com `mensagens.enviar`). */
@@ -351,6 +367,11 @@ export function Historico({
   const reagir = useReagir(conversaId)
   const membros = useMapaMembros()
   const { online } = useRede()
+  const notas = useNotas(conversaId)
+  useNotasTempoReal(conversaId)
+  const enviarNota = useEnviarNota(conversaId)
+  const [modoNota, setModoNota] = useState(false)
+  const mencionaveis = useMencionaveis(conversaId, euId, modoNota)
   // "Respondendo a": por conversa (o Historico é remontado ao trocar de conversa, e o estado some).
   const [respondendoA, setRespondendoA] = useState<string | null>(null)
   const [destacada, setDestacada] = useState<string | null>(null)
@@ -369,7 +390,14 @@ export function Historico({
   const [naoLidasFixas, setNaoLidasFixas] = useState<{ id: string; quantidade: number } | null | undefined>(undefined)
   if (naoLidasFixas === undefined && mensagens.length > 0) setNaoLidasFixas(separadorNaoLidas(mensagens, naoLidasAoAbrir))
   const idNaoLidas = naoLidasFixas?.id ?? null
-  const grupos = useMemo(() => agruparMensagens(mensagens, euId, idNaoLidas), [mensagens, euId, idNaoLidas])
+  // Notas internas intercaladas por horário; a nota quebra o bloco do autor (ver `montarLinhaDoTempo`).
+  const desde = consulta.hasNextPage ? (mensagens[0]?.criado_em ?? null) : null
+  const linha = useMemo(
+    () => montarLinhaDoTempo(mensagens, notas.data ?? [], { euId, idNaoLidas, desde }),
+    [mensagens, notas.data, euId, idNaoLidas, desde],
+  )
+  const ultimoItem = linha[linha.length - 1]
+  const ultimaChave = ultimoItem ? (ultimoItem.tipo === 'nota' ? `n:${ultimoItem.nota.id}` : ultimoItem.mensagem.id) : undefined
 
   // Mantém a posição ao carregar mensagens antigas; desce quando chega mensagem nova.
   useLayoutEffect(() => {
@@ -381,7 +409,7 @@ export function Historico({
       return
     }
     if (pertoDoFim.current) el.scrollTop = el.scrollHeight
-  }, [primeiraId, ultimaId, mensagens.length])
+  }, [primeiraId, ultimaId, ultimaChave, mensagens.length])
 
   // Na primeira carga com não lidas, rola até o separador em vez do fim.
   useLayoutEffect(() => {
@@ -507,7 +535,7 @@ export function Historico({
               <EstadoErro texto="Não foi possível carregar as mensagens." aoTentar={() => void consulta.refetch()} className="py-6" />
             </div>
           </div>
-        ) : mensagens.length === 0 ? (
+        ) : linha.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-xs text-texto-2 shadow-bolha">Sem mensagens nesta conversa.</span>
           </div>
@@ -520,20 +548,22 @@ export function Historico({
                 <span className="rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">Início da conversa</span>
               ) : null}
             </div>
-            {mensagens.map((m, i) => {
-              const { novoDia, posicao } = grupos[i]!
+            {linha.map((item) => {
+              if (item.tipo === 'nota') {
+                return (
+                  <Fragment key={`nota-${item.nota.id}`}>
+                    {item.novoDia ? <SeparadorDia data={item.nota.criado_em} /> : null}
+                    <BolhaNota nota={item.nota} membros={membros} />
+                  </Fragment>
+                )
+              }
+              const { mensagem: m, novoDia, posicao } = item
               const ultima = ultimaDoGrupo(posicao)
               const saida = m.direcao === 'saida'
               const avatar = saida && ultima ? avatarAutor(m, contextoAutoria) : null
               return (
                 <Fragment key={m.id}>
-                  {novoDia ? (
-                    <div className="sticky top-1 z-10 my-3 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
-                      <span className="rounded-full bg-chat-pilula px-3.5 py-1.5 text-xs font-semibold text-texto shadow-bolha">
-                        {rotuloDia(m.criado_em)}
-                      </span>
-                    </div>
-                  ) : null}
+                  {novoDia ? <SeparadorDia data={m.criado_em} /> : null}
                   {naoLidasFixas && m.id === naoLidasFixas.id ? (
                     <div
                       className="-mx-3 my-3 flex justify-center bg-chat-pilula/60 py-1 md:-mx-[6%]"
@@ -591,12 +621,41 @@ export function Historico({
           }
           aoAgendar={({ texto, quando, anexo }) => criarAgendada.mutateAsync({ texto, quando, anexo })}
           aoEnviarFigurinha={(f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() }))}
+          nota={{
+            mencionaveis,
+            aoMudarModo: setModoNota,
+            aoEnviar: (texto, mencoes) => {
+              pertoDoFim.current = true
+              const envio = enviarNota.mutateAsync({ texto, mencoes })
+              envio.then(
+                (r) => avisarIgnoradas(r.mencoesIgnoradas, membros),
+                (e: unknown) => avisarErro(e),
+              )
+              return envio
+            },
+          }}
         />
       ) : (
         <SemEnvio />
       )}
     </ProvedorCitacao>
   )
+}
+
+function SeparadorDia({ data }: { data: string }) {
+  return (
+    <div className="sticky top-1 z-10 my-3 flex justify-center" role="separator" aria-label={rotuloDia(data)}>
+      <span className="rounded-full bg-chat-pilula px-3.5 py-1.5 text-xs font-semibold text-texto shadow-bolha">{rotuloDia(data)}</span>
+    </div>
+  )
+}
+
+/** Menção de quem não vê a conversa: a API ignora e devolve os ids. */
+function avisarIgnoradas(ids: readonly string[], membros: ReadonlyMap<string, { nome: string }>) {
+  for (const id of ids) {
+    const nome = membros.get(id)?.nome ?? 'Esse membro'
+    toast.warning(`${nome} não vê esta conversa e não foi avisado`)
+  }
 }
 
 /** No lugar da caixa de envio, para cargo sem `mensagens.enviar`. */

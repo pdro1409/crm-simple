@@ -254,3 +254,99 @@ describe('assinatura: regra da conta de ponta a ponta', () => {
     });
   }
 });
+
+describe('responsável automático, atendente principal e nota interna', () => {
+  let amb: Ambiente;
+  beforeEach(() => {
+    amb = new Ambiente();
+  });
+  afterEach(async () => {
+    await amb.limpar();
+  });
+
+  async function cenario() {
+    const { admin, contaId, funil } = await amb.criarConta();
+    const { conexao, webhook } = await amb.criarConexao(admin, funil.id);
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi', { id: 'LEAD-RNF-1' }));
+    const { data: conversa } = await amb.admin.from('conversas').select('id, lead_id').eq('conta_id', contaId).single();
+    return { admin, contaId, conexao, webhook, conversa: conversa! };
+  }
+
+  it('quem envia pelo CRM vira responsável da conversa e do lead só quando estão vazios', async () => {
+    const { contaId, conexao, conversa } = await cenario();
+    const ana = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const bia = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+
+    expect((await amb.api(ana).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'olá' })).status).toBe(201);
+    const depois1 = await amb.admin.from('conversas').select('responsavel_id').eq('id', conversa.id).single();
+    const lead1 = await amb.admin.from('leads').select('responsavel_id').eq('id', conversa.lead_id).single();
+    expect(depois1.data!.responsavel_id).toBe(ana.id);
+    expect(lead1.data!.responsavel_id).toBe(ana.id);
+
+    // Transferida para a Bia: a conversa muda, o principal do lead continua a Ana.
+    await amb.api(ana).post(`/api/conversas/${conversa.id}/transferir`).send({ usuarioId: bia.id });
+    expect((await amb.api(bia).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'oi' })).status).toBe(201);
+    const lead2 = await amb.admin.from('leads').select('responsavel_id').eq('id', conversa.lead_id).single();
+    expect(lead2.data!.responsavel_id).toBe(ana.id);
+  });
+
+  it('PATCH /api/leads/:id/responsavel: leads.editar, membro da mesma conta, null limpa', async () => {
+    const { admin, contaId, conversa } = await cenario();
+    const outra = await amb.criarConta();
+    const supervisor = await amb.criarMembro(contaId, 'Supervisor');
+    const url = `/api/leads/${conversa.lead_id}/responsavel`;
+
+    const r = await amb.api(admin).patch(url).send({ usuarioId: supervisor.id });
+    expect(r.status).toBe(200);
+    expect(r.body.responsavel_id).toBe(supervisor.id);
+
+    expect((await amb.api(admin).patch(url).send({ usuarioId: outra.admin.id })).status).toBe(422);
+    expect((await amb.api(admin).patch(url).send({ usuarioId: 'x' })).status).toBe(422);
+
+    const somenteVer = await amb.criarCargo(contaId, 'Só vê', ['leads.ver']);
+    const leitor = await amb.criarMembro(contaId, somenteVer);
+    expect((await amb.api(leitor).patch(url).send({ usuarioId: null })).status).toBe(403);
+
+    const limpo = await amb.api(admin).patch(url).send({ usuarioId: null });
+    expect(limpo.body.responsavel_id).toBeNull();
+  });
+
+  it('nota interna: não vai ao WhatsApp, não mexe na conversa e avisa os mencionados que veem a conversa', async () => {
+    const { admin, contaId, conexao, conversa } = await cenario();
+    const ana = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
+    const semNumero = await amb.criarMembro(contaId, 'Atendente');
+    const antes = await amb.admin.from('conversas').select('*').eq('id', conversa.id).single();
+    const previaAntes = await amb.admin.from('conversa_previas').select('*').eq('conversa_id', conversa.id).single();
+    const enviosAntes = amb.fake.enviosTexto.length;
+
+    const r = await amb
+      .api(admin)
+      .post(`/api/conversas/${conversa.id}/notas`)
+      .send({ texto: '@Ana confere o pedido', mencoes: [ana.id, semNumero.id] });
+    expect(r.status).toBe(201);
+    expect(r.body.nota).toMatchObject({ conversa_id: conversa.id, autor_id: admin.id, mencoes: [ana.id] });
+    expect(r.body.mencoesIgnoradas).toEqual([semNumero.id]);
+    expect(amb.fake.enviosTexto.length).toBe(enviosAntes);
+
+    const depois = await amb.admin.from('conversas').select('*').eq('id', conversa.id).single();
+    const previaDepois = await amb.admin.from('conversa_previas').select('*').eq('conversa_id', conversa.id).single();
+    expect(depois.data).toEqual(antes.data);
+    expect(previaDepois.data).toEqual(previaAntes.data);
+
+    const mencoes = await amb.admin.from('nota_mencoes').select('usuario_id, lida_em').eq('conversa_id', conversa.id);
+    expect(mencoes.data).toEqual([{ usuario_id: ana.id, lida_em: null }]);
+
+    // A Ana vê a lista de mencionáveis e, ao abrir a conversa, a menção fica lida.
+    const mencionaveis = await amb.api(ana).get(`/api/conversas/${conversa.id}/mencionaveis`);
+    expect(mencionaveis.body.usuarioIds).toEqual(expect.arrayContaining([admin.id, ana.id]));
+    expect(mencionaveis.body.usuarioIds).not.toContain(semNumero.id);
+    expect((await amb.api(ana).post(`/api/conversas/${conversa.id}/lida`)).status).toBe(204);
+    const lidas = await amb.admin.from('nota_mencoes').select('lida_em').eq('usuario_id', ana.id).single();
+    expect(lidas.data!.lida_em).not.toBeNull();
+
+    // Validação e visibilidade.
+    expect((await amb.api(admin).post(`/api/conversas/${conversa.id}/notas`).send({ texto: '   ' })).status).toBe(422);
+    expect((await amb.api(admin).post(`/api/conversas/${conversa.id}/notas`).send({ texto: 'x'.repeat(4001) })).status).toBe(422);
+    expect((await amb.api(semNumero).post(`/api/conversas/${conversa.id}/notas`).send({ texto: 'oi' })).status).toBe(404);
+  });
+});

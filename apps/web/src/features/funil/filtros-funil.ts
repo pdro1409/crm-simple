@@ -140,7 +140,7 @@ export function filtroBuscaLeads(busca: string, documentoLeadId?: string | null)
 }
 
 const camposCard = (comPrevia: boolean) =>
-  `id, nome, telefone, etapa_id, funil_id, ultima_mensagem_em, foto_path, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, conexoes(nome))`
+  `id, nome, telefone, etapa_id, funil_id, ultima_mensagem_em, foto_path, responsavel_id, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, conexoes(nome))`
 
 /**
  * `select` dos cards. Filtros por tag e por conversa usam embed `!inner` com alias próprio.

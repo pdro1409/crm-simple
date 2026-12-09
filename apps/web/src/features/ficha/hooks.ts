@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { api, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { LeadAnotacao, LeadTelefone } from '@/lib/tipos'
@@ -44,6 +44,29 @@ export function useAtualizarLead() {
       // O documento mudou: a busca por documento em cache pode ter ficado velha.
       if (dados.documento !== undefined) qc.removeQueries({ queryKey: ['busca-documento'] })
       qc.setQueryData<LeadDetalhe | null>(['lead', leadId], (l) => (l ? { ...l, ...novo, lead_tags: l.lead_tags } : l))
+      void qc.invalidateQueries({ queryKey: ['lead', leadId] })
+      aoMudar(leadId)
+    },
+  })
+}
+
+/** Atendente principal do lead (PATCH /api/leads/:id/responsavel; `null` = sem atendente principal). */
+export function useDefinirAtendentePrincipal() {
+  const qc = useQueryClient()
+  const aoMudar = useAoMudarFicha()
+  return useMutation({
+    mutationFn: ({ leadId, usuarioId }: { leadId: string; usuarioId: string | null }) =>
+      api.patch<Partial<LeadDetalhe>>(`/api/leads/${leadId}/responsavel`, { usuarioId }),
+    onMutate: ({ leadId, usuarioId }) => {
+      const antes = qc.getQueryData<LeadDetalhe | null>(['lead', leadId])
+      qc.setQueryData<LeadDetalhe | null>(['lead', leadId], (l) => (l ? { ...l, responsavel_id: usuarioId } : l))
+      return { antes }
+    },
+    onError: (erro, { leadId }, ctx) => {
+      if (ctx) qc.setQueryData(['lead', leadId], ctx.antes)
+      avisarErro(erro)
+    },
+    onSuccess: (_novo, { leadId }) => {
       void qc.invalidateQueries({ queryKey: ['lead', leadId] })
       aoMudar(leadId)
     },

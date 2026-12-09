@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils'
 import { pode, useEuObrigatorio } from '../auth/sessao'
 import { useConexoesTempoReal } from '../conexoes/hooks'
 import { Chat } from './Chat'
-import { FILTROS_INICIAIS, type FiltrosInbox } from './filtros'
+import { SEM_RESPONSAVEL } from './filtros'
+import { useFiltrosInbox } from './filtros-url'
 import { useConversa } from './hooks-conversas'
 import { decidirModoLead, LARGURA_GAVETA, useLarguraElemento, usePainelRecolhido } from './layout-lead'
 import { ListaConversas } from './ListaConversas'
@@ -22,7 +23,8 @@ const CELULAR = '(max-width: 767px)'
 export function MensagensPagina() {
   const { conversaId } = useParams()
   const eu = useEuObrigatorio()
-  const [filtros, setFiltros] = useState<FiltrosInbox>(FILTROS_INICIAIS)
+  const podeVerTodas = pode(eu, 'conversas.ver_todas')
+  const [filtros, setFiltros] = useFiltrosInbox(podeVerTodas)
   const conversa = useConversa(conversaId)
   useConexoesTempoReal()
 
@@ -57,6 +59,7 @@ export function MensagensPagina() {
         <ListaConversas
           usuarioId={eu.usuarioId}
           podeConectar={pode(eu, 'conexoes.gerenciar')}
+          podeVerTodas={podeVerTodas}
           conversaSelecionada={conversaId}
           filtros={filtros}
           aoMudarFiltros={setFiltros}
@@ -67,7 +70,11 @@ export function MensagensPagina() {
         <section aria-label="Conversa" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!conversaId ? (
             <TelaDescanso
-              aoVerSemResponsavel={filtros.aba === 'sem_responsavel' ? undefined : () => setFiltros({ ...filtros, aba: 'sem_responsavel' })}
+              aoVerSemResponsavel={
+                filtros.atendentes.length === 1 && filtros.atendentes[0] === SEM_RESPONSAVEL
+                  ? undefined
+                  : () => setFiltros({ ...filtros, aba: 'todas', atendentes: [SEM_RESPONSAVEL] })
+              }
             />
           ) : conversa.isPending ? (
             <ChatCarregando />
@@ -123,7 +130,7 @@ export function MensagensPagina() {
   )
 }
 
-/** Nenhuma conversa selecionada (tablet e computador): o estado vazio padrão, com atalho para as sem responsável. */
+/** Nenhuma conversa selecionada (tablet e computador): o estado vazio padrão, com atalho para o filtro "Sem responsável". */
 function TelaDescanso({ aoVerSemResponsavel }: { aoVerSemResponsavel?: () => void }) {
   return (
     <EstadoVazio

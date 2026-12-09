@@ -379,14 +379,14 @@ isOneToOne: false
                   ]
                 },"conversa_previas": {
                   Row: {
-                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"previa": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"] | null
+                    "atualizado_em": string,"conta_id": string,"conversa_id": string,"direcao": Database["public"]['Enums']["mensagem_direcao"] | null,"previa": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
+                    "atualizado_em"?: string,"conta_id": string,"conversa_id": string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"] | null,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Update: {
-                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
+                    "atualizado_em"?: string,"conta_id"?: string,"conversa_id"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"] | null,"previa"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"] | null
                   }
                   Relationships: [
                     {
@@ -647,14 +647,14 @@ isOneToOne: false
                   ]
                 },"leads": {
                   Row: {
-                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null,"aniversario_md": number | null
+                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"responsavel_id": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null,"aniversario_md": number | null
                   }
                   ComputedFields: "aniversario_md"
                   Insert: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Update: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Relationships: [
                     {
@@ -675,6 +675,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "funis"
       referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "leads_responsavel_fk"
+      columns: ["conta_id","responsavel_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
     }
                   ]
                 },"membros": {
@@ -784,6 +790,64 @@ isOneToOne: false
       columns: ["mensagem_id","conta_id"]
 isOneToOne: false
       referencedRelation: "mensagens"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"nota_mencoes": {
+                  Row: {
+                    "conta_id": string,"conversa_id": string,"criado_em": string,"id": string,"lida_em": string | null,"nota_id": string,"usuario_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"conversa_id": string,"criado_em"?: string,"id"?: string,"lida_em"?: string | null,"nota_id": string,"usuario_id": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"id"?: string,"lida_em"?: string | null,"nota_id"?: string,"usuario_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "nota_mencoes_conta_id_usuario_id_fkey"
+      columns: ["conta_id","usuario_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
+    },{
+      foreignKeyName: "nota_mencoes_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "nota_mencoes_nota_id_conta_id_fkey"
+      columns: ["nota_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "notas_internas"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"notas_internas": {
+                  Row: {
+                    "autor_id": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"id": string,"mencoes": string[],"texto": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "autor_id"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"id"?: string,"mencoes"?: string[],"texto": string
+                  }
+                  Update: {
+                    "autor_id"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"id"?: string,"mencoes"?: string[],"texto"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notas_internas_conta_id_autor_id_fkey"
+      columns: ["conta_id","autor_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
+    },{
+      foreignKeyName: "notas_internas_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
       referencedColumns: ["id","conta_id"]
     }
                   ]
@@ -1066,6 +1130,11 @@ isOneToOne: false
               "agora_banco": string,"automacao_id": string,"conexao_id": string,"conta_id": string,"conversa_id": string,"esperando": Json,"etapa_referencia": string,"gatilho_tipo": Database["public"]['Enums']["automacao_gatilho_tipo"],"grafo": Json,"id": string,"iniciado_em": string,"lead_id": string,"no_atual": string,"passo_final_saida": string,"passo_final_status": Database["public"]['Enums']["automacao_passo_status"],"passo_iniciado_id": string,"passo_iniciado_mensagem_id": string,"passo_iniciado_provedor_em": string,"saida": Json,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string,"trava_token": string,"versao_id": string
             }[]
                            },
+"atribuir_responsavel_conversa":
+{ Args: { "p_conta_id": string,"p_conversa_id": string,"p_so_sem_responsavel"?: boolean,"p_usuario_id": string }; Returns: {
+              "conexao_id": string,"conta_id": string,"criado_em": string,"id": string,"lead_id": string,"nao_lidas": number,"responsavel_id": string | null,"ultima_mensagem_em": string | null
+            }[]
+                           },
 "cancelar_troca_email":
 { Args: { "p_usuario_id": string }; Returns: boolean
                            },
@@ -1129,6 +1198,12 @@ isOneToOne: false
 "iniciar_conversa":
 { Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },
+"membro_ve_conversa":
+{ Args: { "p_conversa_id": string,"p_usuario_id": string }; Returns: boolean
+                           },
+"mencionaveis_da_conversa":
+{ Args: { "p_conta_id": string,"p_conversa_id": string }; Returns: string[]
+                           },
 "marcar_precisa_revisao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
@@ -1146,6 +1221,9 @@ isOneToOne: false
                            },
 "parar_execucao":
 { Args: { "p_conta_id": string,"p_execucao_id": string,"p_motivo": string }; Returns: boolean
+                           },
+"preencher_responsavel_dos_leads":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "pausar_automacao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: {
@@ -1227,6 +1305,11 @@ isOneToOne: false
 "registrar_mensagem_recebida":
 { Args: { "p_citacao_externo_id"?: string,"p_citacao_previa"?: string,"p_conexao_id": string,"p_criado_em"?: string,"p_dados"?: Json,"p_externo_id": string,"p_from_me": boolean,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_nome": string,"p_telefone": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: {
               "conversa_id": string,"duplicada": boolean,"lead_criado": boolean,"lead_id": string,"mensagem_id": string,"reentrou": boolean
+            }[]
+                           },
+"registrar_nota_interna":
+{ Args: { "p_autor_id": string,"p_conta_id": string,"p_conversa_id": string,"p_mencoes"?: string[],"p_texto": string }; Returns: {
+              "ignoradas": string[],"mencionados": string[],"nota_id": string
             }[]
                            },
 "registrar_reacao":

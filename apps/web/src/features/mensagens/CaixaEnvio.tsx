@@ -1,5 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CalendarClock, ChevronUp, FileText, Mic, Paperclip, Plus, SendHorizontal, Trash2, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  CalendarClock,
+  ChevronUp,
+  FileText,
+  Lock,
+  MessageSquare,
+  Mic,
+  Paperclip,
+  Plus,
+  SendHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
@@ -9,6 +21,18 @@ import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAge
 import { inserirNoCursor } from '../emoji/inserir-no-cursor'
 import type { EscolhaFigurinha } from '../emoji/PainelFigurinhas'
 import { SeletorEmoji } from '../emoji/SeletorEmoji'
+import { ListaMencionaveis } from '../notas/ListaMencionaveis'
+import {
+  AVISO_NOTA,
+  LIMITE_NOTA,
+  filtrarMencionaveis,
+  idOpcaoMencao,
+  idsMencionados,
+  inserirMencao,
+  mencaoEmDigitacao,
+  type MencaoEscolhida,
+  type Mencionavel,
+} from '../notas/mencoes'
 import { FaixaResposta } from './BlocoCitado'
 import type { Respondendo } from './citacao'
 import { useGravadorAudio } from './gravador'
@@ -29,6 +53,18 @@ export type AssinaturaCaixa = { ligado: boolean; nome: string | null }
 
 export type AgendamentoCaixa = ValoresAgendamento & { anexo?: { arquivo: File; tipo: TipoArquivo } }
 
+/**
+ * Liga o alternador "Mensagem | Nota interna". No modo nota a caixa só tem texto (e emoji): sem anexo, figurinha,
+ * áudio, agendamento nem citação; "@" abre a lista de `mencionaveis`.
+ */
+export type NotaCaixa = {
+  mencionaveis: readonly Mencionavel[]
+  /** `mencoes`: ids cujo "@Nome" ainda está no texto. Rejeitar devolve o texto à caixa. */
+  aoEnviar: (texto: string, mencoes: string[]) => void | Promise<unknown>
+  /** Avisa a troca de modo (ex.: buscar os mencionáveis só no modo nota). */
+  aoMudarModo?: (nota: boolean) => void
+}
+
 export function CaixaEnvio({
   aoEnviarTexto,
   aoEnviarArquivo,
@@ -39,6 +75,7 @@ export function CaixaEnvio({
   respondendo,
   aoCancelarResposta,
   aoEnviarFigurinha,
+  nota,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
@@ -55,8 +92,20 @@ export function CaixaEnvio({
   aoCancelarResposta?: () => void
   /** Liga a aba "Figurinhas" no seletor de emoji; escolher uma envia na hora (com a citação, se houver). */
   aoEnviarFigurinha?: (f: EscolhaFigurinha) => void
+  /** Alternador "Mensagem | Nota interna". O modo começa em "Mensagem" (a caixa é remontada por conversa). */
+  nota?: NotaCaixa
 }) {
   const [texto, setTexto] = useState('')
+  const [modoNota, setModoNota] = useState(false)
+  const emNota = Boolean(nota) && modoNota
+  // Texto da nota separado do da mensagem: trocar de modo nunca manda ao cliente o que era nota.
+  const [textoNota, setTextoNota] = useState('')
+  const [escolhidas, setEscolhidas] = useState<MencaoEscolhida[]>([])
+  const [mencao, setMencao] = useState<{ inicio: number; busca: string } | null>(null)
+  /** Início do "@" fechado com Esc (ou já escolhido): a lista não reabre até outro "@". */
+  const [mencaoFechada, setMencaoFechada] = useState<number | null>(null)
+  const [opcaoAtiva, setOpcaoAtiva] = useState(0)
+  const idLista = useId()
   const [anexo, setAnexo] = useState<{ arquivo: File; tipo: TipoArquivo } | null>(null)
   const [menuAberto, setMenuAberto] = useState(false)
   const [agendando, setAgendando] = useState(false)
@@ -81,14 +130,17 @@ export function CaixaEnvio({
     if (respondendoId) area.current?.focus()
   }, [respondendoId])
 
+  const valor = emNota ? textoNota : texto
+  const mudarValor = emNota ? setTextoNota : setTexto
+
   useEffect(() => {
     const el = area.current
     if (!el) return
     el.style.height = 'auto'
     // Vazio: uma linha. O `scrollHeight` contaria o placeholder quebrado num campo estreito.
-    if (!texto) return
+    if (!valor) return
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-  }, [texto])
+  }, [valor])
 
   useLayoutEffect(() => {
     const el = area.current
@@ -97,17 +149,73 @@ export function CaixaEnvio({
     cursorPendente.current = null
     el.focus()
     el.setSelectionRange(pos, pos)
-  }, [texto])
+  }, [valor])
 
   function inserirEmoji(emoji: string) {
     const el = area.current
-    const r = inserirNoCursor(texto, el?.selectionStart, el?.selectionEnd, emoji)
+    const r = inserirNoCursor(valor, el?.selectionStart, el?.selectionEnd, emoji)
     cursorPendente.current = r.cursor
-    setTexto(r.texto)
+    mudarValor(r.texto)
+  }
+
+  function trocarModo(paraNota: boolean) {
+    if (paraNota === emNota) return
+    setModoNota(paraNota)
+    setMencao(null)
+    nota?.aoMudarModo?.(paraNota)
+    area.current?.focus()
+  }
+
+  // Lista de menções: só no modo nota, com "@" em digitação que não foi fechado e com alguém que case.
+  const opcoesMencao =
+    emNota && nota && mencao && mencao.inicio !== mencaoFechada ? filtrarMencionaveis(nota.mencionaveis, mencao.busca) : []
+  const listaAberta = opcoesMencao.length > 0
+  const ativa = Math.min(opcaoAtiva, Math.max(opcoesMencao.length - 1, 0))
+
+  function lerMencao(el: HTMLTextAreaElement) {
+    if (!emNota) return
+    const atual = mencaoEmDigitacao(el.value, el.selectionStart ?? el.value.length)
+    if (atual?.inicio !== mencao?.inicio || atual?.busca !== mencao?.busca) setOpcaoAtiva(0)
+    setMencao(atual)
+    // Apagou o "@" fechado: um "@" novo no mesmo lugar abre de novo.
+    if (mencaoFechada !== null && el.value[mencaoFechada] !== '@') setMencaoFechada(null)
+  }
+
+  function escolherMencao(m: Mencionavel) {
+    const el = area.current
+    if (!mencao) return
+    const cursor = el?.selectionStart ?? mencao.inicio + 1 + mencao.busca.length
+    const r = inserirMencao(textoNota, mencao.inicio, cursor, m.nome)
+    cursorPendente.current = r.cursor
+    setTextoNota(r.texto)
+    setEscolhidas((atual) => (atual.some((e) => e.id === m.usuario_id) ? atual : [...atual, { id: m.usuario_id, nome: m.nome }]))
+    setMencaoFechada(mencao.inicio)
+    setMencao(null)
+  }
+
+  function enviarNota() {
+    if (!nota) return
+    const limpo = textoNota.trim()
+    if (!limpo || limpo.length > LIMITE_NOTA) return
+    const antes = escolhidas
+    const resultado = nota.aoEnviar(limpo, idsMencionados(limpo, escolhidas))
+    setTextoNota('')
+    setEscolhidas([])
+    setMencao(null)
+    setMencaoFechada(null)
+    if (resultado)
+      resultado.catch(() => {
+        setTextoNota((atual) => (atual.trim() ? atual : limpo))
+        setEscolhidas((atual) => (atual.length ? atual : antes))
+      })
   }
 
   function enviar() {
     if (desabilitado) return
+    if (emNota) {
+      enviarNota()
+      return
+    }
     const limpo = texto.trim()
     if (anexo) {
       if (limpo.length > LIMITE_LEGENDA) return
@@ -123,7 +231,25 @@ export function CaixaEnvio({
   }
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Escape' && respondendo && aoCancelarResposta) {
+    if (listaAberta && !e.nativeEvent.isComposing) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const n = opcoesMencao.length
+        setOpcaoAtiva((ativa + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+        return
+      }
+      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+        e.preventDefault()
+        escolherMencao(opcoesMencao[ativa]!)
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setMencaoFechada(mencao!.inicio)
+        return
+      }
+    }
+    if (e.key === 'Escape' && !emNota && respondendo && aoCancelarResposta) {
       e.preventDefault()
       aoCancelarResposta()
       return
@@ -200,17 +326,33 @@ export function CaixaEnvio({
     )
   }
 
-  const podeEnviar = texto.trim().length > 0 || anexo !== null
+  const podeEnviar = emNota || texto.trim().length > 0 || anexo !== null
   const tamanhoLegenda = anexo ? texto.trim().length : 0
-  const legendaGrande = tamanhoLegenda > LIMITE_LEGENDA
-  const mostrarContador = anexo !== null && texto.length >= AVISO_LEGENDA
+  const legendaGrande = !emNota && tamanhoLegenda > LIMITE_LEGENDA
+  const mostrarContador = !emNota && anexo !== null && texto.length >= AVISO_LEGENDA
+  const notaVazia = emNota && textoNota.trim().length === 0
+  const notaGrande = emNota && textoNota.trim().length > LIMITE_NOTA
+  const mostrarContadorNota = emNota && textoNota.length >= AVISO_NOTA
+  const idContador = mostrarContador ? 'contador-legenda' : mostrarContadorNota ? 'contador-nota' : undefined
 
   return (
-    <div className="@container border-t border-borda bg-superficie-2">
-      {respondendo && aoCancelarResposta ? (
+    <div className={cn('@container relative border-t', emNota ? 'border-nota-borda bg-nota' : 'border-borda bg-superficie-2')}>
+      {nota ? (
+        <div className="flex items-center px-3 pt-2 @max-lg:px-2">
+          <div role="group" aria-label="Tipo de envio" className={cn('inline-flex rounded-full p-0.5', emNota ? 'bg-nota-borda/50' : 'bg-hover')}>
+            <SegmentoModo ativo={!emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(false)}>
+              <MessageSquare aria-hidden /> Mensagem
+            </SegmentoModo>
+            <SegmentoModo ativo={emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(true)} nota>
+              <Lock aria-hidden /> Nota interna
+            </SegmentoModo>
+          </div>
+        </div>
+      ) : null}
+      {!emNota && respondendo && aoCancelarResposta ? (
         <FaixaResposta respondendo={respondendo} aoCancelar={aoCancelarResposta} />
       ) : null}
-      {anexo ? (
+      {!emNota && anexo ? (
         <div className="flex items-center gap-2.5 px-3 pt-2.5" role="group" aria-label="Anexo">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-superficie text-texto-2 shadow-ui">
             <FileText className="size-4" aria-hidden />
@@ -248,7 +390,7 @@ export function CaixaEnvio({
               tamanho="icone"
               aria-label="Mais opções"
               disabled={desabilitado}
-              className="relative size-11 rounded-full text-texto-2 @lg:hidden [&_svg]:size-6"
+              className={cn('relative size-11 rounded-full text-texto-2 @lg:hidden [&_svg]:size-6', emNota && 'hidden')}
             >
               <Plus />
             </Button>
@@ -270,29 +412,54 @@ export function CaixaEnvio({
           aria-label="Anexar arquivo"
           disabled={desabilitado}
           onClick={() => inputArquivo.current?.click()}
-          className="size-11 rounded-full text-texto-2 @max-lg:hidden [&_svg]:size-5"
+          className={cn('size-11 rounded-full text-texto-2 @max-lg:hidden [&_svg]:size-5', emNota && 'hidden')}
         >
           <Paperclip />
         </Button>
+        {listaAberta ? (
+          <ListaMencionaveis
+            id={idLista}
+            opcoes={opcoesMencao}
+            ativa={ativa}
+            aoEscolher={escolherMencao}
+            aoPassar={setOpcaoAtiva}
+          />
+        ) : null}
         <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
           <SeletorEmoji
             aoEscolher={inserirEmoji}
             desabilitado={desabilitado}
             aoFecharFocar={() => area.current?.focus()}
-            aoEscolherFigurinha={aoEnviarFigurinha}
+            aoEscolherFigurinha={emNota ? undefined : aoEnviarFigurinha}
           />
           <textarea
             ref={area}
             rows={1}
-            value={texto}
+            value={valor}
             disabled={desabilitado}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => {
+              mudarValor(e.target.value)
+              lerMencao(e.target)
+            }}
+            onSelect={(e) => lerMencao(e.currentTarget)}
+            onBlur={() => setMencao(null)}
             onKeyDown={aoTeclar}
-            placeholder={desabilitado && motivoDesabilitado ? motivoDesabilitado : anexo ? 'Adicionar legenda' : 'Digite uma mensagem'}
-            aria-label={anexo ? 'Legenda' : 'Mensagem'}
-            maxLength={anexo ? LIMITE_LEGENDA : undefined}
-            aria-invalid={legendaGrande || undefined}
-            aria-describedby={mostrarContador ? 'contador-legenda' : undefined}
+            placeholder={
+              desabilitado && motivoDesabilitado
+                ? motivoDesabilitado
+                : emNota
+                  ? 'Só a equipe vê — não vai para o cliente'
+                  : anexo
+                    ? 'Adicionar legenda'
+                    : 'Digite uma mensagem'
+            }
+            aria-label={emNota ? 'Texto da nota' : anexo ? 'Legenda' : 'Mensagem'}
+            maxLength={emNota ? LIMITE_NOTA : anexo ? LIMITE_LEGENDA : undefined}
+            aria-invalid={legendaGrande || notaGrande || undefined}
+            aria-describedby={idContador}
+            aria-autocomplete={emNota ? 'list' : undefined}
+            aria-controls={listaAberta ? idLista : undefined}
+            aria-activedescendant={listaAberta ? idOpcaoMencao(idLista, ativa) : undefined}
             className={cn(
               'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] pl-0.5 pr-3 text-[15px] leading-5 placeholder:text-texto-3 focus-visible:outline-none disabled:cursor-not-allowed pointer-coarse:text-base',
               '@lg:order-2 @lg:rounded-[22px] @lg:border @lg:border-transparent @lg:bg-superficie @lg:px-4 @lg:shadow-ui @lg:focus-visible:border-primaria @lg:focus-visible:ring-3 @lg:focus-visible:ring-primaria/15 @lg:disabled:opacity-70',
@@ -303,20 +470,20 @@ export function CaixaEnvio({
           <div className="flex shrink-0 items-center @lg:order-3">
             <Button
               tamanho="icone"
-              aria-label="Enviar"
+              aria-label={emNota ? 'Enviar nota' : 'Enviar'}
               onClick={enviar}
-              disabled={desabilitado || legendaGrande}
+              disabled={desabilitado || legendaGrande || notaVazia || notaGrande}
               onContextMenu={(e) => {
                 // Na caixa estreita o agendamento fica no "+" (a seta ao lado do enviar some).
-                if (!aoAgendar || !setaAgendar.current?.offsetParent) return
+                if (emNota || !aoAgendar || !setaAgendar.current?.offsetParent) return
                 e.preventDefault()
                 setMenuAberto(true)
               }}
-              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && '@lg:rounded-r-none')}
+              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && !emNota && '@lg:rounded-r-none')}
             >
               <SendHorizontal />
             </Button>
-            {aoAgendar ? (
+            {aoAgendar && !emNota ? (
               <Menu open={menuAberto} onOpenChange={setMenuAberto}>
                 <MenuTrigger asChild>
                   <Button
@@ -360,6 +527,16 @@ export function CaixaEnvio({
           {tamanhoLegenda}/{LIMITE_LEGENDA}
         </p>
       ) : null}
+      {mostrarContadorNota ? (
+        <p
+          id="contador-nota"
+          role="status"
+          className={cn('-mt-1.5 px-4 pb-2 text-right text-[11px] tabular-nums', textoNota.length >= LIMITE_NOTA ? 'text-perigo-texto' : 'text-nota-texto')}
+        >
+          {textoNota.length >= LIMITE_NOTA ? 'Limite da nota · ' : ''}
+          {textoNota.length}/{LIMITE_NOTA}
+        </p>
+      ) : null}
       {aoAgendar ? (
         <DialogoAgendar
           aberto={agendando}
@@ -375,3 +552,33 @@ export function CaixaEnvio({
   )
 }
 
+
+function SegmentoModo({
+  ativo,
+  desabilitado,
+  aoClicar,
+  nota,
+  children,
+}: {
+  ativo: boolean
+  desabilitado?: boolean
+  aoClicar: () => void
+  nota?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      disabled={desabilitado}
+      onClick={aoClicar}
+      className={cn(
+        'inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-texto-2 transition-colors hover:text-texto disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:h-11 pointer-coarse:px-3.5 [&_svg]:size-3.5',
+        ativo && 'bg-superficie text-texto shadow-ui',
+        ativo && nota && 'text-nota-texto hover:text-nota-texto',
+      )}
+    >
+      {children}
+    </button>
+  )
+}

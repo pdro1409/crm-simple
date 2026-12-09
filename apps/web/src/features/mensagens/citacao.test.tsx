@@ -29,6 +29,12 @@ vi.mock('@/lib/online', () => ({ useRede: () => ({ online: true }) }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map([['u2', { nome: 'Bruna' }]]) }))
 vi.mock('../perfil/hooks', () => ({ useAssinar: () => ({ estado: 'pronto', ligado: false, nome: null }) }))
 vi.mock('../agendadas/hooks', () => ({ useCriarAgendada: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('../notas/hooks', () => ({
+  useNotas: () => ({ data: [] }),
+  useNotasTempoReal: () => {},
+  useEnviarNota: () => ({ mutateAsync: vi.fn() }),
+  useMencionaveis: () => [],
+}))
 vi.mock('./hooks-reacoes', async (original) => ({
   ...(await original<typeof import('./hooks-reacoes')>()),
   useReacoes: () => new Map(),

@@ -25,6 +25,7 @@ import { TagChip, TagCombobox } from '../tags/componentes'
 import { useMapaTags } from '../tags/hooks'
 import { BlocoAnotacoes } from './BlocoAnotacoes'
 import { BlocoContato, BlocoEmpresa, BlocoPessoal } from './BlocosDados'
+import { SecaoAtendentePrincipal } from './SecaoAtendentePrincipal'
 
 /**
  * Ficha do lead: a mesma na coluna de Mensagens e na tela de Leads. Cabeçalho, funil, os blocos da
@@ -53,6 +54,7 @@ export function FichaLead({
       <CabecalhoLead lead={l} />
       {acoes ? <div className="flex flex-wrap gap-2 border-b border-borda px-5 py-3">{acoes}</div> : null}
       <SecaoFunil leadId={l.id} etapaId={l.etapa_id} />
+      <SecaoAtendentePrincipal leadId={l.id} responsavelId={l.responsavel_id ?? null} />
       {blocosConversa}
       <BlocoContato lead={l} />
       <BlocoPessoal lead={l} />

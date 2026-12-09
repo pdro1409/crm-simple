@@ -11,12 +11,14 @@ import { deduplicarPorId } from '@/lib/utils'
 import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useConexoes } from '../conexoes/hooks'
 import { useMapaTags, useTags } from '../tags/hooks'
-import { filtrosAtivos, FILTROS_INICIAIS, type FiltrosInbox as Filtros } from './filtros'
-import { FiltrosInbox } from './FiltrosInbox'
+import { contarFiltros, limparFiltros, type FiltrosInbox as Filtros } from './filtros'
+import { FiltrosInbox, type OpcoesFiltrosInbox } from './FiltrosInbox'
 import { useConversas, useConversasTempoReal } from './hooks-conversas'
 import { ItemConversa } from './ItemConversa'
+import { useConversasComMencao } from '../notas/hooks'
 import { useEtapasVisuais } from '../funil/etapas-visuais'
-import { useMapaMembros } from '../config/hooks'
+import { useFunis } from '../funil/hooks-funis'
+import { useMapaMembros, useMembros } from '../config/hooks'
 
 function useAgora(intervalo = 60_000) {
   const [agora, setAgora] = useState(() => new Date())
@@ -27,18 +29,10 @@ function useAgora(intervalo = 60_000) {
   return agora
 }
 
-function useDebounce<T>(valor: T, ms: number): T {
-  const [v, setV] = useState(valor)
-  useEffect(() => {
-    const t = setTimeout(() => setV(valor), ms)
-    return () => clearTimeout(t)
-  }, [valor, ms])
-  return v
-}
-
 export function ListaConversas({
   usuarioId,
   podeConectar,
+  podeVerTodas,
   conversaSelecionada,
   filtros,
   aoMudarFiltros,
@@ -46,13 +40,14 @@ export function ListaConversas({
   usuarioId: string
   /** Gerencia Conexões: o vazio leva para lá. */
   podeConectar: boolean
+  /** `conversas.ver_todas`: filtro por qualquer atendente. */
+  podeVerTodas: boolean
   conversaSelecionada?: string
   filtros: Filtros
   aoMudarFiltros: (f: Filtros) => void
 }) {
-  const busca = useDebounce(filtros.busca, 300)
-  const filtrosConsulta = useMemo(() => ({ ...filtros, busca }), [filtros, busca])
-  const consulta = useConversas(filtrosConsulta, usuarioId)
+  // A busca já chega com a espera de 300 ms do campo.
+  const consulta = useConversas(filtros, usuarioId)
   useConversasTempoReal()
 
   const { data: conexoes = [] } = useConexoes()
@@ -62,9 +57,16 @@ export function ListaConversas({
     [conexoes],
   )
   const { data: tags = [] } = useTags()
+  const { data: funis = [] } = useFunis()
+  const { data: listaMembros = [] } = useMembros()
+  const opcoes = useMemo<OpcoesFiltrosInbox>(
+    () => ({ membros: listaMembros, funis, conexoes, tags }),
+    [listaMembros, funis, conexoes, tags],
+  )
   const mapaTags = useMapaTags()
   const etapas = useEtapasVisuais()
   const membros = useMapaMembros()
+  const comMencao = useConversasComMencao()
   const agora = useAgora()
 
   const conversas = useMemo(() => deduplicarPorId(consulta.data?.pages.flat() ?? []), [consulta.data])
@@ -87,7 +89,7 @@ export function ListaConversas({
       <div className="flex h-14 shrink-0 items-center px-4 pt-1">
         <h1 className="text-lg font-semibold tracking-tight">Mensagens</h1>
       </div>
-      <FiltrosInbox filtros={filtros} aoMudar={aoMudarFiltros} conexoes={conexoes} tags={tags} />
+      <FiltrosInbox filtros={filtros} aoMudar={aoMudarFiltros} opcoes={opcoes} podeVerTodas={podeVerTodas} />
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda">
         {consulta.isPending ? (
           <ul aria-label="Carregando conversas" aria-busy="true">
@@ -107,13 +109,23 @@ export function ListaConversas({
         ) : consulta.isError ? (
           <EstadoErro texto="Não foi possível carregar as conversas." aoTentar={() => void consulta.refetch()} />
         ) : conversas.length === 0 ? (
-          filtrosAtivos(filtros) ? (
+          contarFiltros(filtros) > 0 || filtros.busca.trim() ? (
             <EstadoVazio
               icone={<SearchX />}
-              titulo="Nenhuma conversa encontrada."
+              titulo="Nenhuma conversa com esses filtros"
               acao={
-                <Button variant="secundaria" tamanho="sm" onClick={() => aoMudarFiltros(FILTROS_INICIAIS)}>
+                <Button variant="secundaria" tamanho="sm" onClick={() => aoMudarFiltros(limparFiltros(filtros))}>
                   Limpar filtros
+                </Button>
+              }
+            />
+          ) : filtros.aba === 'minhas' ? (
+            <EstadoVazio
+              icone={<Inbox />}
+              titulo="Nenhuma conversa com você"
+              acao={
+                <Button variant="secundaria" tamanho="sm" onClick={() => aoMudarFiltros({ ...filtros, aba: 'todas' })}>
+                  Ver todas
                 </Button>
               }
             />
@@ -149,6 +161,8 @@ export function ListaConversas({
                   numero={nomesConexao?.get(c.conexao_id) ?? null}
                   etapa={c.lead.etapa_id ? etapas.get(c.lead.etapa_id) : null}
                   responsavel={c.responsavel_id ? membros.get(c.responsavel_id) : null}
+                  principal={c.lead.responsavel_id ? membros.get(c.lead.responsavel_id) : null}
+                  mencionado={comMencao.has(c.id)}
                   foto={c.lead.foto_path ? fotos.get(c.lead.foto_path) : null}
                   tags={c.lead.lead_tags.map((lt) => mapaTags.get(lt.tag_id)).filter((t): t is Tag => Boolean(t))}
                 />
