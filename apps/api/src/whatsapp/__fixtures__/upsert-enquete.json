@@ -1,0 +1,17 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0POLL01" },
+    "message": {
+      "messageContextInfo": { "messageSecret": "c2VncmVkby1kZS10ZXN0ZQ==" },
+      "pollCreationMessageV3": {
+        "name": "Qual horário prefere?",
+        "options": [{ "optionName": "Manhã" }, { "optionName": "Tarde" }, { "optionName": "Noite" }],
+        "selectableOptionsCount": 1
+      }
+    },
+    "messageType": "pollCreationMessageV3",
+    "messageTimestamp": 1765195200
+  }
+}

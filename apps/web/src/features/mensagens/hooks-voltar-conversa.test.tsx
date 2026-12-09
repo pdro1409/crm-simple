@@ -52,6 +52,10 @@ const msg = (id: string, criado_em: string): Mensagem => ({
   responde_a_id: null,
   citacao_externo_id: null,
   citacao_previa: null,
+  dados: null,
+  apagada_em: null,
+  editada_em: null,
+  texto_anterior: null,
   criado_em,
   tentado_em: criado_em,
 })

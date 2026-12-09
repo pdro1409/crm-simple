@@ -35,6 +35,10 @@ function msg(over: Partial<MensagemVista> = {}): MensagemVista {
     responde_a_id: null,
     citacao_externo_id: null,
     citacao_previa: null,
+    dados: null,
+    apagada_em: null,
+    editada_em: null,
+    texto_anterior: null,
     criado_em: `2026-12-08T10:00:${String(seq).padStart(2, '0')}+00:00`,
     tentado_em: `2026-12-08T10:00:${String(seq).padStart(2, '0')}+00:00`,
     ...over,
@@ -188,5 +192,36 @@ describe('ehLinhaMensagem', () => {
     expect(ehLinhaMensagem(msg() as Mensagem)).toBe(true)
     expect(ehLinhaMensagem({ id: 'x' })).toBe(false)
     expect(ehLinhaMensagem(null)).toBe(false)
+  })
+})
+
+describe('reconciliação da figurinha otimista', () => {
+  const figurinha = (over: Partial<MensagemVista> = {}) => msg({ tipo: 'figurinha', texto: null, midia_mime: 'image/webp', ...over })
+
+  it('texto null: o INSERT da figurinha casa com a bolha temporária', () => {
+    const temp = figurinha({ id: 'tmp-1', local: { urlLocal: 'blob:fig-1' } })
+    const r = aplicarInsert(cache(temp), figurinha({ id: 'r1', midia_path: 'ct/cv/f.webp', status: 'enviada' }))
+    expect(ids(r)).toEqual(['r1'])
+    expect(pega(r, 'r1')).toMatchObject({ texto: null, midia_path: 'ct/cv/f.webp', local: undefined })
+  })
+
+  it('duas figurinhas seguidas: cada INSERT casa com a mais antiga ainda temporária, sem duplicar', () => {
+    const t1 = figurinha({ id: 'tmp-1', local: { urlLocal: 'blob:fig-1' } })
+    const t2 = figurinha({ id: 'tmp-2', local: { urlLocal: 'blob:fig-2' } })
+    let d = aplicarInsert(cache(t2, t1), figurinha({ id: 'r1' }))
+    expect(ids(d)).toEqual(['r1', 'tmp-2'])
+    d = aplicarInsert(d, figurinha({ id: 'r2' }))
+    expect(ids(d)).toEqual(['r1', 'r2'])
+    // A resposta da API depois dos INSERTs só atualiza as linhas.
+    d = aplicarRespostaEnvio(d, 'tmp-1', figurinha({ id: 'r1', status: 'enviada' }))
+    d = aplicarRespostaEnvio(d, 'tmp-2', figurinha({ id: 'r2', status: 'enviada' }))
+    expect(ids(d)).toEqual(['r1', 'r2'])
+  })
+
+  it('bolha que falhou mantém a urlLocal: o INSERT de outra figurinha não a troca', () => {
+    const falhou = figurinha({ id: 'tmp-1', status: 'falhou', local: { urlLocal: 'blob:fig-1', erro: 'sem rede' } })
+    const r = aplicarInsert(cache(falhou), figurinha({ id: 'r1' }))
+    expect(ids(r)).toEqual(['tmp-1', 'r1'])
+    expect(pega(r, 'tmp-1')?.local).toMatchObject({ urlLocal: 'blob:fig-1', erro: 'sem rede' })
   })
 })

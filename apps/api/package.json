@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "criar-conta": "tsx --env-file-if-exists=.env src/scripts/criar-conta.ts"
+    "criar-conta": "tsx --env-file-if-exists=.env src/scripts/criar-conta.ts",
+    "reaplicar-webhooks": "tsx --env-file-if-exists=.env src/scripts/reaplicar-webhooks.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -22,6 +23,7 @@
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
     "multer": "^2.5.0",
+    "sharp": "^0.34.5",
     "undici": "^8.14.1",
     "zod": "^4.6.7"
   },

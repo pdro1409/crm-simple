@@ -272,7 +272,7 @@ function EditarConexaoForm({
         <Campo rotulo="Funil de entrada" htmlFor="ed-funil">
           <SeletorFunil id="ed-funil" valor={funil} aoMudar={setFunil} />
         </Campo>
-        <AvisoWebhook>Se mudar a URL, a instância ou o token, o webhook da instância será substituído pelo do CRM.</AvisoWebhook>
+        <AvisoWebhook>Nome e funil são salvos sem falar com a Evolution. Se mudar a URL, a instância ou o token, o CRM testa a Evolution e substitui o webhook da instância.</AvisoWebhook>
         <Testando ativo={editar.isPending && testaEvolution} />
         <AvisoErro texto={erro} />
         <DialogRodape>

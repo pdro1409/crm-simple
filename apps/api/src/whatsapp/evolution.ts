@@ -180,7 +180,8 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
           byEvents: false,
           // Sem base64 no webhook: a mídia é sempre baixada depois (getBase64FromMediaMessage).
           base64: false,
-          events: ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'CONNECTION_UPDATE'],
+          // MESSAGES_EDITED e MESSAGES_DELETE: mensagem editada ou apagada pelo cliente. CALL: chamada perdida.
+          events: ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_EDITED', 'MESSAGES_DELETE', 'CONNECTION_UPDATE', 'CALL'],
         },
       });
     },
@@ -210,6 +211,13 @@ export function criarProvedorEvolution(dados: DadosConexaoProvedor, opcoes: Opco
           encoding: true,
           ...quoted(numero, citacao),
         }),
+      );
+    },
+    async enviarFigurinha(numero, base64, citacao) {
+      // Evolution v2: POST /message/sendSticker/{instancia} { number, sticker, quoted? }. `sticker` aceita URL ou
+      // base64 puro (data URL é recusada); a Evolution passa a imagem pelo sharp de novo, sem problema para WebP.
+      return resultadoEnvio(
+        await chamar('POST', `/message/sendSticker/${inst}`, { number: numero, sticker: base64, ...quoted(numero, citacao) }),
       );
     },
     async enviarReacao(alvo, emoji) {

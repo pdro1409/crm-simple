@@ -74,6 +74,21 @@ describe('provedor Evolution v2', () => {
     ]);
   });
 
+  it('figurinha: POST /message/sendSticker com number e sticker em base64 puro; citação no quoted', async () => {
+    const { f, chamadas } = fetchFalso({ 'POST /message/sendSticker/minha%20loja': { corpo: { key: { id: 'STK1' } } } });
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    expect(await p.enviarFigurinha('5511987654321', 'UklGRg==')).toEqual({ externoId: 'STK1' });
+    await p.enviarFigurinha('5511987654321', 'UklGRg==', { externoId: 'ORIG', fromMe: true, texto: 'oi' });
+    expect(chamadas.map((c) => c.corpo)).toEqual([
+      { number: '5511987654321', sticker: 'UklGRg==' },
+      {
+        number: '5511987654321',
+        sticker: 'UklGRg==',
+        quoted: { key: { id: 'ORIG', remoteJid: '5511987654321@s.whatsapp.net', fromMe: true }, message: { conversation: 'oi' } },
+      },
+    ]);
+  });
+
   it('responder: manda quoted { key: { id, remoteJid, fromMe }, message: { conversation } } em texto, mídia e áudio', async () => {
     const { f, chamadas } = fetchFalso({});
     const p = criarProvedorEvolution(dados, opcoes(f));
@@ -146,7 +161,7 @@ describe('provedor Evolution v2', () => {
           headers: { 'x-webhook-token': 't' },
           byEvents: false,
           base64: false,
-          events: ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'CONNECTION_UPDATE'],
+          events: ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'MESSAGES_EDITED', 'MESSAGES_DELETE', 'CONNECTION_UPDATE', 'CALL'],
         },
       },
     });

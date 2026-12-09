@@ -54,6 +54,8 @@ export interface ProvedorWhatsApp {
   enviarTexto(numero: string, texto: string, citacao?: Citacao | null): Promise<ResultadoEnvio>;
   enviarMidia(numero: string, midia: MidiaEnvio, citacao?: Citacao | null): Promise<ResultadoEnvio>;
   enviarAudio(numero: string, base64: string, citacao?: Citacao | null): Promise<ResultadoEnvio>;
+  /** Figurinha: WebP (até 512×512 e 100 KB) em base64 puro. */
+  enviarFigurinha(numero: string, base64: string, citacao?: Citacao | null): Promise<ResultadoEnvio>;
   /** Reage a uma mensagem; emoji vazio remove a reação. */
   enviarReacao(alvo: AlvoReacao, emoji: string): Promise<void>;
   baixarMidia(mensagemKeyId: string): Promise<MidiaBaixada>;

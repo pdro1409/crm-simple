@@ -5,11 +5,11 @@ import { exigir, membroDe } from '../auth.js';
 import { gerarTokenWebhook, sha256 } from '../cripto.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao } from '../db/cliente.js';
-import { conflito, ErroApi, invalido } from '../erros.js';
+import { conflito, ErroApi, invalido, naoEncontrado } from '../erros.js';
 import { descreverErro } from '../log.js';
 import { escaparLike } from './contas.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
-import { conexaoDaConta, provedorDaConexao, urlWebhook } from '../whatsapp/conexao.js';
+import { conexaoDaConta, erroWebhookNaoConfigurado, provedorDaConexao, urlWebhook } from '../whatsapp/conexao.js';
 import { ErroProvedor, type DadosConexaoProvedor, type EstadoConexao } from '../whatsapp/provedor.js';
 import { ErroUrlInsegura, resolverUrlSegura } from '../whatsapp/url-segura.js';
 
@@ -116,7 +116,7 @@ export function rotasConexoes(deps: Deps): Router {
       await provedor.configurarWebhook(urlWebhook(deps.config.apiUrl, conexaoId, tokenWebhook), tokenWebhook);
     } catch (e) {
       deps.log.warn('configuração do webhook falhou', { conexaoId, ...descreverErro(e) });
-      throw invalido('webhook_nao_configurado', 'A Evolution recusou a configuração do webhook.');
+      throw erroWebhookNaoConfigurado(e);
     }
     return estado;
   }
@@ -203,15 +203,35 @@ export function rotasConexoes(deps: Deps): Router {
         instancia: corpo.instancia ?? atual.instancia,
         token: corpo.token,
       };
+      // Hash lido antes de falar com a Evolution: o novo só é gravado se o guardado ainda for este (mesma trava de
+      // reconfigurarWebhook). Se outra atualização gravou no meio, nada é sobrescrito e a resposta é 409.
+      const lido = talvez(
+        await deps.supabase
+          .from('conexao_segredos')
+          .select('webhook_token_hash')
+          .eq('conexao_id', atual.id)
+          .eq('conta_id', membro.contaId)
+          .maybeSingle(),
+      );
+      if (!lido) throw naoEncontrado('Segredo da conexão não encontrado.');
       const tokenWebhook = gerarTokenWebhook();
       const estado = await testarEConfigurar(dados, atual.id, tokenWebhook);
-      ok(
+      const gravadas = ok(
         await deps.supabase
           .from('conexao_segredos')
           .update({ token_cifrado: deps.cripto.cifrar(dados.token), webhook_token_hash: sha256(tokenWebhook) })
           .eq('conexao_id', atual.id)
-          .eq('conta_id', membro.contaId),
+          .eq('conta_id', membro.contaId)
+          .eq('webhook_token_hash', lido.webhook_token_hash)
+          .select('conexao_id'),
       );
+      if (gravadas.length === 0) {
+        deps.log.warn('atualização da conexão concorrente: outra gravou o token do webhook antes; nada sobrescrito', {
+          conexaoId: atual.id,
+          contaId: membro.contaId,
+        });
+        throw conflito('conexao_em_atualizacao', 'Outra atualização desta conexão está em andamento. Tente de novo.');
+      }
       Object.assign(mudancas, {
         evolution_url: dados.evolutionUrl,
         instancia: dados.instancia,
@@ -220,6 +240,8 @@ export function rotasConexoes(deps: Deps): Router {
         status_atualizado_em: new Date().toISOString(),
       });
     }
+    // Só nome ou funil: nada vai à Evolution (ela fora do ar não impede renomear). As conexões existentes recebem a
+    // lista de eventos atual pelo comando `reaplicar-webhooks`.
 
     if (Object.keys(mudancas).length === 0) {
       res.json(atual);

@@ -54,3 +54,34 @@ export function useIniciarConversa(leadId: string) {
     onError: avisarErro,
   })
 }
+
+export const MSG_CONTATO_SEM_LEAD = 'Este número ainda não é um lead. Ele entra no CRM quando mandar a primeira mensagem.'
+
+/**
+ * "Abrir conversa" do cartão de contato: o lead com aquele número (a RLS mostra só os que o usuário vê) e a conversa
+ * dele, de preferência pelo número atual; sem conversa, inicia pelo fluxo de sempre (POST /api/leads/:id/conversas,
+ * que confere `conversas.iniciar` e o número). Número que ainda não é lead: aviso (lead só nasce pela mensagem dele).
+ */
+export function useAbrirConversaContato(conexaoIdAtual: string) {
+  const qc = useQueryClient()
+  const navegar = useNavigate()
+  return useMutation({
+    mutationFn: async ({ numero }: { numero: string }): Promise<string> => {
+      const { data: lead, error } = await supabase.from('leads').select('id').eq('telefone', numero).maybeSingle()
+      if (error) throw error
+      if (!lead) throw new Error(MSG_CONTATO_SEM_LEAD)
+      const { data: conversas, error: erroConversas } = await supabase
+        .from('conversas')
+        .select('id, conexao_id')
+        .eq('lead_id', lead.id)
+      if (erroConversas) throw erroConversas
+      const existente = conversas.find((c) => c.conexao_id === conexaoIdAtual) ?? conversas[0]
+      if (existente) return existente.id
+      const { conversaId } = await api.post<RespostaIniciar>(`/api/leads/${lead.id}/conversas`, { conexaoId: conexaoIdAtual })
+      void qc.invalidateQueries({ queryKey: ['conversas'] })
+      return conversaId
+    },
+    onSuccess: (conversaId) => void navegar(`/mensagens/${conversaId}`),
+    onError: avisarErro,
+  })
+}

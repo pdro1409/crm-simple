@@ -45,7 +45,8 @@ import {
 } from './citacao'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
 import { ehTemporaria } from './reconciliar-mensagens'
-import { useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
+import { useAbrirConversaContato, useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
+import { caminhoFavoritaDe, useAlternarFavorita, useFavoritasFigurinhas } from './hooks-figurinhas'
 import { SeletorNumero } from './SeletorNumero'
 import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
 import { SeloAniversario } from '../ficha/SeloAniversario'
@@ -104,6 +105,20 @@ export function Chat({
   }
 
   useMarcarComoLida(conversa)
+  const favoritas = useFavoritasFigurinhas(pode(eu, 'mensagens.ver'))
+  const { mutate: alternarFavorita } = useAlternarFavorita()
+  const abrirContato = useAbrirConversaContato(conversa.conexao_id)
+  const caminhosFavoritos = useMemo(() => new Set((favoritas.data ?? []).map((f) => f.midia_path)), [favoritas.data])
+  const figurinhas = useMemo<FigurinhasHistorico>(
+    () => ({
+      favoritas: caminhosFavoritos,
+      alternar: (m) => {
+        const caminho = caminhoFavoritaDe(m)
+        alternarFavorita({ mensagemId: m.id, remover: caminho && caminhosFavoritos.has(caminho) ? caminho : null })
+      },
+    }),
+    [caminhosFavoritos, alternarFavorita],
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -184,6 +199,8 @@ export function Chat({
             nomeLead={nome}
             euId={eu.usuarioId}
             autor={{ nome, semente: conversa.lead_id, foto }}
+            figurinhas={figurinhas}
+            aoAbrirContato={pode(eu, 'conversas.iniciar') ? (numero) => abrirContato.mutate({ numero }) : undefined}
           />
         </>
       )}
@@ -265,6 +282,12 @@ function useMarcarComoLida(conversa: ConversaDetalhe) {
   }, [conversa.id, conversa.nao_lidas, mutate])
 }
 
+/** Favoritas da empresa e a estrela das bolhas de figurinha (só com `mensagens.enviar`). */
+export type FigurinhasHistorico = {
+  favoritas: ReadonlySet<string>
+  alternar: (m: MensagemVista) => void
+}
+
 /** Páginas antigas que "ir para a mensagem citada" carrega, no máximo, procurando a original. */
 export const LIMITE_PAGINAS_CITACAO = 10
 /** Quanto tempo a original fica destacada depois do clique na citação. */
@@ -278,6 +301,8 @@ export function Historico({
   nomeLead,
   euId,
   autor,
+  figurinhas,
+  aoAbrirContato,
 }: {
   conversaId: string
   bloqueada: boolean
@@ -288,6 +313,10 @@ export function Historico({
   euId: string
   /** Lead da conversa, para o player de áudio recebido. */
   autor?: AutorAudio
+  /** Estrela das figurinhas (favoritas da empresa). */
+  figurinhas?: FigurinhasHistorico
+  /** "Abrir conversa" no cartão de contato (cargo com `conversas.iniciar`). */
+  aoAbrirContato?: (numero: string, nome: string) => void
 }) {
   const consulta = useMensagens(conversaId)
   useMensagensTempoReal(conversaId)
@@ -474,6 +503,9 @@ export function Historico({
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada || !podeEnviar ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
                     aoResponder={bloqueada || !podeEnviar || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
+                    favorita={m.tipo === 'figurinha' && Boolean(figurinhas?.favoritas.has(caminhoFavoritaDe(m) ?? ''))}
+                    aoFavoritar={podeEnviar && figurinhas && m.tipo === 'figurinha' ? () => figurinhas.alternar(m) : undefined}
+                    aoAbrirContato={m.tipo === 'contato' ? aoAbrirContato : undefined}
                   />
                 </Fragment>
               )
@@ -506,6 +538,7 @@ export function Historico({
             )
           }
           aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
+          aoEnviarFigurinha={(f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() }))}
         />
       ) : (
         <SemEnvio />

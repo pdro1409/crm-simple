@@ -14,6 +14,7 @@ import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasConversas } from './rotas/conversas.js';
 import { rotasFichaLead } from './rotas/ficha-lead.js';
+import { rotasFigurinhas } from './rotas/figurinhas.js';
 import { rotasForaHorario } from './rotas/fora-horario.js';
 import { rotasFunis } from './rotas/funis.js';
 import { rotasLeads } from './rotas/leads.js';
@@ -109,6 +110,8 @@ export function criarApp(entrada: DepsApp) {
   api.patch('/conexoes/:id', limiteConexoes);
   const limiteMidia = limitador(limites.midiaPorMinuto, MINUTO, chaveUsuario);
   api.post('/conversas/:id/midia', limiteMidia);
+  api.post('/conversas/:id/figurinha', limiteMidia);
+  api.use('/figurinhas/favoritas', limitador(limites.favoritasPorMinuto, MINUTO, chaveUsuario));
   api.post('/automacoes/midia', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
   // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
@@ -141,6 +144,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasCargos(deps));
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
+  api.use(rotasFigurinhas(deps));
   api.use(rotasAgendadas(deps));
   api.use(rotasFichaLead(deps));
   api.use(rotasLeads(deps));

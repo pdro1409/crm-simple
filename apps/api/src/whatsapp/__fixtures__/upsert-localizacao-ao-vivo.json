@@ -1,0 +1,18 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0LIVE01" },
+    "message": {
+      "liveLocationMessage": {
+        "degreesLatitude": -22.9068,
+        "degreesLongitude": -43.1729,
+        "accuracyInMeters": 12,
+        "caption": "Estou chegando",
+        "sequenceNumber": "1765195200001"
+      }
+    },
+    "messageType": "liveLocationMessage",
+    "messageTimestamp": 1765195200
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0VO0001" },
+    "message": {
+      "viewOnceMessageV2": {
+        "message": {
+          "imageMessage": {
+            "url": "https://mmg.whatsapp.net/v/t62.7118-24/exemplo.enc",
+            "mimetype": "image/jpeg",
+            "caption": "só uma vez",
+            "viewOnce": true
+          }
+        }
+      }
+    },
+    "messageType": "viewOnceMessageV2",
+    "messageTimestamp": 1765195200
+  }
+}

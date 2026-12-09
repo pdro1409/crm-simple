@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mensagem } from '@/lib/tipos'
 import type { CacheMensagens } from './reconciliar-mensagens'
 
@@ -65,6 +65,10 @@ const linha = (over: Partial<Mensagem>): Mensagem => ({
   responde_a_id: null,
   citacao_externo_id: null,
   citacao_previa: null,
+  dados: null,
+  apagada_em: null,
+  editada_em: null,
+  texto_anterior: null,
   criado_em: '2026-12-08T10:00:00+00:00',
   tentado_em: '2026-12-08T10:00:00+00:00',
   ...over,
@@ -145,6 +149,48 @@ describe('useEnviarMensagem', () => {
       status: 'falhou',
       erro: 'Sem WhatsApp',
     })
+  })
+})
+
+describe('URL local da figurinha otimista', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+  function comUrls() {
+    let n = 0
+    const criar = vi.fn(() => `blob:fig-${++n}`)
+    const revogar = vi.fn()
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: criar, revokeObjectURL: revogar }))
+    return { criar, revogar }
+  }
+  const arquivo = () => new File([new Uint8Array([1, 2, 3])], 'fig.png', { type: 'image/png' })
+  const itens = (qc: QueryClient) => qc.getQueryData<CacheMensagens>(['mensagens', 'cv'])!.pages.flatMap((p) => p.itens)
+
+  it('é liberada quando a bolha temporária é trocada pela linha da API', async () => {
+    const { revogar } = comUrls()
+    let responder: (v: unknown) => void = () => {}
+    h.post.mockReturnValue(new Promise((r) => (responder = r)))
+    const { qc, r, ids } = montar()
+    act(() => r.result.current.enviar({ tipo: 'figurinha', arquivo: arquivo() }))
+    expect(itens(qc)[0]!.local?.urlLocal).toBe('blob:fig-1')
+    expect(revogar).not.toHaveBeenCalled()
+    await act(async () => responder(linha({ tipo: 'figurinha', texto: null, status: 'enviada', midia_path: 'ct/cv/f.webp' })))
+    expect(ids()).toEqual(['r1'])
+    expect(revogar).toHaveBeenCalledWith('blob:fig-1')
+  })
+
+  it('fica na falha; é liberada quando a bolha é descartada pelo "Tentar de novo"', async () => {
+    const { revogar } = comUrls()
+    h.post.mockRejectedValueOnce(new Error('sem rede')).mockReturnValue(new Promise(() => {}))
+    const { qc, r } = montar()
+    act(() => r.result.current.enviar({ tipo: 'figurinha', arquivo: arquivo() }))
+    await act(async () => {})
+    const falhou = itens(qc)[0]!
+    expect(falhou).toMatchObject({ status: 'falhou', local: { urlLocal: 'blob:fig-1', erro: 'sem rede' } })
+    expect(revogar).not.toHaveBeenCalled()
+    act(() => falhou.local!.reenviar!())
+    expect(revogar).toHaveBeenCalledWith('blob:fig-1')
+    expect(itens(qc).map((m) => m.local?.urlLocal)).toEqual(['blob:fig-2'])
   })
 })
 

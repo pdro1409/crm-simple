@@ -1,0 +1,23 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0STK0ANIM" },
+    "pushName": "Maria Cliente",
+    "message": {
+      "stickerMessage": {
+        "url": "https://mmg.whatsapp.net/v/t62.15575-24/exemplo.enc",
+        "mimetype": "image/webp",
+        "fileLength": "48211",
+        "height": 512,
+        "width": 512,
+        "isAnimated": true,
+        "isAvatar": false,
+        "isAiSticker": false
+      },
+      "messageContextInfo": {}
+    },
+    "messageType": "stickerMessage",
+    "messageTimestamp": 1765195200
+  }
+}

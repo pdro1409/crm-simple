@@ -27,6 +27,18 @@ export function resumoMensagem(m: Pick<Mensagem, 'tipo' | 'texto' | 'midia_nome'
       return '🎤 Áudio'
     case 'documento':
       return `📄 ${m.midia_nome || texto || 'Documento'}`
+    case 'figurinha':
+      return '🏷️ Figurinha'
+    case 'localizacao':
+      return `📍 ${texto ?? 'Localização'}`
+    case 'contato':
+      return `👤 ${texto ?? 'Contato'}`
+    case 'enquete':
+      return `📊 ${texto ?? 'Enquete'}`
+    case 'visualizacao_unica':
+      return '📷 Visualização única'
+    case 'chamada':
+      return '📞 Chamada'
     default:
       return texto ?? 'Mensagem'
   }

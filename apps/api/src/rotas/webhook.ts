@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { conferirToken } from '../cripto.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Linha } from '../db/cliente.js';
+import type { Json } from '../db/tipos.js';
 import { ErroApi } from '../erros.js';
 import { atualizarFotoLeadUnica, fotoEmAndamento, fotoVencida } from '../foto-lead.js';
 import { responderForaDoHorario } from '../fora-horario.js';
@@ -117,6 +119,54 @@ async function processarEvento(
       }
       return;
     }
+    case 'chamada': {
+      // Função própria: conta como não lida e toca o som, mas não mexe no funil nem dispara automação.
+      const linhas = ok(
+        await deps.supabase.rpc('registrar_chamada_perdida', {
+          p_conexao_id: conexao.id,
+          p_telefone: evento.chamada.telefone,
+          p_externo_id: evento.chamada.externoId,
+          p_video: evento.chamada.video,
+          p_origem: evento.chamada.origem,
+          ...(evento.chamada.criadoEm ? { p_criado_em: evento.chamada.criadoEm.toISOString() } : {}),
+        }),
+      );
+      if (!linhas[0]?.mensagem_id && !linhas[0]?.duplicada) {
+        deps.log.info('chamada perdida ignorada: telefone ainda não é lead', { conexaoId: conexao.id });
+      }
+      return;
+    }
+    case 'apagada':
+    case 'editada': {
+      // Só altera a mensagem existente: nada de não lida, som, funil ou automação. Só o autor da mensagem apaga ou
+      // edita (o banco confere); sem saber quem foi, nem chama o banco.
+      const { telefone, fromMe } = evento.alvo;
+      if (fromMe === null || (!fromMe && !telefone)) {
+        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
+        return;
+      }
+      const alvo = {
+        p_conexao_id: conexao.id,
+        p_externo_id: evento.alvo.externoId,
+        p_from_me: fromMe,
+        ...(telefone ? { p_telefone: telefone } : {}),
+      };
+      const resultado = ok(
+        evento.tipo === 'apagada'
+          ? await deps.supabase.rpc('apagar_mensagem_recebida', alvo)
+          : await deps.supabase.rpc('editar_mensagem_recebida', {
+              ...alvo,
+              p_texto: evento.texto,
+              ...(evento.editadaEm ? { p_editada_em: evento.editadaEm.toISOString() } : {}),
+            }),
+      );
+      if (resultado === 'nao_encontrada') {
+        deps.log.info(`mensagem ${evento.tipo} ignorada: original não está no CRM ou não é do autor`, { conexaoId: conexao.id });
+      } else if (resultado === 'autor_desconhecido') {
+        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
+      }
+      return;
+    }
     case 'status':
       ok(
         await deps.supabase.rpc('atualizar_status_mensagem', {
@@ -162,6 +212,7 @@ async function processarMensagem(
       ...(m.citacao
         ? { p_citacao_externo_id: m.citacao.externoId, ...(m.citacao.previa ? { p_citacao_previa: m.citacao.previa } : {}) }
         : {}),
+      ...(m.dados ? { p_dados: m.dados as unknown as Json } : {}),
     });
   let resposta = await registrar();
   if (resposta.error && ERROS_TRANSITORIOS.has(resposta.error.code ?? '')) {
@@ -201,7 +252,7 @@ async function processarMensagem(
   // Só o download e o upload ficam em segundo plano: mídia grande não segura a resposta nem derruba a mensagem.
   deps.agendar(async () => {
     try {
-      await anexarMidia(deps, conexao, m.externoId, mensagemId, conversaId, midia);
+      await anexarMidia(deps, conexao, m, mensagemId, conversaId, midia);
     } catch (e) {
       deps.log.error('falha ao baixar ou anexar a mídia', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) });
     } finally {
@@ -262,16 +313,17 @@ async function talvezBuscarFoto(
 async function anexarMidia(
   deps: Deps,
   conexao: Conexao,
-  externoId: string,
+  m: MensagemRecebida,
   mensagemId: string,
   conversaId: string,
   midia: NonNullable<MensagemRecebida['midia']>,
 ): Promise<void> {
   const provedor = await provedorDaConexao(deps, conexao);
-  const baixada = await provedor.baixarMidia(externoId);
+  const baixada = await provedor.baixarMidia(m.externoId);
   const mime = mimeAceito(midia.mime ?? baixada.mime);
   const caminho = caminhoMidia(conexao.conta_id, conversaId, mime);
-  await subirMidia(deps, caminho, Buffer.from(baixada.base64, 'base64'), mime);
+  const bytes = Buffer.from(baixada.base64, 'base64');
+  await subirMidia(deps, caminho, bytes, mime);
   const r = await deps.supabase.rpc('definir_midia', {
     p_conta_id: conexao.conta_id,
     p_mensagem_id: mensagemId,
@@ -285,5 +337,17 @@ async function anexarMidia(
       deps.log.warn('falha ao remover mídia órfã', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) }),
     );
     ok(r);
+  }
+  if (m.tipo === 'figurinha') {
+    // Hash do conteúdo: os recentes da aba Figurinhas não repetem a mesma figurinha, e a favorita vira
+    // {conta}/figurinhas/{hash}.webp.
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    ok(
+      await deps.supabase
+        .from('mensagens')
+        .update({ dados: { ...(m.dados ?? {}), hash } as unknown as Json })
+        .eq('id', mensagemId)
+        .eq('conta_id', conexao.conta_id),
+    );
   }
 }

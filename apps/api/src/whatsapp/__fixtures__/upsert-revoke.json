@@ -1,0 +1,15 @@
+{
+  "event": "messages.upsert",
+  "instance": "loja-teste",
+  "data": {
+    "key": { "remoteJid": "5511987654321@s.whatsapp.net", "fromMe": false, "id": "3EB0REVOKE01" },
+    "message": {
+      "protocolMessage": {
+        "key": { "remoteJid": "5511900000000@s.whatsapp.net", "fromMe": true, "id": "3EB0ORIGINAL" },
+        "type": "REVOKE"
+      }
+    },
+    "messageType": "protocolMessage",
+    "messageTimestamp": 1765195260
+  }
+}

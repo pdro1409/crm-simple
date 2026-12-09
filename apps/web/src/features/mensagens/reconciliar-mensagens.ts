@@ -10,7 +10,7 @@ import { deduplicarPorId } from '@/lib/utils'
  */
 
 /** Mensagem no cache. `local` marca a bolha otimista (ainda sem confirmação da API). */
-export type MensagemVista = Mensagem & { local?: { erro?: string; reenviar?: () => void } }
+export type MensagemVista = Mensagem & { local?: { erro?: string; reenviar?: () => void; urlLocal?: string } }
 
 /** Cursor composto da paginação: a última mensagem da página (`criado_em desc, id desc`). */
 export type CursorMensagens = { criado_em: string; id: string }

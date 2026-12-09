@@ -8,6 +8,7 @@ import { duracao, tamanhoArquivo } from '@/lib/formato'
 import { cn } from '@/lib/utils'
 import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAgendar'
 import { inserirNoCursor } from '../emoji/inserir-no-cursor'
+import type { EscolhaFigurinha } from '../emoji/PainelFigurinhas'
 import { SeletorEmoji } from '../emoji/SeletorEmoji'
 import { FaixaResposta } from './BlocoCitado'
 import type { Respondendo } from './citacao'
@@ -53,6 +54,7 @@ export function CaixaEnvio({
   motivoDesabilitado,
   respondendo,
   aoCancelarResposta,
+  aoEnviarFigurinha,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
@@ -67,6 +69,8 @@ export function CaixaEnvio({
   respondendo?: Respondendo | null
   /** "×" e Esc. */
   aoCancelarResposta?: () => void
+  /** Liga a aba "Figurinhas" no seletor de emoji; escolher uma envia na hora (com a citação, se houver). */
+  aoEnviarFigurinha?: (f: EscolhaFigurinha) => void
 }) {
   const [texto, setTexto] = useState('')
   const [anexo, setAnexo] = useState<{ arquivo: File; tipo: TipoArquivo } | null>(null)
@@ -323,7 +327,12 @@ export function CaixaEnvio({
           />
         ) : null}
         <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
-          <SeletorEmoji aoEscolher={inserirEmoji} desabilitado={desabilitado} aoFecharFocar={() => area.current?.focus()} />
+          <SeletorEmoji
+            aoEscolher={inserirEmoji}
+            desabilitado={desabilitado}
+            aoFecharFocar={() => area.current?.focus()}
+            aoEscolherFigurinha={aoEnviarFigurinha}
+          />
           <textarea
             ref={area}
             rows={1}

@@ -384,7 +384,7 @@ select is(
     'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid)',
     'execute')
   or has_function_privilege('authenticated',
-    'public.registrar_mensagem_recebida(uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text)',
+    'public.registrar_mensagem_recebida(uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text, jsonb)',
     'execute'),
   false, 'authenticated não executa as funções novas');
 select throws_ok($$select public.reservar_agendadas(10)$$, '42501', null, 'chamar reservar_agendadas dá permissão negada');

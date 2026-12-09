@@ -50,6 +50,7 @@ export class ProvedorFake implements ProvedorWhatsApp {
   enviosTexto: { numero: string; texto: string; citacao?: Citacao }[] = [];
   enviosMidia: { numero: string; midia: MidiaEnvio; citacao?: Citacao }[] = [];
   enviosAudio: { numero: string; base64: string; citacao?: Citacao }[] = [];
+  enviosFigurinha: { numero: string; base64: string; citacao?: Citacao }[] = [];
   reacoes: { alvo: AlvoReacao; emoji: string }[] = [];
   midiasBaixadas: string[] = [];
   private seq = 0;
@@ -95,6 +96,11 @@ export class ProvedorFake implements ProvedorWhatsApp {
   async enviarAudio(numero: string, base64: string, citacao?: Citacao | null) {
     const r = this.proximoId();
     this.enviosAudio.push({ numero, base64, ...(citacao ? { citacao } : {}) });
+    return r;
+  }
+  async enviarFigurinha(numero: string, base64: string, citacao?: Citacao | null) {
+    const r = this.proximoId();
+    this.enviosFigurinha.push({ numero, base64, ...(citacao ? { citacao } : {}) });
     return r;
   }
   async enviarReacao(alvo: AlvoReacao, emoji: string) {
@@ -318,6 +324,8 @@ export class Ambiente {
       const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
       const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);
       if (caminhosFotos.length > 0) await this.admin.storage.from('fotos-leads').remove(caminhosFotos);
+      const { data: favoritas } = await this.admin.storage.from('midias').list(`${contaId}/figurinhas`);
+      if (favoritas?.length) await this.admin.storage.from('midias').remove(favoritas.map((a) => `${contaId}/figurinhas/${a.name}`));
       const { data: doFluxo } = await this.admin.storage.from('midias').list(`${contaId}/automacoes`);
       if (doFluxo?.length) await this.admin.storage.from('midias').remove(doFluxo.map((a) => `${contaId}/automacoes/${a.name}`));
       await this.admin.from('contas').delete().eq('id', contaId);
