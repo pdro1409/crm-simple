@@ -1,5 +1,5 @@
 import type { Deps } from './deps.js';
-import { ok } from './db/cliente.js';
+import { ok, talvez } from './db/cliente.js';
 import { despacharMensagem } from './envio.js';
 
 /**
@@ -40,12 +40,12 @@ function partesLocais(d: Date): PartesLocais {
 
 const doisDigitos = (n: number) => String(n).padStart(2, '0');
 
-/** "às 8h", "às 14h30", "à 1h", "ao meio-dia", "à meia-noite". */
+/** "às 8h", "às 14h30", "à 0h30", "à 1h", "ao meio-dia", "à meia-noite". */
 function quando(hora: number, minuto: number): string {
   if (minuto === 0 && hora === 0) return 'à meia-noite';
   if (minuto === 0 && hora === 12) return 'ao meio-dia';
   const h = minuto === 0 ? `${hora}h` : `${hora}h${doisDigitos(minuto)}`;
-  return hora === 1 ? `à ${h}` : `às ${h}`;
+  return hora <= 1 ? `à ${h}` : `às ${h}`;
 }
 
 /**
@@ -125,4 +125,33 @@ export async function responderForaDoHorario(
 
   await despacharMensagem(deps, id, contaId);
   return id;
+}
+
+export const MSG_RESPOSTA_FORA_HORARIO_EXPIRADA = 'O atendimento já abriu. Responda pelo chat.';
+
+/**
+ * Reenvio de uma resposta fora do horário: só vale enquanto dura o período fechado em que ela foi registrada
+ * (a empresa continua fechada e o último fechamento é o `periodo_inicio` do controle). Fora disso, a resposta
+ * ("Voltamos amanhã às 8h") já não é verdade e o atendente responde pelo chat.
+ */
+export async function respostaForaHorarioVigente(
+  deps: Deps,
+  contaId: string,
+  mensagemId: string,
+  agora: Date = new Date(),
+): Promise<boolean> {
+  const envio = talvez(
+    await deps.supabase
+      .from('respostas_fora_horario_envios')
+      .select('periodo_inicio')
+      .eq('conta_id', contaId)
+      .eq('mensagem_id', mensagemId)
+      .maybeSingle(),
+  );
+  if (!envio) return false;
+  const instante = agora.toISOString();
+  const aberto = ok(await deps.supabase.rpc('horario_comercial_aberto', { p_conta_id: contaId, p_instante: instante }));
+  if (aberto) return false;
+  const inicio = talvez(await deps.supabase.rpc('ultimo_fechamento', { p_conta_id: contaId, p_instante: instante }));
+  return inicio !== null && new Date(inicio).getTime() === new Date(envio.periodo_inicio).getTime();
 }

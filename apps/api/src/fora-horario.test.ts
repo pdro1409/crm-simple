@@ -59,6 +59,12 @@ describe('formatarProximaAbertura', () => {
     expect(formatarProximaAbertura(new Date('2026-12-10T00:00:00-03:00'), agora)).toBe('amanhã à meia-noite');
     expect(formatarProximaAbertura(new Date('2026-12-10T12:00:00-03:00'), agora)).toBe('amanhã ao meio-dia');
     expect(formatarProximaAbertura(new Date('2026-12-10T01:00:00-03:00'), agora)).toBe('amanhã à 1h');
+    expect(formatarProximaAbertura(new Date('2026-12-10T01:30:00-03:00'), agora)).toBe('amanhã à 1h30');
+    expect(formatarProximaAbertura(new Date('2026-12-10T02:00:00-03:00'), agora)).toBe('amanhã às 2h');
+  });
+
+  it('meia-noite e meia: "à 0h30"', () => {
+    expect(formatarProximaAbertura(new Date('2026-12-10T00:30:00-03:00'), agora)).toBe('amanhã à 0h30');
   });
 
   it('sem abertura: "em breve"', () => {

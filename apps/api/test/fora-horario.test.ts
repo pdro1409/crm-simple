@@ -163,6 +163,52 @@ describe('resposta automática fora do horário', () => {
     expect(amb.fake.enviosTexto).toHaveLength(1);
   });
 
+  describe('reenvio fora do período em que foi registrada', () => {
+    async function respostaQueFalhou() {
+      const c = await cenario();
+      amb.fake.falharEnvio = true;
+      await amb.webhook(c.webhook, mensagemTexto(TELEFONE, 'oi'));
+      amb.fake.falharEnvio = false;
+      const resposta = (await mensagensDaConta(c.contaId)).find((m) => m.origem === 'fora_horario')!;
+      expect(resposta.status).toBe('falhou');
+      return { ...c, resposta };
+    }
+
+    async function reenvioExpirado(admin: Usuario, mensagemId: string) {
+      const re = await amb.api(admin).post(`/api/mensagens/${mensagemId}/reenviar`);
+      expect(re.status).toBe(409);
+      expect(re.body).toEqual({
+        erro: { codigo: 'resposta_fora_horario_expirada', mensagem: 'O atendimento já abriu. Responda pelo chat.' },
+      });
+      expect(amb.fake.enviosTexto).toEqual([]);
+      const { data } = await amb.admin.from('mensagens').select('status').eq('id', mensagemId).single();
+      expect(data!.status).toBe('falhou');
+    }
+
+    it('a empresa abriu: 409 resposta_fora_horario_expirada', async () => {
+      const { admin, resposta } = await respostaQueFalhou();
+      await horario(admin, [{ diaSemana: hojeBrasilia(), inicio: '00:00', fim: '24:00' }]);
+      await reenvioExpirado(admin, resposta.id);
+    });
+
+    it('fechada, mas em outro período: 409 resposta_fora_horario_expirada', async () => {
+      const { admin, resposta } = await respostaQueFalhou();
+      // Simula a resposta de um período fechado anterior (uma semana antes do atual).
+      const { data: envio } = await amb.admin
+        .from('respostas_fora_horario_envios')
+        .select('periodo_inicio')
+        .eq('mensagem_id', resposta.id)
+        .single();
+      const anterior = new Date(new Date(envio!.periodo_inicio).getTime() - 7 * 86_400_000).toISOString();
+      const { error } = await amb.admin
+        .from('respostas_fora_horario_envios')
+        .update({ periodo_inicio: anterior })
+        .eq('mensagem_id', resposta.id);
+      expect(error).toBeNull();
+      await reenvioExpirado(admin, resposta.id);
+    });
+  });
+
   describe('rotas da configuração', () => {
     it('GET devolve o padrão desligado; PUT salva e valida', async () => {
       const { admin } = await amb.criarConta();

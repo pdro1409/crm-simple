@@ -1,10 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(53);
+select plan(63);
 
 -- Conta F: admin, supervisor (automacoes.ver), atendente (sem automações) e "editor" (só automacoes.editar).
--- Conta G: outra empresa. Horário de F: seg–sex 08:00–18:00 (America/Sao_Paulo).
+-- Conta G: outra empresa, ligada, com horário seg 08:00–17:00. Horário de F: seg–sex 08:00–18:00 (America/Sao_Paulo).
 -- Instantes simulados (p_agora) em janeiro de 2027: 04/01 é segunda.
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000fa1', 'admin.f@example.test'),
@@ -91,6 +91,20 @@ select results_eq(
   format('values (%L::timestamptz, %L::timestamptz, %L, %L)',
     :'fecha1', '2027-01-05 08:00:00-03', 'Olá, {nome}! Voltamos {proxima_abertura}.', 'Maria Silva'),
   'contexto: período, próxima abertura, texto e nome do lead');
+
+-- Entre contas: a conta G (ligada, com faixas, fechada às 22:00) não responde nem grava numa conversa da conta F,
+-- mesmo com uma mensagem que a conta F responderia.
+select public.salvar_horario_comercial(:'conta_g', '[{"diaSemana":1,"inicio":"08:00","fim":"17:00"}]'::jsonb);
+select is(public.ultimo_fechamento(:'conta_g', :'noite1'), '2027-01-04 17:00:00-03'::timestamptz,
+  'ultimo_fechamento usa só as faixas da conta informada');
+select is(public.periodo_resposta_fora_horario(:'conta_g', :'conv1', :'m1', :'noite1'), null,
+  'outra conta: periodo_resposta_fora_horario não vê a conversa');
+select is((select count(*)::int from public.contexto_resposta_fora_horario(:'conta_g', :'conv1', :'m1', :'noite1')), 0,
+  'outra conta: contexto sem linhas');
+select throws_ok(
+  format($$select public.registrar_resposta_fora_horario(%L, %L, %L, %L, 'x', %L)$$,
+    :'conta_g', :'conv1', :'m1', '2027-01-04 17:00:00-03', :'noite1'),
+  'P0002', 'conversa_inexistente', 'outra conta: registrar recusa a conversa');
 
 select public.registrar_resposta_fora_horario(:'conta', :'conv1', :'m1', :'fecha1', 'Olá, Maria! Voltamos amanhã às 8h.', :'noite1')
   as r1 \gset
@@ -186,6 +200,36 @@ select public.registrar_mensagem_enviada(:'conta', :'conv_at', null, 'texto', 'M
 update public.mensagens set criado_em = '2027-01-04 20:00:00-03' where id = :'auto_at';
 select is(public.periodo_resposta_fora_horario(:'conta', :'conv_at', :'m_at2', :'noite1'), :'fecha1'::timestamptz,
   'mensagem de automação no período não bloqueia');
+
+-- ---------------------------------------------------------------------------
+-- Uma resposta por noite, mesmo se o horário muda com a empresa fechada
+-- ---------------------------------------------------------------------------
+-- Quarta 22:00: responde (período desde 18:00). O admin muda o fim de quarta para 17:00: o período passa a começar
+-- às 17:00, mas a resposta das 22:00 vale para a noite toda.
+select conversa_id as conv_mh, mensagem_id as m_mh1 from public.registrar_mensagem_recebida(
+  :'cx', '5511955550004', 'Bia', 'MH1', false, 'texto', 'oi', p_criado_em => '2027-01-06 22:00:00-03') \gset
+select isnt(public.registrar_resposta_fora_horario(:'conta', :'conv_mh', :'m_mh1', '2027-01-06 18:00:00-03', 'Voltamos amanhã',
+  '2027-01-06 22:00:00-03'), null, 'quarta 22:00: responde');
+select public.salvar_horario_comercial(:'conta', '[
+  {"diaSemana":1,"inicio":"08:00","fim":"18:00"},{"diaSemana":2,"inicio":"08:00","fim":"18:00"},
+  {"diaSemana":3,"inicio":"08:00","fim":"17:00"},{"diaSemana":4,"inicio":"08:00","fim":"18:00"},
+  {"diaSemana":5,"inicio":"08:00","fim":"18:00"}]'::jsonb);
+select is(public.ultimo_fechamento(:'conta', '2027-01-06 23:00:00-03'), '2027-01-06 17:00:00-03'::timestamptz,
+  'com o fim em 17:00, o período passa a começar às 17:00');
+select mensagem_id as m_mh2 from public.registrar_mensagem_recebida(
+  :'cx', '5511955550004', 'Bia', 'MH2', false, 'texto', 'ainda aí?', p_criado_em => '2027-01-06 23:00:00-03') \gset
+select is(public.periodo_resposta_fora_horario(:'conta', :'conv_mh', :'m_mh2', '2027-01-06 23:00:00-03'), null,
+  'mudança de horário: a pré-checagem vê a resposta da noite');
+select is((select count(*)::int from public.contexto_resposta_fora_horario(:'conta', :'conv_mh', :'m_mh2',
+  '2027-01-06 23:00:00-03')), 0, 'mudança de horário: contexto sem linhas');
+select is(public.registrar_resposta_fora_horario(:'conta', :'conv_mh', :'m_mh2', '2027-01-06 17:00:00-03', 'de novo',
+  '2027-01-06 23:00:00-03'), null, 'mudança de horário: registrar não grava a segunda resposta');
+select is((select count(*)::int from public.mensagens where conversa_id = :'conv_mh' and origem = 'fora_horario'), 1,
+  'mudança de horário: uma resposta só na noite');
+select public.salvar_horario_comercial(:'conta', '[
+  {"diaSemana":1,"inicio":"08:00","fim":"18:00"},{"diaSemana":2,"inicio":"08:00","fim":"18:00"},
+  {"diaSemana":3,"inicio":"08:00","fim":"18:00"},{"diaSemana":4,"inicio":"08:00","fim":"18:00"},
+  {"diaSemana":5,"inicio":"08:00","fim":"18:00"}]'::jsonb);
 
 -- ---------------------------------------------------------------------------
 -- Envio: falha, eco e status aceitam fora_horario

@@ -120,9 +120,13 @@ begin
   ) then
     return null;
   end if;
+  -- Já respondeu neste período: pela chave (mesmo início) ou por um envio feito depois do início atual. O segundo
+  -- caso cobre a mudança de horário com a empresa fechada: resposta às 22h com o fim em 18h, o admin muda o fim para
+  -- 17h e o início do período passa a ser 17h; a resposta das 22h continua valendo para esta noite.
   if exists (
     select 1 from public.respostas_fora_horario_envios e
-     where e.conta_id = p_conta_id and e.conversa_id = p_conversa_id and e.periodo_inicio = v_inicio
+     where e.conta_id = p_conta_id and e.conversa_id = p_conversa_id
+       and (e.periodo_inicio = v_inicio or e.criado_em >= v_inicio)
   ) then
     return null;
   end if;
@@ -206,9 +210,19 @@ begin
   if v_inicio is null or v_inicio is distinct from p_periodo_inicio then
     return null;
   end if;
+  -- Uma resposta por noite mesmo se o horário mudou: envio desta conversa feito depois do início do período atual
+  -- (com outro periodo_inicio, gravado antes da mudança) já conta. periodo_resposta_fora_horario faz a mesma checagem
+  -- na pré-checagem; aqui ela é refeita sob a trava, logo antes do insert.
+  if exists (
+    select 1 from public.respostas_fora_horario_envios e
+     where e.conta_id = p_conta_id and e.conversa_id = p_conversa_id and e.criado_em >= v_inicio
+  ) then
+    return null;
+  end if;
 
-  insert into public.respostas_fora_horario_envios (conta_id, conversa_id, periodo_inicio, mensagem_recebida_id)
-  values (p_conta_id, p_conversa_id, v_inicio, p_mensagem_id)
+  -- criado_em = p_agora (now() em produção): é o instante comparado com o início do período acima.
+  insert into public.respostas_fora_horario_envios (conta_id, conversa_id, periodo_inicio, mensagem_recebida_id, criado_em)
+  values (p_conta_id, p_conversa_id, v_inicio, p_mensagem_id, p_agora)
   on conflict (conta_id, conversa_id, periodo_inicio) do nothing;
   if not found then
     return null;

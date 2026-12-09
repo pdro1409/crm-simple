@@ -8,6 +8,7 @@ import type { Deps } from '../deps.js';
 import { ok, talvez, type Enum } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
 import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
+import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '../fora-horario.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
@@ -122,6 +123,10 @@ export function rotasConversas(deps: Deps): Router {
       msg.direcao === 'saida' &&
       (msg.status === 'falhou' || (msg.status === 'pendente' && new Date(msg.tentado_em) < limite));
     if (!reenviavel) throw conflito('status_invalido', MSG_NAO_REENVIAVEL);
+    // Resposta fora do horário só é reenviada no mesmo período fechado em que foi registrada.
+    if (msg.origem === 'fora_horario' && !(await respostaForaHorarioVigente(deps, membro.contaId, msg.id))) {
+      throw conflito('resposta_fora_horario_expirada', MSG_RESPOSTA_FORA_HORARIO_EXPIRADA);
+    }
     // Reconfere no update e marca a tentativa: um segundo reenvio simultâneo espera a trava da linha,
     // reavalia o filtro com o tentado_em novo e não passa.
     const marcada = ok(
