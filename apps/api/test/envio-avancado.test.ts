@@ -272,6 +272,138 @@ describe('envio avançado', () => {
     });
   });
 
+  describe('responder com citação', () => {
+    function respostaDoLead(texto: string, citadoId: string, previa: string, id = `CIT-${Math.random()}`) {
+      const corpo = mensagemTexto(NUMERO, texto, { id });
+      return {
+        ...corpo,
+        data: {
+          ...corpo.data,
+          message: {
+            extendedTextMessage: {
+              text: texto,
+              contextInfo: { stanzaId: citadoId, participant: `${NUMERO}@s.whatsapp.net`, quotedMessage: { conversation: previa } },
+            },
+          },
+          messageType: 'extendedTextMessage',
+        },
+      };
+    }
+
+    it('texto e mídia com respondeA mandam a citação ao provedor e gravam a referência; reenvio mantém', async () => {
+      const { admin, conversa } = await cenario();
+      const { data: original } = await amb.admin
+        .from('mensagens')
+        .select('id')
+        .eq('conversa_id', conversa.id)
+        .eq('externo_id', 'LEAD-1')
+        .single();
+
+      const r = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/mensagens`)
+        .send({ texto: 'respondendo', respondeA: original!.id });
+      expect(r.status).toBe(201);
+      expect(r.body).toMatchObject({ responde_a_id: original!.id, citacao_externo_id: 'LEAD-1', citacao_previa: 'oi' });
+      expect(amb.fake.enviosTexto.at(-1)).toEqual({
+        numero: NUMERO,
+        texto: 'respondendo',
+        citacao: { externoId: 'LEAD-1', fromMe: false, texto: 'oi' },
+      });
+
+      // Citar a própria mensagem enviada (assinada): fromMe e o texto com o prefixo, como o lead recebeu.
+      const assinada = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/mensagens`)
+        .send({ texto: 'primeira', assinar: true });
+      const img = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/midia`)
+        .field('tipo', 'imagem')
+        .field('legenda', 'veja')
+        .field('respondeA', assinada.body.id)
+        .attach('arquivo', Buffer.from('png-falso'), { filename: 'foto.png', contentType: 'image/png' });
+      expect(img.status).toBe(201);
+      expect(img.body.responde_a_id).toBe(assinada.body.id);
+      expect(amb.fake.enviosMidia.at(-1)!.citacao).toEqual({
+        externoId: assinada.body.externo_id,
+        fromMe: true,
+        texto: '*Admin Teste:*\nprimeira',
+      });
+
+      // Falha e "Tentar de novo": a citação vai de novo.
+      amb.fake.falharEnvio = true;
+      const falhou = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/mensagens`)
+        .send({ texto: 'de novo', respondeA: original!.id });
+      expect(falhou.body.status).toBe('falhou');
+      amb.fake.falharEnvio = false;
+      const reenvio = await amb.api(admin).post(`/api/mensagens/${falhou.body.id}/reenviar`);
+      expect(reenvio.status).toBe(200);
+      expect(reenvio.body).toMatchObject({ status: 'enviada', responde_a_id: original!.id });
+      expect(amb.fake.enviosTexto.at(-1)!.citacao).toEqual({ externoId: 'LEAD-1', fromMe: false, texto: 'oi' });
+    });
+
+    it('422 citacao_invalida: outra conversa, outra conta, sem externo_id ou inexistente', async () => {
+      const { admin, conversa, webhook } = await cenario();
+      await amb.webhook(webhook, mensagemTexto('5511900001111', 'outro lead', { id: 'OUTRO-1' }));
+      const { data: deOutra } = await amb.admin.from('mensagens').select('id').eq('externo_id', 'OUTRO-1').single();
+
+      const outraConta = await amb.criarConta();
+      const { webhook: webhookB } = await amb.criarConexao(outraConta.admin, outraConta.funil.id);
+      await amb.webhook(webhookB, mensagemTexto(NUMERO, 'conta B', { id: 'B-1' }));
+      const { data: daOutraConta } = await amb.admin.from('mensagens').select('id').eq('externo_id', 'B-1').single();
+
+      amb.fake.tipoFalha = 'timeout';
+      amb.fake.falharEnvio = true;
+      const pendente = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'sem id' });
+      expect(pendente.body.externo_id).toBeNull();
+      amb.fake.falharEnvio = false;
+
+      const enviosAntes = amb.fake.enviosTexto.length;
+      for (const respondeA of [deOutra!.id, daOutraConta!.id, pendente.body.id, '00000000-0000-4000-8000-000000000000']) {
+        const r = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'x', respondeA });
+        expect(r.status).toBe(422);
+        expect(r.body.erro.codigo).toBe('citacao_invalida');
+        const m = await amb
+          .api(admin)
+          .post(`/api/conversas/${conversa.id}/midia`)
+          .field('tipo', 'documento')
+          .field('respondeA', respondeA)
+          .attach('arquivo', Buffer.from('%PDF'), { filename: 'a.pdf', contentType: 'application/pdf' });
+        expect(m.status).toBe(422);
+        expect(m.body.erro.codigo).toBe('citacao_invalida');
+      }
+      expect(amb.fake.enviosTexto.length).toBe(enviosAntes);
+    });
+
+    it('webhook com contextInfo resolve responde_a_id; citação de fora do CRM guarda só a prévia', async () => {
+      const { conversa, webhook } = await cenario();
+      await amb.webhook(webhook, respostaDoLead('sim, esse', 'LEAD-1', 'oi', 'RESP-1'));
+      const { data: resp } = await amb.admin
+        .from('mensagens')
+        .select('texto, responde_a_id, citacao_externo_id, citacao_previa')
+        .eq('externo_id', 'RESP-1')
+        .single();
+      const { data: original } = await amb.admin.from('mensagens').select('id').eq('externo_id', 'LEAD-1').single();
+      expect(resp).toEqual({ texto: 'sim, esse', responde_a_id: original!.id, citacao_externo_id: 'LEAD-1', citacao_previa: 'oi' });
+
+      await amb.webhook(webhook, respostaDoLead('e aquela?', 'ANTIGA-FORA-DO-CRM', 'mensagem de antes', 'RESP-2'));
+      const { data: fora } = await amb.admin
+        .from('mensagens')
+        .select('responde_a_id, citacao_externo_id, citacao_previa, conversa_id')
+        .eq('externo_id', 'RESP-2')
+        .single();
+      expect(fora).toEqual({
+        responde_a_id: null,
+        citacao_externo_id: 'ANTIGA-FORA-DO-CRM',
+        citacao_previa: 'mensagem de antes',
+        conversa_id: conversa.id,
+      });
+    });
+  });
+
   describe('agendamento', () => {
     const daqui = (ms: number) => new Date(Date.now() + ms).toISOString();
 

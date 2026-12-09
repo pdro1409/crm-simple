@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(61);
+select plan(70);
 
 -- Conta R: admin, atendente 1 (vê a conexão), atendente 2 (sem acesso). Conta S: outra empresa.
 insert into auth.users (id, email) values
@@ -232,6 +232,72 @@ select is(
   'reentrada do ganho gera lead_entrou_etapa');
 
 -- ---------------------------------------------------------------------------
+-- Resposta com citação
+-- ---------------------------------------------------------------------------
+-- Outra conversa da mesma conta (outro lead) com a mensagem R-OUTRA.
+select conversa_id as conv2 from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02a1', '5511966660002', 'Lead R2', 'R-OUTRA', false, 'texto', 'de outro lead') \gset
+
+select is(
+  (select count(*)::int from pg_proc where proname = 'registrar_mensagem_recebida' and pronamespace = 'public'::regnamespace),
+  1, 'registrar_mensagem_recebida sem overload');
+
+select mensagem_id as cit1 from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02a1', '5511966660001', null, 'CIT1', false, 'texto', 'respondendo',
+  p_citacao_externo_id => 'R1', p_citacao_previa => 'oi') \gset
+select results_eq(
+  $$select responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'cit1' || $$'$$,
+  format('values (%L::uuid, %L::text, %L::text)', :'msg', 'R1', 'oi'),
+  'recebida com citação resolve responde_a_id na mesma conversa');
+
+select mensagem_id as cit2 from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02a1', '5511966660001', null, 'CIT2', false, 'texto', 'e essa?',
+  p_citacao_externo_id => 'R-OUTRA', p_citacao_previa => 'de outro lead') \gset
+select results_eq(
+  $$select responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'cit2' || $$'$$,
+  $$values (null::uuid, 'R-OUTRA'::text, 'de outro lead'::text)$$,
+  'citação de mensagem de outra conversa não resolve (fica a prévia)');
+
+select mensagem_id as cit3 from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02b1', '5511966660001', null, 'CIT3', false, 'texto', 'na conta S',
+  p_citacao_externo_id => 'R1', p_citacao_previa => repeat('x', 300)) \gset
+select results_eq(
+  $$select responde_a_id, char_length(citacao_previa) from public.mensagens where id = '$$ || :'cit3' || $$'$$,
+  $$values (null::uuid, 140)$$,
+  'citação de mensagem de outra conta não resolve; prévia cortada em 140');
+
+select mensagem_id as cit4 from public.registrar_mensagem_recebida(
+  '00000000-0000-0000-0000-0000000c02a1', '5511966660001', 'Lead R', 'CIT4', false, 'texto', 'antiga', null, null, null,
+  now()) \gset
+select results_eq(
+  $$select texto, responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'cit4' || $$'$$,
+  $$values ('antiga'::text, null::uuid, null::text, null::text)$$,
+  'chamada antiga posicional (11 argumentos) continua funcionando, sem citação');
+
+-- Envio citando.
+select public.registrar_mensagem_enviada(:'conta', :'conv', '00000000-0000-0000-0000-0000000002a2', 'texto', 'claro!',
+  p_responde_a_id => :'cit1') as env_cit \gset
+select results_eq(
+  $$select responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'env_cit' || $$'$$,
+  format('values (%L::uuid, %L::text, %L::text)', :'cit1', 'CIT1', 'respondendo'),
+  'enviada com citação grava responde_a_id, citacao_externo_id e prévia');
+select throws_ok(
+  format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, p_responde_a_id => (select id from public.mensagens where externo_id = %L))',
+    :'conta', :'conv', 'texto', 'x', 'R-OUTRA'),
+  '22023', 'citacao_invalida', 'enviada citando mensagem de outra conversa é recusada');
+select throws_ok(
+  format('select public.registrar_mensagem_enviada(%L, %L, null, %L, %L, p_responde_a_id => %L)',
+    :'conta', :'conv', 'texto', 'x', :'pend2'),
+  '22023', 'citacao_invalida', 'enviada citando mensagem sem externo_id é recusada');
+
+-- Apagar a original só limpa responde_a_id; a prévia fica.
+delete from public.mensagens where id = :'cit1';
+select results_eq(
+  $$select responde_a_id, citacao_externo_id, citacao_previa from public.mensagens where id = '$$ || :'env_cit' || $$'$$,
+  $$values (null::uuid, 'CIT1'::text, 'respondendo'::text)$$,
+  'original apagada: responde_a_id vira null e a prévia continua');
+
+-- ---------------------------------------------------------------------------
 -- RLS e permissões
 -- ---------------------------------------------------------------------------
 set local role authenticated;
@@ -266,7 +332,10 @@ select is(
   or has_function_privilege('authenticated', 'public.reservar_agendadas(integer, timestamptz, uuid)', 'execute')
   or has_function_privilege('authenticated', 'public.recuperar_agendadas_presas(timestamptz, integer, uuid)', 'execute')
   or has_function_privilege('authenticated',
-    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)',
+    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid)',
+    'execute')
+  or has_function_privilege('authenticated',
+    'public.registrar_mensagem_recebida(uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text)',
     'execute'),
   false, 'authenticated não executa as funções novas');
 select throws_ok($$select public.reservar_agendadas(10)$$, '42501', null, 'chamar reservar_agendadas dá permissão negada');

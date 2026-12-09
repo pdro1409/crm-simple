@@ -1,6 +1,7 @@
--- Envio avançado: assinatura do atendente, reações com emoji e mensagens agendadas.
+-- Envio avançado: assinatura do atendente, reações com emoji, mensagens agendadas e resposta com citação.
 -- Vem depois de 20261208161254_automacoes.sql: as funções recriadas aqui (registrar_mensagem_enviada e
--- registrar_mensagem_recebida) partem das versões da migration de automações e só acrescentam a assinatura.
+-- registrar_mensagem_recebida) partem das versões da migration de automações e só acrescentam a assinatura
+-- e a citação.
 -- confirmar_envio, falhar_envio, atualizar_status_mensagem e os triggers de evento de automação não mudam.
 -- Locks antes de qualquer DDL, na ordem em que a aplicação trava (leads → conversas → mensagens;
 -- contas e membros só são lidos ou referenciados por FK depois). auth.users entra por causa da FK de
@@ -29,10 +30,44 @@ alter table public.membros
 alter table public.mensagens
   add column assinatura text check (assinatura is null or length(assinatura) between 1 and 120);
 
--- Envio (CRM ou automação) com a assinatura. Base: a versão de 20261208161254_automacoes.sql, com
--- p_assinatura acrescentado no fim. A versão de 9 argumentos sai e nenhum overload fica: chamadas
--- posicionais com p_origem (automacao_iniciar_envio, 9 argumentos) e chamadas nomeadas do PostgREST
--- (a API, com ou sem p_origem/p_assinatura) resolvem para a única função, sem PGRST203.
+-- ---------------------------------------------------------------------------
+-- Resposta com citação (como o "Responder" do WhatsApp)
+--   mensagens.responde_a_id:      mensagem citada, quando ela está no CRM (mesma conversa).
+--   mensagens.citacao_externo_id: id no WhatsApp da mensagem citada (stanzaId), mesmo sem a original no CRM.
+--   mensagens.citacao_previa:     trecho da citada (até 140), para quando a original não está no CRM.
+--   FK composta com conta_id (padrão do repo): a citada é sempre da mesma conta. Apagar a original
+--   só limpa responde_a_id; a prévia continua.
+-- ---------------------------------------------------------------------------
+alter table public.mensagens
+  add constraint mensagens_id_conta_id_key unique (id, conta_id),
+  add column responde_a_id uuid,
+  add column citacao_externo_id text check (citacao_externo_id is null or length(citacao_externo_id) between 1 and 200),
+  add column citacao_previa text check (citacao_previa is null or char_length(citacao_previa) <= 140),
+  add constraint mensagens_responde_a_fk foreign key (responde_a_id, conta_id)
+    references public.mensagens (id, conta_id) on delete set null (responde_a_id);
+create index mensagens_responde_a_idx on public.mensagens (responde_a_id) where responde_a_id is not null;
+
+-- Trecho de até 140 caracteres de uma mensagem citada.
+create or replace function public.previa_citacao(p_tipo public.mensagem_tipo, p_texto text, p_midia_nome text)
+returns text
+language sql immutable set search_path = ''
+as $$
+  select left(case p_tipo
+    when 'texto' then coalesce(p_texto, '')
+    when 'imagem' then '📷 ' || coalesce(nullif(p_texto, ''), 'Foto')
+    when 'audio' then '🎤 Áudio'
+    when 'video' then '🎬 ' || coalesce(nullif(p_texto, ''), 'Vídeo')
+    when 'documento' then '📄 ' || coalesce(nullif(p_midia_nome, ''), nullif(p_texto, ''), 'Documento')
+    else coalesce(nullif(p_texto, ''), 'Mensagem')
+  end, 140);
+$$;
+revoke execute on function public.previa_citacao(public.mensagem_tipo, text, text) from public, anon, authenticated;
+grant execute on function public.previa_citacao(public.mensagem_tipo, text, text) to service_role;
+
+-- Envio (CRM ou automação) com a assinatura e a citação. Base: a versão de 20261208161254_automacoes.sql,
+-- com p_assinatura e p_responde_a_id acrescentados no fim. A versão de 9 argumentos sai e nenhum overload
+-- fica: chamadas posicionais com p_origem (automacao_iniciar_envio, 9 argumentos) e chamadas nomeadas do
+-- PostgREST (a API, com ou sem p_origem/p_assinatura/p_responde_a_id) resolvem para a única função.
 drop function public.registrar_mensagem_enviada(
   uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem);
 
@@ -40,6 +75,8 @@ drop function public.registrar_mensagem_enviada(
 --  * p_origem 'crm' (padrão): atribui o responsável se a conversa não tem um e zera nao_lidas.
 --  * p_origem 'automacao': não mexe no responsável nem em nao_lidas; p_usuario_id pode ser nulo.
 --  * p_assinatura: nome que vai como prefixo "*{nome}:*\n" no WhatsApp; mensagens.texto fica sem ele.
+--  * p_responde_a_id: mensagem citada. Tem de ser da mesma conversa e ter externo_id (o WhatsApp cita
+--    pelo id); senão, citacao_invalida (22023). Grava também citacao_externo_id e citacao_previa.
 -- Trava na mesma ordem de registrar_mensagem_recebida (advisory → lead → conversa) para não haver deadlock.
 create or replace function public.registrar_mensagem_enviada(
   p_conta_id uuid,
@@ -51,7 +88,8 @@ create or replace function public.registrar_mensagem_enviada(
   p_midia_mime text default null,
   p_midia_nome text default null,
   p_origem public.mensagem_origem default 'crm',
-  p_assinatura text default null
+  p_assinatura text default null,
+  p_responde_a_id uuid default null
 )
 returns uuid
 language plpgsql security definer set search_path = ''
@@ -62,6 +100,7 @@ declare
   v_msg uuid;
   v_previa text;
   v_automacao boolean;
+  v_citada public.mensagens%rowtype;
 begin
   if p_origem is null or p_origem not in ('crm', 'automacao') then
     raise exception 'origem_invalida' using errcode = '22023';
@@ -79,11 +118,23 @@ begin
   perform 1 from public.leads where conta_id = p_conta_id and telefone = v_telefone for update;
   select * into v_conversa from public.conversas where id = p_conversa_id for update;
 
+  if p_responde_a_id is not null then
+    select * into v_citada from public.mensagens m
+     where m.id = p_responde_a_id and m.conversa_id = v_conversa.id and m.conta_id = v_conversa.conta_id
+       and m.externo_id is not null;
+    if not found then
+      raise exception 'citacao_invalida' using errcode = '22023';
+    end if;
+  end if;
+
   insert into public.mensagens
-    (conta_id, conversa_id, direcao, origem, tipo, texto, midia_path, midia_mime, midia_nome, status, enviado_por, assinatura)
+    (conta_id, conversa_id, direcao, origem, tipo, texto, midia_path, midia_mime, midia_nome, status, enviado_por, assinatura,
+     responde_a_id, citacao_externo_id, citacao_previa)
   values
     (v_conversa.conta_id, v_conversa.id, 'saida', p_origem, p_tipo, p_texto, p_midia_path, p_midia_mime, p_midia_nome,
-     'pendente', p_usuario_id, nullif(trim(p_assinatura), ''))
+     'pendente', p_usuario_id, nullif(trim(p_assinatura), ''),
+     v_citada.id, v_citada.externo_id,
+     case when v_citada.id is null then null else public.previa_citacao(v_citada.tipo, v_citada.texto, v_citada.midia_nome) end)
   returning id into v_msg;
 
   v_previa := public.previa_mensagem(p_tipo, p_texto);
@@ -104,10 +155,10 @@ end;
 $$;
 
 revoke execute on function public.registrar_mensagem_enviada(
-  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)
+  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid)
   from public, anon, authenticated;
 grant execute on function public.registrar_mensagem_enviada(
-  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text)
+  uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid)
   to service_role;
 
 -- Texto que o WhatsApp recebeu para uma mensagem assinada: "*{nome}:*" e, se houver texto, "\n{texto}".
@@ -125,10 +176,18 @@ revoke execute on function public.texto_assinado(text, text) from public, anon, 
 grant execute on function public.texto_assinado(text, text) to service_role;
 
 -- REGRA CENTRAL. Igual à de 20261208161254_automacoes.sql (evento lead_novo, eco casando com 'crm' ou
--- 'automacao'); só muda a conciliação do eco (fromMe) de envio que ficou sem confirmação: a mensagem
+-- 'automacao'), com duas mudanças.
+-- 1) Citação: p_citacao_externo_id (contextInfo.stanzaId) e p_citacao_previa (trecho do quotedMessage),
+--    com default null no fim. responde_a_id só resolve para mensagem da MESMA conversa (mesma conta, lead e
+--    conexão). A versão de 11 argumentos sai: nenhum overload fica, e as chamadas antigas (posicionais ou
+--    nomeadas) resolvem para esta.
+-- 2) Conciliação do eco (fromMe) de envio que ficou sem confirmação: a mensagem
 -- assinada chega da Evolution com o prefixo "*{nome}:*\n", e o banco guarda o texto sem ele. Mensagem sem assinatura casa pelo texto puro; mensagem assinada só casa com o texto
 -- com o prefixo da própria assinatura (o CRM sempre envia o prefixo, então um eco sem ele é outra mensagem,
 -- escrita no celular, e entra como mensagem do celular).
+drop function public.registrar_mensagem_recebida(
+  uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz);
+
 create or replace function public.registrar_mensagem_recebida(
   p_conexao_id uuid,
   p_telefone text,
@@ -140,7 +199,9 @@ create or replace function public.registrar_mensagem_recebida(
   p_midia_path text default null,
   p_midia_mime text default null,
   p_midia_nome text default null,
-  p_criado_em timestamptz default now()
+  p_criado_em timestamptz default now(),
+  p_citacao_externo_id text default null,
+  p_citacao_previa text default null
 )
 returns table (mensagem_id uuid, conversa_id uuid, lead_id uuid, lead_criado boolean, reentrou boolean, duplicada boolean)
 language plpgsql security definer set search_path = ''
@@ -158,6 +219,8 @@ declare
   v_reentrou boolean := false;
   v_existe boolean;
   v_criado timestamptz;
+  v_citada uuid;
+  v_citacao_id text := left(nullif(trim(p_citacao_externo_id), ''), 200);
 begin
   -- O WhatsApp manda o horário em segundos. Para mensagem ao vivo, usa o instante do recebimento
   -- (com milissegundos), que preserva a ordem de chegada de mensagens do mesmo segundo.
@@ -250,15 +313,24 @@ begin
     end if;
   end if;
 
+  -- Citação: a original só é ligada se está nesta conversa (unique (conversa_id, externo_id)).
+  if v_citacao_id is not null then
+    select m.id into v_citada from public.mensagens m
+     where m.conversa_id = v_conversa and m.externo_id = v_citacao_id;
+  end if;
+
   insert into public.mensagens
-    (conta_id, conversa_id, direcao, origem, tipo, texto, midia_path, midia_mime, midia_nome, status, externo_id, criado_em)
+    (conta_id, conversa_id, direcao, origem, tipo, texto, midia_path, midia_mime, midia_nome, status, externo_id, criado_em,
+     responde_a_id, citacao_externo_id, citacao_previa)
   values
     (v_conexao.conta_id, v_conversa,
      case when p_from_me then 'saida' else 'entrada' end::public.mensagem_direcao,
      case when p_from_me then 'celular' else 'lead' end::public.mensagem_origem,
      p_tipo, p_texto, p_midia_path, p_midia_mime, p_midia_nome,
      case when p_from_me then 'enviada' else 'recebida' end::public.mensagem_status,
-     p_externo_id, v_criado)
+     p_externo_id, v_criado,
+     v_citada, v_citacao_id,
+     case when v_citacao_id is null then null else left(nullif(p_citacao_previa, ''), 140) end)
   returning id into v_msg;
 
   v_previa := public.previa_mensagem(p_tipo, p_texto);
@@ -276,6 +348,13 @@ begin
   return query select v_msg, v_conversa, v_lead.id, v_lead_criado, v_reentrou, false;
 end;
 $$;
+
+revoke execute on function public.registrar_mensagem_recebida(
+  uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text)
+  from public, anon, authenticated;
+grant execute on function public.registrar_mensagem_recebida(
+  uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text)
+  to service_role;
 
 -- ---------------------------------------------------------------------------
 -- Carimbo de atualizado_em das tabelas novas.

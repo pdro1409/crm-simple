@@ -11,6 +11,7 @@ import { logSilencioso } from '../src/log.js';
 import {
   ErroProvedor,
   type AlvoReacao,
+  type Citacao,
   type DadosConexaoProvedor,
   type EstadoConexao,
   type MidiaEnvio,
@@ -46,9 +47,9 @@ export class ProvedorFake implements ProvedorWhatsApp {
   fotoPerfil: string | null = null;
   fotosBuscadas: string[] = [];
   dados: DadosConexaoProvedor[] = [];
-  enviosTexto: { numero: string; texto: string }[] = [];
-  enviosMidia: { numero: string; midia: MidiaEnvio }[] = [];
-  enviosAudio: { numero: string; base64: string }[] = [];
+  enviosTexto: { numero: string; texto: string; citacao?: Citacao }[] = [];
+  enviosMidia: { numero: string; midia: MidiaEnvio; citacao?: Citacao }[] = [];
+  enviosAudio: { numero: string; base64: string; citacao?: Citacao }[] = [];
   reacoes: { alvo: AlvoReacao; emoji: string }[] = [];
   midiasBaixadas: string[] = [];
   private seq = 0;
@@ -80,20 +81,20 @@ export class ProvedorFake implements ProvedorWhatsApp {
     this.webhookUrl = url;
     this.webhookToken = token;
   }
-  async enviarTexto(numero: string, texto: string) {
+  async enviarTexto(numero: string, texto: string, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosTexto.push({ numero, texto });
+    this.enviosTexto.push({ numero, texto, ...(citacao ? { citacao } : {}) });
     if (this.antesDeConfirmar && r.externoId) await this.antesDeConfirmar(r.externoId, numero, texto);
     return r;
   }
-  async enviarMidia(numero: string, midia: MidiaEnvio) {
+  async enviarMidia(numero: string, midia: MidiaEnvio, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosMidia.push({ numero, midia });
+    this.enviosMidia.push({ numero, midia, ...(citacao ? { citacao } : {}) });
     return r;
   }
-  async enviarAudio(numero: string, base64: string) {
+  async enviarAudio(numero: string, base64: string, citacao?: Citacao | null) {
     const r = this.proximoId();
-    this.enviosAudio.push({ numero, base64 });
+    this.enviosAudio.push({ numero, base64, ...(citacao ? { citacao } : {}) });
     return r;
   }
   async enviarReacao(alvo: AlvoReacao, emoji: string) {

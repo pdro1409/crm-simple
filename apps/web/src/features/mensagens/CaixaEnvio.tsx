@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils'
 import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAgendar'
 import { inserirNoCursor } from '../emoji/inserir-no-cursor'
 import { SeletorEmoji } from '../emoji/SeletorEmoji'
+import { FaixaResposta } from './BlocoCitado'
+import type { Respondendo } from './citacao'
 import { useGravadorAudio } from './gravador'
 
 export type TipoArquivo = 'imagem' | 'documento' | 'audio'
@@ -31,6 +33,8 @@ export function CaixaEnvio({
   assinatura,
   desabilitado,
   motivoDesabilitado,
+  respondendo,
+  aoCancelarResposta,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
@@ -41,6 +45,10 @@ export function CaixaEnvio({
   assinatura?: AssinaturaCaixa
   desabilitado?: boolean
   motivoDesabilitado?: string
+  /** Mensagem citada no próximo envio (texto, mídia com legenda ou áudio). O agendamento não cita. */
+  respondendo?: Respondendo | null
+  /** "×" e Esc. */
+  aoCancelarResposta?: () => void
 }) {
   const [texto, setTexto] = useState('')
   const [anexo, setAnexo] = useState<{ arquivo: File; tipo: TipoArquivo } | null>(null)
@@ -59,6 +67,12 @@ export function CaixaEnvio({
       gravador.limparErro()
     }
   }, [gravador])
+
+  // Escolher "Responder" leva o foco ao campo.
+  const respondendoId = respondendo?.mensagemId
+  useEffect(() => {
+    if (respondendoId) area.current?.focus()
+  }, [respondendoId])
 
   useEffect(() => {
     const el = area.current
@@ -100,6 +114,11 @@ export function CaixaEnvio({
   }
 
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Escape' && respondendo && aoCancelarResposta) {
+      e.preventDefault()
+      aoCancelarResposta()
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       enviar()
@@ -184,6 +203,9 @@ export function CaixaEnvio({
 
   return (
     <div className="border-t border-borda bg-superficie-2">
+      {respondendo && aoCancelarResposta ? (
+        <FaixaResposta respondendo={respondendo} aoCancelar={aoCancelarResposta} />
+      ) : null}
       {anexo ? (
         <div className="flex items-center gap-2.5 px-3 pt-2.5" role="group" aria-label="Anexo">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-superficie text-texto-2 shadow-ui">

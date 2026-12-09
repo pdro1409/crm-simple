@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils'
 import { formatarWhatsApp } from './formatar-whatsapp'
 import type { ReacoesMensagem } from './hooks-reacoes'
 import { BotaoReagir, ChipsReacoes } from './Reacoes'
+import { BlocoCitado, BotaoResponder } from './BlocoCitado'
+import { useContextoCitacao, useDeslizarParaResponder } from './citacao'
 import { baixarMidia, useMidiaUrl, type MensagemVista } from './hooks-mensagens'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
@@ -211,6 +213,7 @@ export function Bolha({
   primeiraDoGrupo = true,
   reacoes,
   aoReagir,
+  aoResponder,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
@@ -218,6 +221,8 @@ export function Bolha({
   reacoes?: ReacoesMensagem
   /** Liga o botão de reagir; `''` remove a reação do CRM. */
   aoReagir?: (emoji: string) => void
+  /** Liga "Responder" (botão e deslizar para a direita no toque). */
+  aoResponder?: () => void
   /** Primeira de uma sequência do mesmo lado: leva o rabinho e mais espaço acima. */
   primeiraDoGrupo?: boolean
 }) {
@@ -236,10 +241,27 @@ export function Bolha({
     </span>
   ) : null
   const semIdWhatsApp = !m.externo_id || m.id.startsWith('tmp-')
+  const podeResponder = Boolean(aoResponder) && m.tipo !== 'nao_suportada'
+  const deslize = useDeslizarParaResponder(podeResponder && !semIdWhatsApp ? aoResponder : undefined)
+  const destacada = useContextoCitacao()?.destacada === m.id
+  const citacao = <BlocoCitado m={m} />
 
   return (
-    <div className={cn('flex w-full', saida ? 'justify-end' : 'justify-start', primeiraDoGrupo ? 'mt-2' : 'mt-0.5')}>
-      <div className={cn('group relative flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}>
+    <div
+      data-mensagem-id={m.id}
+      data-destacada={destacada || undefined}
+      className={cn(
+        'flex w-full rounded-ui transition-colors duration-700',
+        saida ? 'justify-end' : 'justify-start',
+        primeiraDoGrupo ? 'mt-2' : 'mt-0.5',
+        destacada && 'bg-primaria/15 duration-150',
+      )}
+    >
+      <div
+        className={cn('group relative flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}
+        style={deslize.estilo}
+        {...deslize.handlers}
+      >
         <div
           className={cn(
             'relative rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
@@ -256,12 +278,14 @@ export function Bolha({
             </p>
           ) : m.tipo === 'texto' ? (
             <div className="whitespace-pre-wrap break-words">
+              {citacao}
               {assinatura}
               {textoFormatado}
               {espaco}
             </div>
           ) : (
             <div className="flex flex-col gap-1">
+              {citacao}
               <ConteudoMidia m={m} />
               {(m.texto || m.assinatura) && m.tipo !== 'audio' ? (
                 <div className="whitespace-pre-wrap break-words px-1 pb-0.5">
@@ -284,6 +308,7 @@ export function Bolha({
           {aoReagir && m.tipo !== 'nao_suportada' ? (
             <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />
           ) : null}
+          {podeResponder ? <BotaoResponder saida={saida} desabilitado={semIdWhatsApp} aoResponder={aoResponder!} /> : null}
         </div>
         <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />
         {falhou ? (

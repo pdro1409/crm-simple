@@ -121,7 +121,9 @@ function mensagemTemporaria(
   conversaId: string,
   tipo: MensagemTipo,
   texto: string | null,
-  extra: Partial<Pick<Mensagem, 'midia_nome' | 'midia_mime' | 'assinatura'>> = {},
+  extra: Partial<
+    Pick<Mensagem, 'midia_nome' | 'midia_mime' | 'assinatura' | 'responde_a_id' | 'citacao_externo_id' | 'citacao_previa'>
+  > = {},
 ): MensagemVista {
   const agora = new Date().toISOString()
   return {
@@ -140,6 +142,9 @@ function mensagemTemporaria(
     enviado_por: null,
     erro: null,
     assinatura: null,
+    responde_a_id: null,
+    citacao_externo_id: null,
+    citacao_previa: null,
     criado_em: agora,
     tentado_em: agora,
     ...extra,
@@ -152,21 +157,35 @@ function mensagemTemporaria(
  */
 type Assinar = { assinar?: boolean; assinatura?: string | null }
 
+/**
+ * Mensagem citada: `respondeA` vai para a API; `citada` (externo_id e trecho) é só para a bolha
+ * otimista mostrar a citação enquanto a linha real não chega.
+ */
+type Responder = { respondeA?: string; citada?: { externoId: string | null; previa: string } }
+
 export type EnvioVars =
-  | ({ tipo: 'texto'; texto: string } & Assinar)
-  | ({ tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string } & Assinar)
+  | ({ tipo: 'texto'; texto: string } & Assinar & Responder)
+  | ({ tipo: 'imagem' | 'documento' | 'audio'; arquivo: File; legenda?: string } & Assinar & Responder)
 
 /** Corpo do envio: JSON para texto, multipart para mídia (`assinar` como 'true'/'false'). */
 export function corpoEnvio(vars: EnvioVars): { caminho: 'mensagens' | 'midia'; corpo: unknown } {
   const assinar = vars.tipo === 'audio' ? false : vars.assinar
   if (vars.tipo === 'texto') {
-    return { caminho: 'mensagens', corpo: assinar === undefined ? { texto: vars.texto } : { texto: vars.texto, assinar } }
+    return {
+      caminho: 'mensagens',
+      corpo: {
+        texto: vars.texto,
+        ...(assinar === undefined ? {} : { assinar }),
+        ...(vars.respondeA ? { respondeA: vars.respondeA } : {}),
+      },
+    }
   }
   const form = new FormData()
   form.append('arquivo', vars.arquivo, vars.arquivo.name)
   form.append('tipo', vars.tipo)
   if (vars.legenda) form.append('legenda', vars.legenda)
   if (assinar !== undefined) form.append('assinar', assinar ? 'true' : 'false')
+  if (vars.respondeA) form.append('respondeA', vars.respondeA)
   return { caminho: 'midia', corpo: form }
 }
 
@@ -182,13 +201,21 @@ function postarEnvio(conversaId: string, vars: EnvioVars): Promise<unknown> {
  */
 export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioVars): void {
   const assinatura = vars.tipo !== 'audio' && vars.assinar && vars.assinatura ? vars.assinatura : null
+  const citacao = vars.respondeA
+    ? {
+        responde_a_id: vars.respondeA,
+        citacao_externo_id: vars.citada?.externoId ?? null,
+        citacao_previa: vars.citada?.previa ?? null,
+      }
+    : {}
   const temp =
     vars.tipo === 'texto'
-      ? mensagemTemporaria(conversaId, 'texto', vars.texto, { assinatura })
+      ? mensagemTemporaria(conversaId, 'texto', vars.texto, { assinatura, ...citacao })
       : mensagemTemporaria(conversaId, vars.tipo, vars.legenda ?? null, {
           midia_nome: vars.arquivo.name,
           midia_mime: vars.arquivo.type,
           assinatura,
+          ...citacao,
         })
   const tempId = temp.id
   qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))

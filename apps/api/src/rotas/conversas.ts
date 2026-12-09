@@ -7,7 +7,7 @@ import { membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
-import { despacharMensagem, registrarEnvio } from '../envio.js';
+import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
@@ -22,11 +22,16 @@ export const MIMES_VIDEO = new Set(['video/mp4', 'video/3gpp', 'video/quicktime'
 export const PENDENTE_REENVIAVEL_MS = 2 * 60_000;
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
 
-const corpoTexto = z.object({ texto: z.string().trim().min(1).max(4096), assinar: z.boolean().optional() });
+const corpoTexto = z.object({
+  texto: z.string().trim().min(1).max(4096),
+  assinar: z.boolean().optional(),
+  respondeA: esquemaUuid.optional(),
+});
 const corpoMidia = z.object({
   tipo: z.enum(['imagem', 'video', 'documento', 'audio']),
   legenda: z.string().trim().max(1024).optional(),
   assinar: booleanoForm.optional(),
+  respondeA: esquemaUuid.optional(),
 });
 const corpoTransferir = z.object({ usuarioId: esquemaUuid });
 /** Um emoji (com modificadores, ZWJ, bandeiras e keycaps). String vazia remove a reação. */
@@ -46,7 +51,8 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/mensagens', async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    const { texto, assinar } = validar(corpoTexto, req.body);
+    const { texto, assinar, respondeA } = validar(corpoTexto, req.body);
+    if (respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, respondeA);
     const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto', assinar);
     const mensagemId = ok(
       await registrarEnvio(deps, membro.contaId, {
@@ -55,6 +61,7 @@ export function rotasConversas(deps: Deps): Router {
         tipo: 'texto',
         texto,
         assinatura,
+        respondeA,
       }),
     );
     res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId));
@@ -68,6 +75,7 @@ export function rotasConversas(deps: Deps): Router {
     if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie o arquivo no campo "arquivo".');
 
     const mime = conferirMime(corpo.tipo, arquivo.mimetype);
+    if (corpo.respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, corpo.respondeA);
     const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo, corpo.assinar);
 
     // O nome original só vai para midia_nome (exibição e envio ao WhatsApp).
@@ -82,6 +90,7 @@ export function rotasConversas(deps: Deps): Router {
       texto: corpo.tipo === 'audio' ? null : corpo.legenda || null,
       midia: { path: caminho, mime, nome },
       assinatura,
+      respondeA: corpo.respondeA,
     });
     if (reg.error) {
       await removerMidia(deps, caminho).catch((e) => deps.log.warn('falha ao remover mídia órfã', descreverErro(e)));

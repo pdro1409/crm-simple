@@ -158,6 +158,9 @@ async function processarMensagem(
       p_tipo: m.tipo,
       p_texto: m.texto as string,
       ...(m.criadoEm ? { p_criado_em: m.criadoEm.toISOString() } : {}),
+      ...(m.citacao
+        ? { p_citacao_externo_id: m.citacao.externoId, ...(m.citacao.previa ? { p_citacao_previa: m.citacao.previa } : {}) }
+        : {}),
     });
   let resposta = await registrar();
   if (resposta.error && ERROS_TRANSITORIOS.has(resposta.error.code ?? '')) {

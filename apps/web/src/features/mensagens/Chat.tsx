@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +23,7 @@ import type { Conexao } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { useEuObrigatorio } from '../auth/sessao'
 import { CAMINHO_CONEXOES } from '../config/secoes'
+import { useMapaMembros } from '../config/hooks'
 import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
@@ -31,7 +33,15 @@ import { Bolha } from './Bolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
+import {
+  montarRespondendo,
+  ProvedorCitacao,
+  resumoMensagem,
+  type AutoriaCitacao,
+  type ContextoCitacao,
+} from './citacao'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
+import { ehTemporaria } from './reconciliar-mensagens'
 import { useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
 import { SeletorNumero } from './SeletorNumero'
 import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
@@ -160,7 +170,14 @@ export function Chat({
             </div>
           ) : null}
           <FaixaAgendadas key={`ag-${conversa.id}`} conversaId={conversa.id} />
-          <Historico key={conversa.id} conversaId={conversa.id} bloqueada={bloqueada} />
+          <Historico
+            key={conversa.id}
+            conversaId={conversa.id}
+            bloqueada={bloqueada}
+            leadId={conversa.lead_id}
+            nomeLead={nome}
+            euId={eu.usuarioId}
+          />
         </>
       )}
     </div>
@@ -241,7 +258,24 @@ function useMarcarComoLida(conversa: ConversaDetalhe) {
   }, [conversa.id, conversa.nao_lidas, mutate])
 }
 
-function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: boolean }) {
+/** Páginas antigas que "ir para a mensagem citada" carrega, no máximo, procurando a original. */
+export const LIMITE_PAGINAS_CITACAO = 10
+/** Quanto tempo a original fica destacada depois do clique na citação. */
+const DESTAQUE_MS = 1600
+
+export function Historico({
+  conversaId,
+  bloqueada,
+  leadId,
+  nomeLead,
+  euId,
+}: {
+  conversaId: string
+  bloqueada: boolean
+  leadId: string
+  nomeLead: string
+  euId: string
+}) {
   const consulta = useMensagens(conversaId)
   useMensagensTempoReal(conversaId)
   const { enviar } = useEnviarMensagem(conversaId)
@@ -250,7 +284,12 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
   const criarAgendada = useCriarAgendada(conversaId)
   const reacoes = useReacoes(conversaId)
   const reagir = useReagir(conversaId)
+  const membros = useMapaMembros()
   const { online } = useRede()
+  // "Respondendo a": por conversa (o Historico é remontado ao trocar de conversa, e o estado some).
+  const [respondendoA, setRespondendoA] = useState<string | null>(null)
+  const [destacada, setDestacada] = useState<string | null>(null)
+  const [alvoRolagem, setAlvoRolagem] = useState<string | null>(null)
 
   const mensagens = useMemo(() => achatarMensagens(consulta.data?.pages), [consulta.data])
   const rolagem = useRef<HTMLDivElement>(null)
@@ -272,6 +311,69 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
   }, [primeiraId, ultimaId, mensagens.length])
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta
+  const porId = useMemo(() => new Map(mensagens.map((m) => [m.id, m])), [mensagens])
+  const buscando = useRef(false)
+
+  const irPara = useCallback(
+    async (id: string) => {
+      if (buscando.current) return
+      const naPagina = (paginas: { itens: { id: string }[] }[] | undefined) =>
+        Boolean(paginas?.some((p) => p.itens.some((m) => m.id === id)))
+      let achou = naPagina(consulta.data?.pages)
+      let temMais = hasNextPage
+      buscando.current = true
+      try {
+        // Carrega páginas antigas até achar a original, com limite.
+        for (let i = 0; !achou && temMais && i < LIMITE_PAGINAS_CITACAO; i++) {
+          pertoDoFim.current = false
+          const r = await fetchNextPage()
+          achou = naPagina(r.data?.pages)
+          temMais = Boolean(r.hasNextPage)
+        }
+      } finally {
+        buscando.current = false
+      }
+      if (!achou) {
+        toast.error('Mensagem original não está mais disponível')
+        return
+      }
+      setAlvoRolagem(id)
+    },
+    [consulta.data, hasNextPage, fetchNextPage],
+  )
+
+  // Rola depois do render que traz a original e a destaca por um instante.
+  useEffect(() => {
+    if (!alvoRolagem) return
+    const el = rolagem.current?.querySelector<HTMLElement>(`[data-mensagem-id="${CSS.escape(alvoRolagem)}"]`)
+    if (!el) return
+    pertoDoFim.current = false
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setDestacada(alvoRolagem)
+    setAlvoRolagem(null)
+  }, [alvoRolagem, mensagens])
+  useEffect(() => {
+    if (!destacada) return
+    const t = setTimeout(() => setDestacada(null), DESTAQUE_MS)
+    return () => clearTimeout(t)
+  }, [destacada])
+
+  const autoria = useMemo<AutoriaCitacao>(
+    () => ({ leadId, nomeLead, euId, nomeMembro: (usuarioId) => membros.get(usuarioId)?.nome ?? null }),
+    [leadId, nomeLead, euId, membros],
+  )
+  const contextoCitacao = useMemo<ContextoCitacao>(
+    () => ({ ...autoria, porId, irPara: (id) => void irPara(id), destacada }),
+    [autoria, porId, irPara, destacada],
+  )
+  const citada = respondendoA ? porId.get(respondendoA) : undefined
+  const respondendo = citada ? montarRespondendo(citada, autoria) : null
+  /** Campos de citação do envio (e da bolha otimista); limpa a faixa. */
+  function citarNoEnvio() {
+    if (!citada) return {}
+    setRespondendoA(null)
+    return { respondeA: citada.id, citada: { externoId: citada.externo_id, previa: resumoMensagem(citada) } }
+  }
 
   function aoRolar() {
     const el = rolagem.current
@@ -296,7 +398,7 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
   const motivoBloqueio = bloqueada ? 'Conversa assumida por outra pessoa' : !online ? 'Sem conexão com a internet' : undefined
 
   return (
-    <>
+    <ProvedorCitacao value={contextoCitacao}>
       <div
         ref={rolagem}
         onScroll={aoRolar}
@@ -348,6 +450,7 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
                     primeiraDoGrupo={primeiraDoGrupo}
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
+                    aoResponder={bloqueada || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
                   />
                 </Fragment>
               )
@@ -359,16 +462,27 @@ function Historico({ conversaId, bloqueada }: { conversaId: string; bloqueada: b
         desabilitado={Boolean(motivoBloqueio)}
         motivoDesabilitado={motivoBloqueio}
         assinatura={assinatura}
+        respondendo={respondendo}
+        aoCancelarResposta={() => setRespondendoA(null)}
         aoEnviarTexto={(texto) =>
-          enviarEDescer(() => enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome }))
+          enviarEDescer(() =>
+            enviar({ tipo: 'texto', texto, assinar: assinatura.ligado, assinatura: assinatura.nome, ...citarNoEnvio() }),
+          )
         }
         aoEnviarArquivo={(arquivo, tipo, legenda) =>
           enviarEDescer(() =>
-            enviar({ tipo, arquivo, legenda, assinar: tipo !== 'audio' && assinatura.ligado, assinatura: assinatura.nome }),
+            enviar({
+              tipo,
+              arquivo,
+              legenda,
+              assinar: tipo !== 'audio' && assinatura.ligado,
+              assinatura: assinatura.nome,
+              ...citarNoEnvio(),
+            }),
           )
         }
         aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
       />
-    </>
+    </ProvedorCitacao>
   )
 }

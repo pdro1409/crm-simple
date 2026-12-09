@@ -98,6 +98,13 @@ Migration `20261208164815_envio_avancado.sql`.
 - Enviada: `POST /api/mensagens/:id/reacao { emoji }` → Evolution `POST /message/sendReaction/{instancia}` com `{ key: { remoteJid: "{telefone}@s.whatsapp.net", fromMe: direcao = 'saida', id: externo_id }, reaction }` e upsert local. O formato fica isolado em `enviarReacao` do provedor, com teste do corpo.
 - RLS de `select` igual a `mensagens` (visibilidade da conversa). Entra no Realtime.
 
+### Responder com citação
+- Colunas em `mensagens`: `responde_a_id` (FK composta `(responde_a_id, conta_id)` → `mensagens (id, conta_id)`, `on delete set null (responde_a_id)`; índice parcial), `citacao_externo_id` (id da citada no WhatsApp) e `citacao_previa` (trecho de até 140, para quando a original não está no CRM). Para a FK composta, `mensagens` ganhou `unique (id, conta_id)`.
+- Envio: `POST /mensagens` e `/midia` aceitam `respondeA` (uuid). A citada tem de ser da mesma conta e conversa e ter `externo_id` (o WhatsApp cita pelo id); senão 422 `citacao_invalida`. `registrar_mensagem_enviada(…, p_responde_a_id)` confere de novo e grava `citacao_externo_id` e `citacao_previa` (`previa_citacao`). Vale para texto, mídia com legenda e áudio; o agendamento não cita.
+- Provedor: a Evolution v2 recebe `quoted: { key: { id, remoteJid: "{numero}@s.whatsapp.net", fromMe }, message: { conversation } }` no corpo de `sendText`, `sendMedia` e `sendWhatsAppAudio` (`fromMe` = a citada é `saida`; `conversation` = texto da citada como o lead recebeu, com o prefixo da assinatura). Com `message` presente a Evolution não precisa achar a original no próprio banco. A citação sai da linha no despacho, então o reenvio a mantém; se a original foi apagada, o envio segue sem citação.
+- Recebida: o parser lê `contextInfo.stanzaId` e `quotedMessage` (dentro do conteúdo da mensagem ou no topo de `data`); a prévia vira texto, "📷 Foto", "🎤 Áudio (0:12)", "📄 nome.pdf"… `registrar_mensagem_recebida(…, p_citacao_externo_id, p_citacao_previa)` liga `responde_a_id` só a mensagem da mesma conversa (`unique (conversa_id, externo_id)`); de outra conversa ou conta fica só a prévia.
+- As duas funções continuam sem overload: os parâmetros novos têm default `null` no fim e a assinatura anterior é removida com `drop function`; chamadas posicionais antigas (`automacao_iniciar_envio`, 9 argumentos) seguem valendo.
+
 ### Mensagens agendadas
 - Tabela `mensagens_agendadas`: `tipo` (`texto`, `imagem`, `video`, `documento`, `audio`), `texto` (legenda na mídia), `midia_*`, `assinar`, `agendada_para`, `status` (`pendente` → `enviando` → `enviada` | `falhou`; `pendente` → `cancelada`), `mensagem_id` (a mensagem criada no envio), `erro`, `tentado_em`. RLS de `select` pela visibilidade da conversa; entra no Realtime.
 - Criar: quem vê a conversa. `agendadaPara` no futuro (tolerância de 1 min) e até 1 ano à frente. A mídia sobe na hora para `midias/{conta_id}/{conversa_id}/{uuid}.{ext}` (mesmas regras de mime do envio). `assinar` ausente = padrão da conta, resolvido na criação; o **nome** da assinatura é o de quem agendou no momento do envio.
@@ -155,8 +162,8 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, papel, nome, nomeAssinatura, assinatura, assinaturaPadrao }` (`assinatura` = nome efetivo) |
 | PATCH | `/api/eu/perfil` | membro | `{ nomeAssinatura: string \| null }` (vazio/null = usa o nome; 422 com `*` ou quebra de linha; até 60) → mesmo formato do GET |
 | PATCH | `/api/conta` | admin | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
-| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar? }` |
-| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`) |
+| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar?, respondeA? }`. 422 `citacao_invalida` se a citada não é da conversa ou não tem `externo_id` |
+| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`), `respondeA?`. 422 `citacao_invalida` como acima |
 | POST | `/api/mensagens/:id/reacao` | quem vê | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
 | POST | `/api/conversas/:id/agendadas` | quem vê | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
 | PATCH | `/api/agendadas/:id` | só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive admin), 404 sem ver, 409 `agendada_nao_pendente` |
@@ -209,6 +216,7 @@ Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais
 
 - Os payloads de webhook da Evolution v2 não estão na documentação pública. O adaptador aceita as variações conhecidas (`conversation`/`extendedTextMessage`, `remoteJid` com `@lid` + `remoteJidAlt`/`senderPn`). A mídia é sempre buscada por `getBase64FromMediaMessage`.
 - Conferir se a versão do cliente respeita `webhook.headers` (senão, vale o token na query).
+- Citação: conferir na instância real que `quoted` com `message.conversation` aparece como resposta também em `sendMedia` e `sendWhatsAppAudio`, e se citar mídia com `conversation` mostra o texto em vez da miniatura.
 - Áudio do navegador (webm/mp4) → mensagem de voz: enviado por `sendWhatsAppAudio`, que na v2 converte com ffmpeg. Se a versão do cliente não converter, a conversão entra na API (`ffmpeg` com buildpack no Heroku).
 
 ## Limitações conhecidas

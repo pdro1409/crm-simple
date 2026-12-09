@@ -50,6 +50,7 @@ const MENSAGENS: Record<string, string> = {
   faixas_sobrepostas: 'Há faixas de horário sobrepostas no mesmo dia.',
   grafo_invalido: 'O fluxo é inválido.',
   versao_imutavel: 'Uma versão publicada não pode ser alterada.',
+  citacao_invalida: 'A mensagem citada não pode ser respondida.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {

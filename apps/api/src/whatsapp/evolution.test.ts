@@ -74,6 +74,38 @@ describe('provedor Evolution v2', () => {
     ]);
   });
 
+  it('responder: manda quoted { key: { id, remoteJid, fromMe }, message: { conversation } } em texto, mídia e áudio', async () => {
+    const { f, chamadas } = fetchFalso({});
+    const p = criarProvedorEvolution(dados, opcoes(f));
+    const citacao = { externoId: 'ORIG-1', fromMe: false, texto: 'qual o preço?' };
+    await p.enviarTexto('5511987654321', 'R$ 10', citacao);
+    await p.enviarMidia(
+      '5511987654321',
+      { tipo: 'imagem', base64: 'QQ==', mime: 'image/png', nomeArquivo: 'a.png', legenda: 'foto' },
+      { ...citacao, fromMe: true },
+    );
+    await p.enviarAudio('5511987654321', 'QQ==', citacao);
+    await p.enviarTexto('5511987654321', 'sem citar', null);
+    const quoted = (fromMe: boolean) => ({
+      key: { id: 'ORIG-1', remoteJid: '5511987654321@s.whatsapp.net', fromMe },
+      message: { conversation: 'qual o preço?' },
+    });
+    expect(chamadas.map((c) => c.corpo)).toEqual([
+      { number: '5511987654321', text: 'R$ 10', quoted: quoted(false) },
+      {
+        number: '5511987654321',
+        mediatype: 'image',
+        mimetype: 'image/png',
+        media: 'QQ==',
+        fileName: 'a.png',
+        caption: 'foto',
+        quoted: quoted(true),
+      },
+      { number: '5511987654321', audio: 'QQ==', encoding: true, quoted: quoted(false) },
+      { number: '5511987654321', text: 'sem citar' },
+    ]);
+  });
+
   it('envia vídeo como mediatype video', async () => {
     const { f, chamadas } = fetchFalso({ 'POST /message/sendMedia/minha%20loja': { corpo: { key: { id: 'V1' } } } });
     const p = criarProvedorEvolution(dados, opcoes(f));

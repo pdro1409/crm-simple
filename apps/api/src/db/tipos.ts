@@ -553,14 +553,14 @@ isOneToOne: false
                   ]
                 },"mensagens": {
                   Row: {
-                    "assinatura": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "assinatura": string | null,"citacao_externo_id": string | null,"citacao_previa": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id": string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "assinatura"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"direcao": Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
                   }
                   Update: {
-                    "assinatura"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"]
+                    "assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"]
                   }
                   Relationships: [
                     {
@@ -568,6 +568,12 @@ isOneToOne: false
       columns: ["conversa_id","conta_id"]
 isOneToOne: false
       referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "mensagens_responde_a_fk"
+      columns: ["responde_a_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "mensagens"
       referencedColumns: ["id","conta_id"]
     }
                   ]
@@ -874,6 +880,9 @@ isOneToOne: false
 "pode_ver_lead":
 { Args: { "p_lead_id": string }; Returns: boolean
                            },
+"previa_citacao":
+{ Args: { "p_midia_nome": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: string
+                           },
 "previa_mensagem":
 { Args: { "p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: string
                            },
@@ -910,10 +919,10 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "registrar_mensagem_enviada":
-{ Args: { "p_assinatura"?: string,"p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_origem"?: Database["public"]['Enums']["mensagem_origem"],"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
+{ Args: { "p_assinatura"?: string,"p_conta_id": string,"p_conversa_id": string,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_origem"?: Database["public"]['Enums']["mensagem_origem"],"p_responde_a_id"?: string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"],"p_usuario_id": string }; Returns: string
                            },
 "registrar_mensagem_recebida":
-{ Args: { "p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_from_me": boolean,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_nome": string,"p_telefone": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: {
+{ Args: { "p_citacao_externo_id"?: string,"p_citacao_previa"?: string,"p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_from_me": boolean,"p_midia_mime"?: string,"p_midia_nome"?: string,"p_midia_path"?: string,"p_nome": string,"p_telefone": string,"p_texto": string,"p_tipo": Database["public"]['Enums']["mensagem_tipo"] }; Returns: {
               "conversa_id": string,"duplicada": boolean,"lead_criado": boolean,"lead_id": string,"mensagem_id": string,"reentrou": boolean
             }[]
                            },

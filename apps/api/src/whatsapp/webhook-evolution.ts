@@ -12,6 +12,13 @@ export interface MidiaRecebida {
   nomeArquivo: string | null;
 }
 
+/** Mensagem citada numa resposta (contextInfo.stanzaId e o trecho de contextInfo.quotedMessage). */
+export interface CitacaoRecebida {
+  externoId: string;
+  /** Até 140 caracteres; mídia sem legenda vira "📷 Foto", "🎤 Áudio", "📄 nome.pdf"… */
+  previa: string | null;
+}
+
 export interface MensagemRecebida {
   externoId: string;
   fromMe: boolean;
@@ -21,6 +28,7 @@ export interface MensagemRecebida {
   tipo: TipoMensagem;
   texto: string | null;
   midia: MidiaRecebida | null;
+  citacao: CitacaoRecebida | null;
 }
 
 /** Reação a uma mensagem da conversa. `emoji` vazio = reação removida. */
@@ -147,6 +155,7 @@ function interpretarMensagem(d: Obj): EventoWebhook {
     // pushName de mensagem fromMe é o nome do próprio dono do número.
     nome: fromMe ? null : str(d.pushName),
     criadoEm: lerTimestamp(d.messageTimestamp),
+    citacao: lerCitacao(d, message),
   };
 
   const texto = str(message.conversation) ?? str(obj(message.extendedTextMessage).text);
@@ -189,6 +198,38 @@ function interpretarMensagem(d: Obj): EventoWebhook {
 
   const rotulo = ROTULOS_NAO_SUPORTADA[messageType] ?? 'Mensagem não suportada';
   return { tipo: 'mensagem', mensagem: { ...base, tipo: 'nao_suportada', texto: rotulo, midia: null } };
+}
+
+const LIMITE_PREVIA_CITACAO = 140;
+
+/**
+ * contextInfo fica dentro do conteúdo da mensagem (extendedTextMessage, imageMessage…); a Evolution v2
+ * também o repete no topo de `data`. Sem stanzaId não há citação.
+ */
+function lerCitacao(d: Obj, message: Obj): CitacaoRecebida | null {
+  const candidatos = [obj(d.contextInfo)];
+  for (const v of Object.values(message)) candidatos.push(obj(obj(v).contextInfo));
+  candidatos.push(obj(obj(obj(obj(message.documentWithCaptionMessage).message).documentMessage).contextInfo));
+  const ctx = candidatos.find((c) => str(c.stanzaId));
+  if (!ctx) return null;
+  return { externoId: str(ctx.stanzaId)!, previa: previaCitada(obj(ctx.quotedMessage)) };
+}
+
+function previaCitada(q: Obj): string | null {
+  const corta = (t: string | null) => (t ? Array.from(t).slice(0, LIMITE_PREVIA_CITACAO).join('') : null);
+  const texto = str(q.conversation) ?? str(obj(q.extendedTextMessage).text);
+  if (texto) return corta(texto);
+  const legenda = (campo: string) => str(obj(q[campo]).caption);
+  if (q.imageMessage) return corta(`📷 ${legenda('imageMessage') ?? 'Foto'}`);
+  if (q.videoMessage) return corta(`🎬 ${legenda('videoMessage') ?? 'Vídeo'}`);
+  if (q.audioMessage) {
+    const s = Number(obj(q.audioMessage).seconds);
+    return Number.isFinite(s) && s > 0 ? `🎤 Áudio (${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')})` : '🎤 Áudio';
+  }
+  const doc = q.documentMessage ? obj(q.documentMessage) : obj(obj(obj(q.documentWithCaptionMessage).message).documentMessage);
+  if (Object.keys(doc).length > 0) return corta(`📄 ${str(doc.fileName) ?? str(doc.caption) ?? 'Documento'}`);
+  if (q.stickerMessage) return 'Figurinha';
+  return null;
 }
 
 function hasMidia(message: Obj): boolean {
