@@ -68,6 +68,8 @@
   --color-audio-onda: var(--color-zinc-400);
   --color-audio-pilula: var(--color-zinc-600);
   --color-sobre-audio-pilula: #ffffff;
+  /* Anel pulsante do avatar/microfone enquanto o áudio toca */
+  --color-audio-anel: color-mix(in oklab, var(--color-primaria) 30%, transparent);
 
   --color-foco: var(--color-blue-600);
 
@@ -187,5 +189,106 @@
     right: -8px;
     background: var(--color-bolha-saida);
     clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+}
+
+/* Player de áudio tocando: o contêiner `.player-audio` ganha `data-tocando` e o CSS faz o resto.
+   Só `transform`/`opacity` (compositor). Ao pausar, a `transition` leva cada peça do valor
+   animado de volta ao repouso, sem pular. */
+@keyframes onda-viva {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.6);
+  }
+}
+@keyframes anel-posicao {
+  from {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes anel-autor {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@layer components {
+  .player-audio-barra {
+    transform-origin: center;
+    transition:
+      transform 200ms ease-out,
+      background-color 150ms ease-out;
+  }
+  .player-audio[data-tocando] .player-audio-barra:not([data-tocada], [data-atual]) {
+    animation: onda-viva 1.2s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -80ms);
+  }
+  .player-audio[data-tocando] .player-audio-barra[data-atual] {
+    transform: scaleY(1.2);
+  }
+
+  .player-audio-posicao {
+    transition: scale 200ms ease-out;
+  }
+  .player-audio-posicao::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+  }
+  .player-audio[data-tocando] .player-audio-posicao {
+    scale: 1.3;
+  }
+  .player-audio[data-tocando] .player-audio-posicao::after {
+    animation: anel-posicao 1.6s ease-out infinite;
+  }
+
+  .player-audio-autor {
+    isolation: isolate;
+  }
+  .player-audio-autor::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    z-index: -1;
+    border-radius: 9999px;
+    background: var(--color-audio-anel);
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+  }
+  .player-audio[data-tocando] .player-audio-autor::before {
+    animation: anel-autor 1.6s ease-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .player-audio .player-audio-barra,
+    .player-audio .player-audio-posicao,
+    .player-audio .player-audio-posicao::after,
+    .player-audio .player-audio-autor::before {
+      animation: none !important;
+      transition-property: background-color, color;
+    }
+    .player-audio[data-tocando] .player-audio-barra[data-atual] {
+      transform: none;
+    }
+    .player-audio[data-tocando] .player-audio-posicao {
+      scale: none;
+    }
   }
 }

@@ -72,6 +72,34 @@ describe('PlayerAudio', () => {
     expect(screen.getByText('0:45')).toBeInTheDocument()
   })
 
+  it('contêiner ganha data-tocando ao tocar e perde ao pausar ou terminar', async () => {
+    const { audio, container } = montar()
+    const player = container.querySelector('.player-audio')!
+    carregar(audio, 45)
+    expect(player).not.toHaveAttribute('data-tocando')
+    await userEvent.click(screen.getByRole('button', { name: 'Reproduzir áudio' }))
+    expect(player).toHaveAttribute('data-tocando')
+    await userEvent.click(screen.getByRole('button', { name: 'Pausar áudio' }))
+    expect(player).not.toHaveAttribute('data-tocando')
+    await userEvent.click(screen.getByRole('button', { name: 'Reproduzir áudio' }))
+    expect(player).toHaveAttribute('data-tocando')
+    definirPausado(audio, true)
+    fireEvent.ended(audio)
+    expect(player).not.toHaveAttribute('data-tocando')
+  })
+
+  it('marca uma única barra sob a posição atual', () => {
+    const { audio } = montar()
+    carregar(audio, 40)
+    const onda = screen.getByRole('slider')
+    audio.currentTime = 20
+    fireEvent.timeUpdate(audio)
+    const atuais = onda.querySelectorAll('[data-atual]')
+    expect(atuais).toHaveLength(1)
+    const barras = [...onda.querySelectorAll('.player-audio-barra')]
+    expect(barras.indexOf(atuais[0]!)).toBe(Math.floor(barras.length / 2))
+  })
+
   it('seek por clique na onda', () => {
     const { audio } = montar()
     carregar(audio, 40)

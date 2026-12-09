@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { AlertCircle, Download, Mic, Pause, Play } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { duracao as formatarDuracao } from '@/lib/formato'
@@ -104,6 +104,8 @@ export function PlayerAudio({
   const total = Number.isFinite(duracaoEl) && duracaoEl > 0 ? duracaoEl : (onda?.duracao ?? 0)
   const fracao = total > 0 ? Math.min(1, atual / total) : 0
   const tocadas = Math.round(fracao * picos.length)
+  /** Barra sob a posição atual (leve destaque enquanto toca). */
+  const barraAtual = Math.min(picos.length - 1, Math.floor(fracao * picos.length))
   const habilitado = pronto && Boolean(srcEmUso)
 
   function irPara(segundos: number) {
@@ -147,7 +149,10 @@ export function PlayerAudio({
   const mostrarAtual = tocando || atual > 0
 
   return (
-    <div className="flex w-[272px] max-w-full items-center gap-2 px-1 pt-1">
+    <div
+      data-tocando={tocando ? '' : undefined}
+      className="player-audio group/player flex w-[272px] max-w-full items-center gap-2 px-1 pt-1"
+    >
       {srcEmUso ? (
         <audio
           ref={ligarAudio}
@@ -200,11 +205,17 @@ export function PlayerAudio({
           'pointer-coarse:size-11',
         )}
       >
-        {tocando ? (
-          <Pause className="size-4 fill-current" aria-hidden />
-        ) : (
-          <Play className="ml-0.5 size-4 fill-current" aria-hidden />
-        )}
+        {/* Os dois ícones ficam empilhados e trocam com escala e opacidade. */}
+        <span className="grid *:col-start-1 *:row-start-1 *:transition-[opacity,scale] *:duration-150 *:ease-out motion-reduce:*:transition-none">
+          <Pause
+            className={cn('size-4 fill-current', tocando ? 'scale-100 opacity-100' : 'scale-50 opacity-0')}
+            aria-hidden
+          />
+          <Play
+            className={cn('ml-0.5 size-4 fill-current', tocando ? 'scale-50 opacity-0' : 'scale-100 opacity-100')}
+            aria-hidden
+          />
+        </span>
       </button>
 
       <div className="min-w-0 flex-1">
@@ -243,17 +254,18 @@ export function PlayerAudio({
               key={i}
               aria-hidden
               data-tocada={habilitado && i < tocadas ? '' : undefined}
+              data-atual={habilitado && i === barraAtual ? '' : undefined}
               className={cn(
-                'w-[2.5px] rounded-full',
+                'player-audio-barra w-[2.5px] rounded-full',
                 !habilitado ? 'animate-pulse bg-esqueleto' : i < tocadas ? corTocada : 'bg-audio-onda',
               )}
-              style={{ height: `${Math.round(p * 100)}%` }}
+              style={{ height: `${Math.round(p * 100)}%`, '--i': i } as CSSProperties}
             />
           ))}
           {habilitado ? (
             <span
               aria-hidden
-              className={cn('pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full', corTocada)}
+              className={cn('player-audio-posicao pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full', corTocada)}
               style={{ left: `${fracao * 100}%` }}
             />
           ) : null}
@@ -281,10 +293,10 @@ export function PlayerAudio({
 function IconeAutor({ autor, saida }: { autor?: AutorAudio; saida: boolean }) {
   if (autor)
     return (
-      <span className="relative shrink-0" aria-hidden>
+      <span className="player-audio-autor relative shrink-0 rounded-full" aria-hidden>
         <Avatar nome={autor.nome} semente={autor.semente} src={autor.foto} className="size-11" />
         <span className="absolute -bottom-0.5 -left-1 inline-flex size-5 items-center justify-center rounded-full bg-bolha-entrada">
-          <Mic className="size-3.5 text-audio-destaque" />
+          <Mic className="size-3.5 text-bolha-meta transition-colors duration-200 group-data-tocando/player:text-audio-destaque" />
         </span>
       </span>
     )
@@ -292,8 +304,8 @@ function IconeAutor({ autor, saida }: { autor?: AutorAudio; saida: boolean }) {
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primaria-suave-2',
-        saida ? 'text-audio-destaque-saida' : 'text-audio-destaque',
+        'player-audio-autor relative inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primaria-suave-2 text-bolha-meta transition-colors duration-200',
+        saida ? 'group-data-tocando/player:text-audio-destaque-saida' : 'group-data-tocando/player:text-audio-destaque',
       )}
     >
       <Mic className="size-5" />

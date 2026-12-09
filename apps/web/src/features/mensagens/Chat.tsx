@@ -31,6 +31,7 @@ import { useCriarAgendada } from '../agendadas/hooks'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import type { AutorAudio } from './PlayerAudio'
+import { chaveAutor, rotuloAutor, type ContextoAutoria } from './autoria'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
@@ -367,6 +368,12 @@ export function Historico({
     () => ({ leadId, nomeLead, euId, nomeMembro: (usuarioId) => membros.get(usuarioId)?.nome ?? null }),
     [leadId, nomeLead, euId, membros],
   )
+  // Membros vêm do cache de `useMembros` (uma consulta por conta, não por bolha). Mapa vazio = ainda
+  // carregando: a conta tem ao menos um membro, e ninguém deve piscar como "Ex-atendente".
+  const contextoAutoria = useMemo<ContextoAutoria>(
+    () => ({ euId, nomeMembro: autoria.nomeMembro, membrosCarregados: membros.size > 0 }),
+    [euId, autoria, membros],
+  )
   const contextoCitacao = useMemo<ContextoCitacao>(
     () => ({ ...autoria, porId, irPara: (id) => void irPara(id), destacada }),
     [autoria, porId, irPara, destacada],
@@ -439,7 +446,9 @@ export function Historico({
             {mensagens.map((m, i) => {
               const anterior = mensagens[i - 1]
               const novoDia = !anterior || chaveDia(anterior.criado_em) !== chaveDia(m.criado_em)
-              const primeiraDoGrupo = novoDia || anterior?.direcao !== m.direcao
+              // Grupo = mesmo dia, mesmo lado e mesmo autor (atendente, automação ou celular).
+              const primeiraDoGrupo =
+                novoDia || anterior?.direcao !== m.direcao || chaveAutor(anterior, euId) !== chaveAutor(m, euId)
               return (
                 <Fragment key={m.id}>
                   {novoDia ? (
@@ -454,6 +463,7 @@ export function Historico({
                     aoReenviar={aoReenviar}
                     primeiraDoGrupo={primeiraDoGrupo}
                     autor={autor}
+                    autoria={primeiraDoGrupo ? rotuloAutor(m, contextoAutoria) : null}
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
                     aoResponder={bloqueada || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}

@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { horaCurta, rotuloArquivo } from '@/lib/formato'
 import type { MensagemStatus } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import type { RotuloAutor } from './autoria'
 import { formatarWhatsApp } from './formatar-whatsapp'
 import type { ReacoesMensagem } from './hooks-reacoes'
 import { BotaoReagir, ChipsReacoes } from './Reacoes'
@@ -207,6 +208,23 @@ function Meta({ m, saida }: { m: MensagemVista; saida: boolean }) {
   )
 }
 
+/**
+ * Quem enviou, no topo da bolha enviada (só a primeira do grupo). Mais discreto que a assinatura
+ * (12 px, peso médio, sem os dois-pontos): a assinatura é o que o lead vê; isto é só interno.
+ */
+function AutorBolha({ autor, midia }: { autor: RotuloAutor; midia: boolean }) {
+  return (
+    <span
+      className={cn('flex items-center gap-1 text-[12px] font-medium leading-4 text-bolha-meta', midia ? 'px-1 pb-0.5 pt-0.5' : 'mb-0.5')}
+      data-testid="autor-bolha"
+      data-autor={autor.tipo}
+    >
+      {autor.tipo === 'automacao' ? <Zap className="size-3 shrink-0" aria-hidden /> : null}
+      <span className="truncate">{autor.texto}</span>
+    </span>
+  )
+}
+
 /** Largura reservada no fim do texto para a hora não cobrir a última linha (como no WhatsApp). */
 function espacoMeta(m: MensagemVista, saida: boolean): string {
   let px = 40
@@ -223,6 +241,7 @@ export function Bolha({
   aoReagir,
   aoResponder,
   autor,
+  autoria,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
@@ -236,6 +255,8 @@ export function Bolha({
   primeiraDoGrupo?: boolean
   /** Lead da conversa: foto e nome no player de áudio recebido. */
   autor?: AutorAudio
+  /** Quem enviou (bolha enviada, primeira do grupo do mesmo autor). Ver `autoria.ts`. */
+  autoria?: RotuloAutor | null
 }) {
   const saida = m.direcao === 'saida'
   const falhou = m.status === 'falhou'
@@ -269,19 +290,24 @@ export function Bolha({
       )}
     >
       <div
-        className={cn('group relative flex max-w-[min(65%,36rem)] flex-col', saida ? 'items-end' : 'items-start', 'max-md:max-w-[85%]')}
+        className={cn(
+          'group relative flex flex-col',
+          m.tipo === 'audio' ? 'max-w-[min(75%,36rem)]' : 'max-w-[min(65%,36rem)] max-md:max-w-[85%]',
+          saida ? 'items-end' : 'items-start',
+        )}
         style={deslize.estilo}
         {...deslize.handlers}
       >
         <div
           className={cn(
-            'relative rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
+            'relative max-w-full rounded-ui text-[14.2px] leading-[19px] text-texto shadow-bolha',
             saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
             primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
             ehMidia ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
             falhou && 'ring-1 ring-perigo/50',
           )}
         >
+          {autoria && saida ? <AutorBolha autor={autoria} midia={ehMidia} /> : null}
           {m.tipo === 'nao_suportada' ? (
             <p className="whitespace-pre-wrap break-words italic text-texto-2">
               {m.texto?.trim() || 'Mensagem não suportada'}
