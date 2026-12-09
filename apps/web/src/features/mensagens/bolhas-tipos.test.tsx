@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -161,11 +161,60 @@ describe('bolhas dos tipos novos', () => {
     expect(screen.getByRole('button', { name: 'Ocultar original' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('editada: "editada" ao lado da hora com o texto anterior no tooltip', () => {
+  it('editada: "editada" é um botão que expande e recolhe o texto anterior, também pelo teclado', async () => {
     comQuery(<Bolha mensagem={msg({ texto: 'quero o azul', editada_em: '2026-12-08T17:35:00+00:00', texto_anterior: 'quero o verde' })} />)
-    const editada = screen.getByTestId('editada')
-    expect(editada).toHaveTextContent('editada')
-    expect(editada).toHaveAttribute('title', 'Antes: quero o verde')
+    const botao = screen.getByRole('button', { name: /Mensagem editada. Ver o texto anterior/ })
+    expect(botao).toHaveTextContent('editada')
+    expect(botao).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('quero o verde')).toBeNull()
+    // Alvo de 44 px no toque (pseudo-elemento, sem mexer no layout da hora).
+    expect(botao.className).toContain('pointer-coarse:after:size-11')
+
+    await userEvent.click(botao)
+    expect(botao).toHaveAttribute('aria-expanded', 'true')
+    const anterior = screen.getByTestId('texto-anterior')
+    expect(anterior).toHaveTextContent('quero o verde')
+    expect(botao).toHaveAttribute('aria-controls', anterior.id)
+    await userEvent.click(botao)
+    expect(screen.queryByTestId('texto-anterior')).toBeNull()
+
+    // Teclado: Tab até o botão, Enter abre e Espaço fecha.
+    botao.blur()
+    await userEvent.tab()
+    expect(botao).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByTestId('texto-anterior')).toHaveTextContent('quero o verde')
+    await userEvent.keyboard(' ')
+    expect(screen.queryByTestId('texto-anterior')).toBeNull()
+  })
+
+  it('editada sem o texto anterior guardado: só o rótulo, sem botão', () => {
+    comQuery(<Bolha mensagem={msg({ texto: 'quero o azul', editada_em: '2026-12-08T17:35:00+00:00' })} />)
+    expect(screen.getByTestId('editada').tagName).toBe('SPAN')
+    expect(screen.queryByRole('button', { name: /editada/ })).toBeNull()
+  })
+
+  it('figurinha recebida sem arquivo: skeleton nos primeiros 2 minutos, depois "Figurinha indisponível"', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-08T17:33:00Z'))
+      const recebida = msg({ tipo: 'figurinha', criado_em: '2026-12-08T17:32:00+00:00' })
+      const { unmount } = comQuery(<Bolha mensagem={recebida} />)
+      expect(screen.getByLabelText('Carregando figurinha')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(61_000)
+      })
+      expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
+      expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
+      unmount()
+
+      // Já antiga ao abrir a conversa: direto o indisponível.
+      comQuery(<Bolha mensagem={msg({ id: 'm2', tipo: 'figurinha', criado_em: '2026-12-08T17:00:00+00:00' })} />)
+      expect(screen.queryByLabelText('Carregando figurinha')).toBeNull()
+      expect(screen.getByText('Figurinha indisponível')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('bloco citado: rótulos dos tipos novos', () => {

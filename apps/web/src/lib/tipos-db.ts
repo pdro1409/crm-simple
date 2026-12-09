@@ -1211,7 +1211,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "registrar_chamada_perdida":
-{ Args: { "p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_telefone": string,"p_video"?: boolean }; Returns: {
+{ Args: { "p_conexao_id": string,"p_criado_em"?: string,"p_externo_id": string,"p_origem"?: string,"p_telefone": string,"p_video"?: boolean }; Returns: {
               "conversa_id": string,"duplicada": boolean,"lead_id": string,"mensagem_id": string
             }[]
                            },

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
+select plan(81);
 
 -- Conta T: admin, atendente (mensagens.ver) e "sem mensagens" (só funil.ver). Conta U: outra empresa.
 insert into auth.users (id, email) values
@@ -109,12 +109,21 @@ select is((select count(*) from public.lead_movimentos where lead_id = :'lead'),
 select is((select count(*) from public.automacao_eventos where conta_id = :'conta'), :'eventos_antes'::bigint,
   'chamada não gera evento de automação');
 select is((select row(origem, direcao, status, dados)::text from public.mensagens where id = :'chamada1'),
-  row('lead'::public.mensagem_origem, 'entrada'::public.mensagem_direcao, 'recebida'::public.mensagem_status, '{"video": true}'::jsonb)::text,
-  'chamada é mensagem do lead, recebida, com o tipo de chamada');
+  row('lead'::public.mensagem_origem, 'entrada'::public.mensagem_direcao, 'recebida'::public.mensagem_status,
+      '{"video": true, "origem": "evento"}'::jsonb)::text,
+  'chamada é mensagem do lead, recebida, com o tipo e a origem da chamada');
 select ok((select duplicada from public.registrar_chamada_perdida(:'cx', '5511955550001', 'CALL1', true)), 'mesmo id: repetida');
-select ok((select duplicada from public.registrar_chamada_perdida(:'cx', '5511955550001', 'STUB-X', true)),
-  'mesmo tipo a menos de 2 minutos com outro id: repetida');
+select ok((select duplicada from public.registrar_chamada_perdida(:'cx', '5511955550001', 'STUB-X', true, now(), 'registro')),
+  'registro de chamada (outra origem) do mesmo tipo a menos de 2 minutos com outro id: repetida');
 select is((select nao_lidas from public.conversas where id = :'conv'), 1, 'repetição não soma não lida');
+select ok((select mensagem_id is not null and not duplicada
+             from public.registrar_chamada_perdida(:'cx', '5511955550001', 'CALL1B', true, now() + interval '1 minute')),
+  'outra chamada pelo evento, com outro id, 1 minuto depois: registrada');
+select is((select count(*)::int from public.mensagens where conversa_id = :'conv' and tipo = 'chamada'), 2,
+  'duas chamadas da mesma origem com ids diferentes: dois registros');
+select is((select nao_lidas from public.conversas where id = :'conv'), 2, 'duas chamadas: duas não lidas');
+select throws_ok($$select public.registrar_chamada_perdida('00000000-0000-0000-0000-00000000c7a1', '5511955550001', 'X', false,
+  now(), 'outra')$$, '22023', 'origem_invalida', 'origem desconhecida é recusada');
 select ok((select mensagem_id is null and not duplicada from public.registrar_chamada_perdida(:'cx', '5511900009999', 'CALL2', false)),
   'chamada de número que não é lead é ignorada');
 select is((select count(*)::int from public.leads where conta_id = :'conta' and telefone = '5511900009999'), 0,
@@ -129,22 +138,82 @@ select is(public.editar_mensagem_recebida(:'cx', 'A1', 'depois', '5511955550001'
 select is((select row(texto, texto_anterior)::text from public.mensagens where externo_id = 'A1'), row('depois', 'antes')::text,
   'texto novo e o anterior guardado');
 select is((select previa from public.conversa_previas where conversa_id = :'conv'), 'depois', 'prévia acompanha a edição da última');
-select is(public.editar_mensagem_recebida(:'cx', 'A1', 'depois'), 'sem_mudanca', 'edição repetida não muda nada');
+select is(public.editar_mensagem_recebida(:'cx', 'A1', 'depois', '5511955550001', false), 'sem_mudanca',
+  'edição repetida não muda nada');
+select is(public.editar_mensagem_recebida(:'cx', 'A1', 'sem autor'), 'autor_desconhecido', 'edição sem autor é recusada');
+select is(public.editar_mensagem_recebida(:'cx', 'A1', 'sem autor', '5511955550001', null), 'autor_desconhecido',
+  'edição com fromMe nulo é recusada');
+select is(public.editar_mensagem_recebida(:'cx', 'A1', 'sem telefone', null, false), 'autor_desconhecido',
+  'edição do lead sem telefone é recusada');
 select is(public.editar_mensagem_recebida(:'cx', 'A1', 'outra', '5511955550001', true), 'nao_encontrada',
   'fromMe true não edita mensagem do lead');
 select is(public.apagar_mensagem_recebida(:'cx', 'A1', '5511955550001', false), 'ok', 'apagada');
 select is((select texto from public.mensagens where externo_id = 'A1'), 'depois', 'conteúdo mantido depois de apagar');
 select is((select previa from public.conversa_previas where conversa_id = :'conv'), '🚫 Mensagem apagada', 'prévia de apagada');
-select is(public.apagar_mensagem_recebida(:'cx', 'A1'), 'sem_mudanca', 'apagar de novo não muda nada');
+select is(public.apagar_mensagem_recebida(:'cx', 'A1', '5511955550001', false), 'sem_mudanca', 'apagar de novo não muda nada');
 select is((select nao_lidas from public.conversas where id = :'conv'), 0, 'apagar e editar não contam não lida');
-select is(public.apagar_mensagem_recebida(:'cx', 'NAO-EXISTE'), 'nao_encontrada', 'original fora do CRM');
+select is(public.apagar_mensagem_recebida(:'cx', 'NAO-EXISTE', '5511955550001', false), 'nao_encontrada', 'original fora do CRM');
+select is(public.apagar_mensagem_recebida(:'cx', 'A1'), 'autor_desconhecido', 'apagar sem autor é recusado');
+
+-- O lead não mexe em mensagem de saída nem em mensagem de outra conversa da mesma conexão.
+select public.registrar_mensagem_enviada(:'conta', :'conv', '00000000-0000-0000-0000-0000000007a1', 'texto', 'do atendente',
+  null, null, null, 'crm', 'At T') as saida1 \gset
+update public.mensagens set externo_id = 'S1', status = 'enviada' where id = :'saida1';
+select is(public.editar_mensagem_recebida(:'cx', 'S1', 'invadido', '5511955550001', false), 'nao_encontrada',
+  'lead não edita mensagem de saída');
+select is(public.apagar_mensagem_recebida(:'cx', 'S1', '5511955550001', false), 'nao_encontrada',
+  'lead não apaga mensagem de saída');
+select conversa_id as conv2 from public.registrar_mensagem_recebida(:'cx', '5511955550002', 'Outro', 'B1', false, 'texto', 'do outro') \gset
+select is(public.editar_mensagem_recebida(:'cx', 'B1', 'invadido', '5511955550001', false), 'nao_encontrada',
+  'lead não edita mensagem de outra conversa da mesma conexão');
+select is(public.apagar_mensagem_recebida(:'cx', 'B1', '5511955550001', false), 'nao_encontrada',
+  'lead não apaga mensagem de outra conversa da mesma conexão');
+select is((select row(texto, apagada_em, editada_em)::text from public.mensagens where externo_id = 'B1'),
+  row('do outro', null::timestamptz, null::timestamptz)::text, 'mensagem do outro lead intacta');
+select is((select row(texto, apagada_em, editada_em)::text from public.mensagens where externo_id = 'S1'),
+  row('do atendente', null::timestamptz, null::timestamptz)::text, 'mensagem de saída intacta');
+
+-- Celular da empresa edita a mensagem assinada: o prefixo da assinatura sai do texto.
+select is(public.editar_mensagem_recebida(:'cx', 'S1', '*At T:*' || chr(10) || 'corrigido', '5511955550001', true), 'ok',
+  'celular edita a mensagem de saída');
+select is((select row(texto, texto_anterior)::text from public.mensagens where externo_id = 'S1'),
+  row('corrigido', 'do atendente')::text, 'edição de mensagem assinada grava o texto sem o prefixo');
+select is(public.editar_mensagem_recebida(:'cx', 'S1', '*At T:*' || chr(10) || 'corrigido', '5511955550001', true), 'sem_mudanca',
+  'mesma edição assinada repetida não muda nada');
+
+-- texto_anterior fica com até 10000 caracteres.
+select public.registrar_mensagem_recebida(:'cx', '5511955550001', null, 'LONGA', false, 'texto', repeat('x', 12000)) \gset
+select is(public.editar_mensagem_recebida(:'cx', 'LONGA', 'curta', '5511955550001', false), 'ok', 'edição de mensagem longa');
+select is((select char_length(texto_anterior) from public.mensagens where externo_id = 'LONGA'), 10000,
+  'texto_anterior cortado em 10000 caracteres');
 
 -- Original de outra conta não é afetada.
 select public.registrar_mensagem_recebida(:'cx_u', '5511955550001', null, 'U1', false, 'texto', 'da conta U') \gset
-select is(public.apagar_mensagem_recebida(:'cx', 'U1'), 'nao_encontrada', 'apagar pela conexão de T não acha mensagem de U');
-select is(public.editar_mensagem_recebida(:'cx', 'U1', 'x'), 'nao_encontrada', 'editar pela conexão de T não acha mensagem de U');
+select is(public.apagar_mensagem_recebida(:'cx', 'U1', '5511955550001', false), 'nao_encontrada',
+  'apagar pela conexão de T não acha mensagem de U');
+select is(public.editar_mensagem_recebida(:'cx', 'U1', 'x', '5511955550001', false), 'nao_encontrada',
+  'editar pela conexão de T não acha mensagem de U');
 select is((select row(texto, apagada_em)::text from public.mensagens where externo_id = 'U1'), row('da conta U', null::timestamptz)::text,
   'mensagem de U intacta');
+
+-- ---------------------------------------------------------------------------
+-- Funções security definer novas: authenticated não executa
+-- ---------------------------------------------------------------------------
+select is(has_function_privilege('authenticated',
+  'public.registrar_chamada_perdida(uuid, text, text, boolean, timestamptz, text)', 'execute'), false,
+  'authenticated não executa registrar_chamada_perdida');
+select is(has_function_privilege('authenticated', 'public.mensagem_do_whatsapp(uuid, text, text, boolean)', 'execute'), false,
+  'authenticated não executa mensagem_do_whatsapp');
+select is(has_function_privilege('authenticated', 'public.travar_mensagem_do_whatsapp(uuid, text, text, boolean)', 'execute'), false,
+  'authenticated não executa travar_mensagem_do_whatsapp');
+select is(has_function_privilege('authenticated', 'public.atualizar_previa_se_ultima(uuid, text)', 'execute'), false,
+  'authenticated não executa atualizar_previa_se_ultima');
+select is(has_function_privilege('authenticated',
+  'public.apagar_mensagem_recebida(uuid, text, text, boolean, timestamptz)', 'execute'), false,
+  'authenticated não executa apagar_mensagem_recebida');
+select is(has_function_privilege('authenticated',
+  'public.editar_mensagem_recebida(uuid, text, text, text, boolean, timestamptz)', 'execute'), false,
+  'authenticated não executa editar_mensagem_recebida');
 
 -- ---------------------------------------------------------------------------
 -- Figurinhas favoritas: RLS
@@ -152,17 +221,32 @@ select is((select row(texto, apagada_em)::text from public.mensagens where exter
 insert into public.figurinhas_favoritas (conta_id, midia_path) values
   (:'conta', :'conta' || '/figurinhas/' || repeat('a', 64) || '.webp'),
   (:'conta_u', :'conta_u' || '/figurinhas/' || repeat('b', 64) || '.webp');
+-- Arquivos das favoritas no bucket (policy midias_figurinhas_select).
+insert into storage.objects (bucket_id, name) values
+  ('midias', :'conta' || '/figurinhas/' || repeat('a', 64) || '.webp'),
+  ('midias', :'conta' || '/figurinhas/' || repeat('e', 64) || '.webp'),
+  ('midias', :'conta_u' || '/figurinhas/' || repeat('b', 64) || '.webp');
 select throws_ok(format($$insert into public.figurinhas_favoritas (conta_id, midia_path) values (%L, %L)$$,
   :'conta', :'conta_u' || '/figurinhas/' || repeat('c', 64) || '.webp'), '23514', null, 'caminho precisa ser da própria conta');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000007a2","role":"authenticated"}', true);
 select is((select count(*)::int from public.figurinhas_favoritas), 1, 'atendente (mensagens.ver) vê só as favoritas da conta');
+select is((select count(*)::int from storage.objects where bucket_id = 'midias' and name like '%/figurinhas/%'), 2,
+  'atendente de T lê os arquivos de figurinhas de T');
+select is((select count(*)::int from storage.objects where bucket_id = 'midias' and name like :'conta_u' || '/%'), 0,
+  'atendente de T não lê os arquivos de figurinhas de U');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000007a3","role":"authenticated"}', true);
 select is((select count(*)::int from public.figurinhas_favoritas), 0, 'cargo sem mensagens.ver não vê favoritas');
+select is((select count(*)::int from storage.objects where bucket_id = 'midias' and name like '%/figurinhas/%'), 0,
+  'cargo sem mensagens.ver não lê os arquivos de figurinhas');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000007b1","role":"authenticated"}', true);
 select is((select midia_path from public.figurinhas_favoritas), :'conta_u' || '/figurinhas/' || repeat('b', 64) || '.webp',
   'admin de U vê só a de U');
+select is((select count(*)::int from storage.objects where bucket_id = 'midias' and name like :'conta' || '/%'), 0,
+  'admin de U não lê os arquivos de figurinhas de T');
+select is((select count(*)::int from storage.objects where bucket_id = 'midias' and name like '%/figurinhas/%'), 1,
+  'admin de U lê só o arquivo de figurinha de U');
 select throws_ok(format($$insert into public.figurinhas_favoritas (conta_id, midia_path) values (%L, %L)$$,
   :'conta_u', :'conta_u' || '/figurinhas/' || repeat('d', 64) || '.webp'), '42501', null, 'authenticated não escreve favoritas');
 reset role;

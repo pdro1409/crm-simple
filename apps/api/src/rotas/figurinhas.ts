@@ -137,14 +137,20 @@ export function rotasFigurinhas(deps: Deps): Router {
       await removerMidia(deps, caminho).catch((e) => deps.log.warn('falha ao remover mídia órfã', descreverErro(e)));
     }
     const mensagemId = ok(reg);
+    // dados (animada e hash, para os recentes não repetirem a figurinha) é só complemento: se a gravação falhar,
+    // fica no log e a figurinha é despachada mesmo assim (a mensagem pendente não pode ficar parada).
     const dados = { animada: webpAnimado(bytes), hash: hashFigurinha(bytes) };
-    ok(
-      await deps.supabase
-        .from('mensagens')
-        .update({ dados: dados as unknown as Json })
-        .eq('id', mensagemId)
-        .eq('conta_id', membro.contaId),
-    );
+    try {
+      ok(
+        await deps.supabase
+          .from('mensagens')
+          .update({ dados: dados as unknown as Json })
+          .eq('id', mensagemId)
+          .eq('conta_id', membro.contaId),
+      );
+    } catch (e) {
+      deps.log.warn('falha ao gravar os dados da figurinha enviada', { mensagemId, ...descreverErro(e) });
+    }
     res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId, bytes));
   });
 

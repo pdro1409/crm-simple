@@ -62,13 +62,13 @@ describe('tipos novos da Evolution v2', () => {
     });
   });
 
-  it('vários contatos: lista e texto "A e mais N"; telefone fixo sem waid fica sem número de WhatsApp', () => {
+  it('vários contatos: lista e texto "A e mais N"; telefone sem waid e sem DDI fica sem número', () => {
     const m = mensagem('upsert-contatos');
     expect(m).toMatchObject({ tipo: 'contato', texto: 'Ana Exemplo e mais 1' });
     expect(m.dados).toEqual({
       contatos: [
         { nome: 'Ana Exemplo', telefones: [{ exibicao: '+55 21 98765-0000', numero: '5521987650000', whatsapp: true }] },
-        { nome: 'Bruno Fixo', telefones: [{ exibicao: '(11) 3333-4444', numero: '1133334444', whatsapp: false }] },
+        { nome: 'Bruno Fixo', telefones: [{ exibicao: '(11) 3333-4444', numero: null, whatsapp: false }] },
       ],
     });
   });
@@ -135,7 +135,13 @@ describe('tipos novos da Evolution v2', () => {
     expect(interpretarWebhook(fixture('call-timeout'))).toEqual([
       {
         tipo: 'chamada',
-        chamada: { telefone: '5511987654321', externoId: 'CALL7F3A2B1C0D', video: false, criadoEm: new Date('2026-12-09T17:32:10.000Z') },
+        chamada: {
+          telefone: '5511987654321',
+          externoId: 'CALL7F3A2B1C0D',
+          video: false,
+          criadoEm: new Date('2026-12-09T17:32:10.000Z'),
+          origem: 'evento',
+        },
       },
     ]);
     const base = { id: 'C2', from: '5511987654321@s.whatsapp.net', isVideo: true, date: 1765195200 };
@@ -158,7 +164,7 @@ describe('tipos novos da Evolution v2', () => {
     });
     expect(ev).toEqual({
       tipo: 'chamada',
-      chamada: { telefone: '5511987654321', externoId: 'STUB1', video: true, criadoEm: new Date(1765195200 * 1000) },
+      chamada: { telefone: '5511987654321', externoId: 'STUB1', video: true, criadoEm: new Date(1765195200 * 1000), origem: 'registro' },
     });
   });
 
@@ -174,19 +180,36 @@ describe('tipos novos da Evolution v2', () => {
     ]);
   });
 
-  it('editada: messages.edited com o protocolMessage cru busca só pelo id', () => {
+  it('apagada: messages.delete sem fromMe fica com autor desconhecido', () => {
+    expect(interpretarWebhook({ event: 'messages.delete', data: { remoteJid: '5511987654321@s.whatsapp.net', id: 'X' } })).toEqual([
+      { tipo: 'apagada', alvo: { telefone: '5511987654321', fromMe: null, externoId: 'X' } },
+    ]);
+  });
+
+  it('messages.edited com o protocolMessage cru (sem envelope): autor desconhecido, ignorado com alerta', () => {
+    // A key do protocolMessage é escrita por quem enviou a edição: não diz quem foi.
     expect(interpretarWebhook(fixture('edited'))).toEqual([
-      {
-        tipo: 'editada',
-        alvo: { telefone: null, fromMe: null, externoId: '3EB0ORIGINAL' },
-        texto: 'Quero o azul, não o verde',
-        editadaEm: new Date(1765195260000),
-      },
+      { tipo: 'ignorado', motivo: 'messages.edited sem envelope (editada): autor desconhecido', alertar: true },
     ]);
     // REVOKE também chega como messages.edited (type 0).
     expect(
       interpretarWebhook({ event: 'messages.edited', data: { key: { id: 'X1', fromMe: true, remoteJid: '1@s.whatsapp.net' }, type: 0 } }),
-    ).toEqual([{ tipo: 'apagada', alvo: { telefone: null, fromMe: null, externoId: 'X1' } }]);
+    ).toEqual([{ tipo: 'ignorado', motivo: 'messages.edited sem envelope (apagada): autor desconhecido', alertar: true }]);
+  });
+
+  it('messages.edited com envelope: usa remoteJid e fromMe de fora', () => {
+    const envelope = (fromMe: boolean) => ({
+      event: 'messages.edited',
+      data: {
+        key: { remoteJid: '5511987654321@s.whatsapp.net', id: 'PROTO', fromMe },
+        message: { protocolMessage: { key: { id: 'ORIG', remoteJid: '5511900000000@s.whatsapp.net', fromMe: true }, type: 14, editedMessage: { conversation: 'novo' } } },
+        messageTimestamp: 1765195200,
+      },
+    });
+    expect(interpretarWebhook(envelope(false))).toEqual([
+      { tipo: 'editada', alvo: { telefone: '5511987654321', fromMe: false, externoId: 'ORIG' }, texto: 'novo', editadaEm: new Date(1765195200 * 1000) },
+    ]);
+    expect(interpretarWebhook(envelope(true))).toMatchObject([{ tipo: 'editada', alvo: { telefone: '5511987654321', fromMe: true } }]);
   });
 
   it('editada: upsert com editedMessage.message.protocolMessage (legenda)', () => {
@@ -217,6 +240,18 @@ describe('lerVcard', () => {
     expect(lerVcard('FN:Loja\\, Centro')).toEqual({ nome: 'Loja, Centro', telefones: [] });
     expect(lerVcard('', 'Reserva')).toEqual({ nome: 'Reserva', telefones: [] });
     expect(lerVcard('')).toBeNull();
+  });
+
+  it('TEL sem waid: número só com DDI (+ ou 55 com 12 ou 13 dígitos); sem DDI, só o texto', () => {
+    const tel = (v: string) => lerVcard(`FN:X\nTEL:${v}`)!.telefones[0];
+    expect(tel('+55 11 98765-4321')).toEqual({ exibicao: '+55 11 98765-4321', numero: '5511987654321', whatsapp: false });
+    expect(tel('+1 415 555 0100')).toMatchObject({ numero: '14155550100' });
+    expect(tel('5511987654321')).toMatchObject({ numero: '5511987654321' });
+    expect(tel('551133334444')).toMatchObject({ numero: '551133334444' });
+    expect(tel('(11) 98765-4321')).toEqual({ exibicao: '(11) 98765-4321', numero: null, whatsapp: false });
+    expect(tel('11987654321')).toMatchObject({ numero: null });
+    expect(tel('98765-4321')).toMatchObject({ numero: null });
+    expect(tel('55119876543210')).toMatchObject({ numero: null });
   });
 });
 

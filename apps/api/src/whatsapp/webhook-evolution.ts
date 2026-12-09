@@ -61,9 +61,10 @@ export interface MensagemRecebida {
 }
 
 /**
- * Mensagem do WhatsApp apagada ou editada. O alvo é procurado pelo id nas conversas da conexão; telefone e lado
- * (`fromMe`) restringem a busca quando são confiáveis. No `messages.edited` da Evolution a key é a da mensagem de
- * protocolo crua (relativa a quem enviou), então os dois vão null.
+ * Mensagem do WhatsApp apagada ou editada. Telefone e lado (`fromMe`) dizem quem apagou ou editou e vêm sempre da
+ * key de fora (a do envelope, preenchida pelo servidor do WhatsApp). O banco só aplica se o autor do evento é o
+ * autor da mensagem: o lead (fromMe false) só mexe em mensagem de entrada da conversa dele; o número da conexão
+ * (fromMe true), em mensagem de saída. Autor desconhecido (null) não altera nada (a API registra em log).
  */
 export interface AlvoAlteracao {
   telefone: string | null;
@@ -409,15 +410,19 @@ function interpretarApagadaEvento(d: Obj): EventoWebhook {
   if (!externoId) return { tipo: 'ignorado', motivo: 'messages.delete sem id' };
   const telefone = telefoneDaChave(key);
   if (telefone === 'ignorar') return { tipo: 'ignorado', motivo: 'grupo, status ou broadcast' };
-  return { tipo: 'apagada', alvo: { telefone, fromMe: key.fromMe === true, externoId } };
+  const fromMe = typeof key.fromMe === 'boolean' ? key.fromMe : null;
+  return { tipo: 'apagada', alvo: { telefone, fromMe, externoId } };
 }
 
 /**
- * Evento `messages.edited` da Evolution: o protocolMessage cru ({ key, type, editedMessage, timestampMs }). A
- * Evolution manda por aqui qualquer protocolMessage, inclusive o REVOKE (type 0), que vira 'apagada' (o
- * `messages.delete` da mesma ação é idempotente). A key é a da mensagem alterada, relativa a quem enviou: telefone
- * e lado ficam de fora e a busca vai só pelo id, nas conversas da conexão. Também aceita a mensagem inteira
- * ({ key, message: { protocolMessage } }), tratada como no upsert.
+ * Evento `messages.edited` da Evolution. Com a mensagem inteira ({ key, message: { protocolMessage } }), a key de
+ * fora diz quem editou ou apagou (remoteJid e fromMe, como no upsert) e o evento segue.
+ *
+ * Sem envelope, chega só o protocolMessage cru ({ key, type, editedMessage, timestampMs }). A key dele é a da
+ * mensagem alterada escrita por QUEM ENVIOU a edição, na perspectiva dele (remoteJid é o outro lado e fromMe é
+ * sempre true), e o remetente escreve o que quiser nela: um lead pode mandar { remoteJid: o próprio número,
+ * fromMe: true } e se passar pelo celular da empresa. Não identifica o autor, então o evento é ignorado com log.
+ * A mesma ação chega também no messages.upsert (com o envelope), que é o caminho que aplica.
  */
 function interpretarEditadaEvento(d: Obj): EventoWebhook {
   if (d.message) {
@@ -425,7 +430,9 @@ function interpretarEditadaEvento(d: Obj): EventoWebhook {
     return ev.tipo === 'editada' || ev.tipo === 'apagada' ? ev : { tipo: 'ignorado', motivo: 'messages.edited sem edição' };
   }
   const ev = interpretarProtocolo(d, null, null, lerData(d.timestampMs));
-  return ev ?? { tipo: 'ignorado', motivo: `protocolo ${String(d.type ?? 'vazio')}` };
+  if (!ev) return { tipo: 'ignorado', motivo: `protocolo ${String(d.type ?? 'vazio')}` };
+  if (ev.tipo !== 'editada' && ev.tipo !== 'apagada') return ev;
+  return { tipo: 'ignorado', motivo: `messages.edited sem envelope (${ev.tipo}): autor desconhecido`, alertar: true };
 }
 
 const LIMITE_PREVIA_CITACAO = 140;

@@ -14,8 +14,23 @@
 --   * previa_mensagem e previa_citacao: rótulos dos tipos novos.
 --   * figurinhas_favoritas: estrela compartilhada pela equipe. Leitura por RLS (conta e mensagens.ver); escrita
 --     só pela API. A policy de storage do caminho {conta}/figurinhas/ fica em 20261209130717_tipos_mensagem_storage.sql.
--- Locks antes de qualquer DDL, na ordem em que a aplicação trava (leads → conversas → mensagens); contas e auth.users
--- entram pelas FKs da tabela nova. Se abortar por lock_timeout ou deadlock, nada fica pela metade: basta reaplicar.
+-- Travas (para não bloquear a leitura de mensagens durante uma varredura):
+--   * O índice novo é criado ANTES, numa transação própria: "create index" pega só share em mensagens (a leitura
+--     segue; a escrita espera a varredura). "if not exists": se o resto abortar, reaplicar não falha aqui.
+--   * As colunas novas entram sem varredura (nulas, sem default) e os checks entram "not valid" (sem varredura);
+--     o "validate constraint", que varre a tabela, fica em 20261209134413_tipos_mensagem_validar.sql, depois de
+--     soltar o access exclusive (share update exclusive: não bloqueia leitura nem escrita). Linhas novas já são
+--     conferidas pelos checks desde aqui.
+--   * Na transação principal, locks antes de qualquer DDL, na ordem em que a aplicação trava (leads → conversas →
+--     mensagens); contas e auth.users entram pelas FKs da tabela nova. Se abortar por lock_timeout ou deadlock,
+--     nada dela fica pela metade: basta reaplicar.
+begin;
+set local lock_timeout = '5s';
+-- Recentes de figurinhas (aba Figurinhas): as últimas da conta.
+create index if not exists mensagens_figurinhas_idx on public.mensagens (conta_id, criado_em desc)
+  where tipo = 'figurinha' and midia_path is not null;
+commit;
+
 begin;
 set local lock_timeout = '5s';
 lock table public.leads, public.conversas in share row exclusive mode;
@@ -24,19 +39,17 @@ lock table public.contas in share row exclusive mode;
 lock table auth.users in share row exclusive mode;
 
 -- ---------------------------------------------------------------------------
--- Colunas
+-- Colunas (checks "not valid": validados na migration seguinte, fora do access exclusive)
 -- ---------------------------------------------------------------------------
 alter table public.mensagens
-  add column dados jsonb
-    constraint mensagens_dados_valido check (dados is null or (jsonb_typeof(dados) = 'object' and octet_length(dados::text) <= 16384)),
+  add column dados jsonb,
   add column apagada_em timestamptz,
   add column editada_em timestamptz,
-  add column texto_anterior text
-    constraint mensagens_texto_anterior_tamanho check (texto_anterior is null or char_length(texto_anterior) <= 10000);
-
--- Recentes de figurinhas (aba Figurinhas): as últimas da conta.
-create index mensagens_figurinhas_idx on public.mensagens (conta_id, criado_em desc)
-  where tipo = 'figurinha' and midia_path is not null;
+  add column texto_anterior text,
+  add constraint mensagens_dados_valido
+    check (dados is null or (jsonb_typeof(dados) = 'object' and octet_length(dados::text) <= 16384)) not valid,
+  add constraint mensagens_texto_anterior_tamanho
+    check (texto_anterior is null or char_length(texto_anterior) <= 10000) not valid;
 
 -- ---------------------------------------------------------------------------
 -- Prévias
@@ -295,9 +308,11 @@ grant execute on function public.registrar_mensagem_recebida(
 -- novo sempre entra no funil, e essa regra só vive em registrar_mensagem_recebida); a conversa do lead com a
 -- conexão é criada se faltar (criar conversa não move o lead). Não reentra de ganho/perdido e não gera evento de
 -- automação (o trigger ignora 'chamada').
--- Idempotente pelo externo_id (id da chamada) e, como o mesmo toque pode chegar pelo evento `call` e por uma
--- mensagem de registro de chamada com outro id, uma chamada do mesmo tipo a até 2 minutos na conversa também conta
--- como repetida. Trava na mesma ordem de registrar_mensagem_recebida (advisory → lead → conversa).
+-- Idempotente pelo externo_id (id da chamada). p_origem diz de onde veio: 'evento' (evento `call`) ou 'registro'
+-- (messageStubType 40/41 no messages.upsert), e fica em dados.origem. O mesmo toque pode chegar pelas duas origens
+-- com ids diferentes: só entre origens DIFERENTES uma chamada do mesmo tipo (voz/vídeo) a até 2 minutos conta como
+-- repetida. Duas chamadas da mesma origem com ids diferentes são duas chamadas (duas não lidas).
+-- Trava na mesma ordem de registrar_mensagem_recebida (advisory → lead → conversa).
 -- Retorna a mensagem (null quando ignorada) e se era repetida.
 -- ---------------------------------------------------------------------------
 create or replace function public.registrar_chamada_perdida(
@@ -305,7 +320,8 @@ create or replace function public.registrar_chamada_perdida(
   p_telefone text,
   p_externo_id text,
   p_video boolean default false,
-  p_criado_em timestamptz default now()
+  p_criado_em timestamptz default now(),
+  p_origem text default 'evento'
 )
 returns table (mensagem_id uuid, conversa_id uuid, lead_id uuid, duplicada boolean)
 language plpgsql security definer set search_path = ''
@@ -319,7 +335,11 @@ declare
   v_criado timestamptz;
   v_ultima timestamptz;
   v_video boolean := coalesce(p_video, false);
+  v_origem text := coalesce(p_origem, 'evento');
 begin
+  if v_origem not in ('evento', 'registro') then
+    raise exception 'origem_invalida' using errcode = '22023';
+  end if;
   v_criado := case
     when p_criado_em is null then clock_timestamp()
     when abs(extract(epoch from (clock_timestamp() - p_criado_em))) < 120 then clock_timestamp()
@@ -347,7 +367,8 @@ begin
      and m.tipo = 'chamada'
      and (
        (p_externo_id is not null and m.externo_id = p_externo_id)
-       or (coalesce((m.dados ->> 'video')::boolean, false) = v_video
+       or (m.dados ->> 'origem' is distinct from v_origem
+           and coalesce((m.dados ->> 'video')::boolean, false) = v_video
            and m.criado_em between v_criado - interval '2 minutes' and v_criado + interval '2 minutes')
      )
    limit 1;
@@ -365,7 +386,7 @@ begin
 
   insert into public.mensagens (conta_id, conversa_id, direcao, origem, tipo, texto, status, externo_id, criado_em, dados)
   values (v_conexao.conta_id, v_conversa, 'entrada', 'lead', 'chamada', null, 'recebida', p_externo_id, v_criado,
-          jsonb_build_object('video', v_video))
+          jsonb_build_object('video', v_video, 'origem', v_origem))
   returning id into v_msg;
 
   select c.ultima_mensagem_em into v_ultima from public.conversas c where c.id = v_conversa;
@@ -390,11 +411,14 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- Apagada e editada pelo WhatsApp: só alteram a mensagem existente (nada de não lida, som, funil ou automação).
--- A mensagem é procurada pelo externo_id nas conversas da conexão (o id do WhatsApp é único). Telefone e lado
--- restringem a busca quando vêm (null = não restringe): o lead só apaga ou edita o que ele mandou (fromMe false →
--- entrada); o celular da empresa, o que saiu (fromMe true → saída). O messages.edited da Evolution traz a key crua,
--- relativa a quem enviou, e chega sem os dois.
--- Retorno: 'ok', 'sem_mudanca' (repetição do webhook, tipo que não se edita) ou 'nao_encontrada' (fora do CRM).
+-- Só o autor da mensagem apaga ou edita. O autor do evento vem da key de fora da mensagem de protocolo (definida
+-- pelo servidor do WhatsApp, não pelo conteúdo que o remetente escreve):
+--   * fromMe false (o lead): só mensagem 'entrada' da conversa do telefone dele com a conexão. Sem telefone, recusa.
+--   * fromMe true (o celular da empresa): só mensagem 'saida' (da conversa do telefone, quando vem).
+--   * fromMe null (autor desconhecido): recusa ('autor_desconhecido'; a API registra em log).
+-- A mensagem é procurada pelo externo_id nas conversas da conexão.
+-- Retorno: 'ok', 'sem_mudanca' (repetição do webhook, tipo que não se edita), 'nao_encontrada' (fora do CRM, de
+-- outra conversa ou de outro autor) ou 'autor_desconhecido'.
 -- ---------------------------------------------------------------------------
 create or replace function public.mensagem_do_whatsapp(
   p_conexao_id uuid,
@@ -411,8 +435,10 @@ as $$
     join public.conversas c on c.id = m.conversa_id and c.conexao_id = x.id
     join public.leads l on l.id = c.lead_id
    where x.id = p_conexao_id
+     and p_from_me is not null
+     and (p_from_me or p_telefone is not null)
      and (p_telefone is null or l.telefone = p_telefone)
-     and (p_from_me is null or m.direcao = case when p_from_me then 'saida' else 'entrada' end::public.mensagem_direcao)
+     and m.direcao = case when p_from_me then 'saida' else 'entrada' end::public.mensagem_direcao
    order by m.criado_em desc
    limit 1;
 $$;
@@ -491,6 +517,9 @@ begin
   if not exists (select 1 from public.conexoes where id = p_conexao_id) then
     raise exception 'conexao_inexistente' using errcode = 'P0002';
   end if;
+  if p_from_me is null or (not p_from_me and p_telefone is null) then
+    return 'autor_desconhecido';
+  end if;
   v_id := public.travar_mensagem_do_whatsapp(p_conexao_id, p_externo_id, p_telefone, p_from_me);
   if v_id is null then
     return 'nao_encontrada';
@@ -508,6 +537,8 @@ $$;
 
 -- Edição: o texto (ou a legenda) novo entra em texto; o de antes vai para texto_anterior. Só texto e legendas de
 -- imagem, vídeo e documento se editam no WhatsApp. Mensagem já apagada não muda.
+-- Mensagem de saída assinada editada no celular: o texto chega com o prefixo "*{assinatura}:*\n" (texto_assinado),
+-- e o banco guarda o texto sem ele (como no envio).
 create or replace function public.editar_mensagem_recebida(
   p_conexao_id uuid,
   p_externo_id text,
@@ -523,12 +554,16 @@ declare
   v_id uuid;
   v_msg public.mensagens%rowtype;
   v_texto text := left(p_texto, 10000);
+  v_prefixo text;
 begin
   if v_texto is null or length(trim(v_texto)) = 0 then
     raise exception 'texto_invalido' using errcode = '22023';
   end if;
   if not exists (select 1 from public.conexoes where id = p_conexao_id) then
     raise exception 'conexao_inexistente' using errcode = 'P0002';
+  end if;
+  if p_from_me is null or (not p_from_me and p_telefone is null) then
+    return 'autor_desconhecido';
   end if;
   v_id := public.travar_mensagem_do_whatsapp(p_conexao_id, p_externo_id, p_telefone, p_from_me);
   if v_id is null then
@@ -538,11 +573,20 @@ begin
   if v_msg.tipo not in ('texto', 'imagem', 'video', 'documento') or v_msg.apagada_em is not null then
     return 'sem_mudanca';
   end if;
+  if v_msg.direcao = 'saida' and v_msg.assinatura is not null then
+    v_prefixo := public.texto_assinado(v_msg.assinatura, null);
+    if v_texto = v_prefixo then
+      -- Legenda apagada, ficou só a assinatura. Texto sem conteúdo não existe: mantém o que está.
+      v_texto := case when v_msg.tipo = 'texto' then v_msg.texto else null end;
+    elsif left(v_texto, length(v_prefixo) + 1) = v_prefixo || chr(10) then
+      v_texto := substr(v_texto, length(v_prefixo) + 2);
+    end if;
+  end if;
   if v_msg.texto is not distinct from v_texto then
     return 'sem_mudanca';
   end if;
   update public.mensagens
-     set texto_anterior = v_msg.texto,
+     set texto_anterior = left(v_msg.texto, 10000),
          texto = v_texto,
          editada_em = coalesce(p_editada_em, now())
    where id = v_id;
@@ -551,7 +595,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.registrar_chamada_perdida(uuid, text, text, boolean, timestamptz)
+revoke execute on function public.registrar_chamada_perdida(uuid, text, text, boolean, timestamptz, text)
   from public, anon, authenticated;
 revoke execute on function public.mensagem_do_whatsapp(uuid, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.travar_mensagem_do_whatsapp(uuid, text, text, boolean) from public, anon, authenticated;
@@ -560,7 +604,7 @@ revoke execute on function public.apagar_mensagem_recebida(uuid, text, text, boo
   from public, anon, authenticated;
 revoke execute on function public.editar_mensagem_recebida(uuid, text, text, text, boolean, timestamptz)
   from public, anon, authenticated;
-grant execute on function public.registrar_chamada_perdida(uuid, text, text, boolean, timestamptz) to service_role;
+grant execute on function public.registrar_chamada_perdida(uuid, text, text, boolean, timestamptz, text) to service_role;
 grant execute on function public.mensagem_do_whatsapp(uuid, text, text, boolean) to service_role;
 grant execute on function public.travar_mensagem_do_whatsapp(uuid, text, text, boolean) to service_role;
 grant execute on function public.atualizar_previa_se_ultima(uuid, text) to service_role;

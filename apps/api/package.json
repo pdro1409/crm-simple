@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "criar-conta": "tsx --env-file-if-exists=.env src/scripts/criar-conta.ts"
+    "criar-conta": "tsx --env-file-if-exists=.env src/scripts/criar-conta.ts",
+    "reaplicar-webhooks": "tsx --env-file-if-exists=.env src/scripts/reaplicar-webhooks.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

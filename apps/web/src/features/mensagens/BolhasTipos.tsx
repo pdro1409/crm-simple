@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { ExternalLink, ListChecks, MapPin, MessageCirclePlus, Radio, UserRound } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatarTelefone, horaCurta } from '@/lib/formato'
@@ -19,11 +20,30 @@ import { useMidia } from './use-midia'
  * de sistema da chamada perdida. A moldura (reações, responder, autoria, citação, hora) continua na `Bolha`.
  */
 
-/** Figurinha: 160 px, sem fundo de bolha (como no WhatsApp). WebP animado anima sozinho no `<img>`. */
+/** Tempo em que uma figurinha sem arquivo ainda pode estar chegando (download da mídia ou envio). */
+export const ESPERA_FIGURINHA_MS = 2 * 60_000
+
+/** A mensagem tem menos de `ms` (por `criado_em`)? Vira false sozinho quando o prazo passa. */
+function useRecente(criadoEm: string, ms: number): boolean {
+  const limite = new Date(criadoEm).getTime() + ms
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setTimeout(() => setAgora(Date.now()), Math.max(0, limite - Date.now()))
+    return () => clearTimeout(t)
+  }, [limite])
+  return agora < limite
+}
+
+/**
+ * Figurinha: 160 px, sem fundo de bolha (como no WhatsApp). WebP animado anima sozinho no `<img>`. Sem arquivo
+ * ainda: o skeleton só nos primeiros 2 minutos (a mídia pode estar chegando); depois, "Figurinha indisponível".
+ */
 export function ConteudoFigurinha({ m }: { m: MensagemVista }) {
+  const recente = useRecente(m.criado_em, ESPERA_FIGURINHA_MS)
   if (m.local?.urlLocal) return <ImagemFigurinha src={m.local.urlLocal} />
   if (!m.midia_path) {
-    return m.status === 'pendente' || m.status === 'falhou' || m.direcao === 'entrada' ? (
+    const podeChegar = m.status === 'pendente' || m.status === 'falhou' || m.direcao === 'entrada'
+    return podeChegar && recente ? (
       <Skeleton className="size-40 rounded-ui" aria-label="Carregando figurinha" />
     ) : (
       <IndisponivelFigurinha />

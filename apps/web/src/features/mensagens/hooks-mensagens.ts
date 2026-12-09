@@ -253,6 +253,15 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
           ...citacao,
         })
   const tempId = temp.id
+  // URL local da figurinha otimista: liberada quando a bolha temporária é trocada pela linha real ou descartada
+  // (reenvio cria outra). Na falha fica, para a bolha seguir mostrando a figurinha.
+  const urlLocal = temp.local?.urlLocal
+  let urlLiberada = false
+  const liberarUrlLocal = () => {
+    if (!urlLocal || urlLiberada || typeof URL.revokeObjectURL !== 'function') return
+    urlLiberada = true
+    URL.revokeObjectURL(urlLocal)
+  }
   qc.setQueryData<CacheMensagens>(chave(conversaId), (d) => inserirNoTopo(d, temp))
   postarEnvio(conversaId, vars).then(
     (resposta) => {
@@ -261,10 +270,13 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
       } else {
         void qc.invalidateQueries({ queryKey: chave(conversaId) })
       }
+      liberarUrlLocal()
       void qc.invalidateQueries({ queryKey: ['conversas'] })
       void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
     },
     (erro: unknown) => {
+      // A bolha já foi trocada (INSERT do Realtime antes do erro): a URL local não é mais mostrada.
+      if (!existe(qc.getQueryData<CacheMensagens>(chave(conversaId)), tempId)) liberarUrlLocal()
       qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>
         d && existe(d, tempId)
           ? substituir(d, tempId, (m) => ({
@@ -275,6 +287,7 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
                 erro: mensagemDeErro(erro),
                 reenviar: () => {
                   qc.setQueryData<CacheMensagens>(chave(conversaId), (x) => (x ? substituir(x, tempId, () => null) : x))
+                  liberarUrlLocal()
                   enviarMensagem(qc, conversaId, vars)
                 },
               },

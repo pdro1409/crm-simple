@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
+import { criarSupabaseAdmin, type Supabase } from '../src/db/cliente.js';
 import { LIMITE_FIGURINHA_BYTES } from '../src/figurinha.js';
+import type { Logger } from '../src/log.js';
 import { Ambiente, mensagemTexto } from './ambiente.js';
 
 const NUMERO = '5511987654321';
@@ -17,6 +19,71 @@ const upsert = (message: Record<string, unknown>, extra: Record<string, unknown>
     ...extra,
   },
 });
+
+/** Edição ou apagamento pelo messages.upsert: a key de fora diz quem fez; a de dentro, qual mensagem. */
+const protocolo = (
+  quem: { numero: string; fromMe: boolean },
+  alvoId: string,
+  conteudo: { texto: string } | 'apagar',
+) => ({
+  event: 'messages.upsert',
+  data: {
+    key: { remoteJid: `${quem.numero}@s.whatsapp.net`, fromMe: quem.fromMe, id: `PROTO-${randomUUID()}` },
+    message: {
+      protocolMessage:
+        conteudo === 'apagar'
+          ? { key: { id: alvoId, remoteJid: '5511900000000@s.whatsapp.net', fromMe: true }, type: 'REVOKE' }
+          : { key: { id: alvoId, remoteJid: '5511900000000@s.whatsapp.net', fromMe: true }, type: 14, editedMessage: { conversation: conteudo.texto } },
+    },
+    messageType: 'protocolMessage',
+    messageTimestamp: Math.floor(Date.now() / 1000),
+  },
+});
+
+/** Logger que guarda as mensagens (para conferir o que foi registrado). */
+function logEspiao() {
+  const linhas: { nivel: string; msg: string }[] = [];
+  const log: Logger = {
+    info: (msg) => linhas.push({ nivel: 'info', msg }),
+    warn: (msg) => linhas.push({ nivel: 'warn', msg }),
+    error: (msg) => linhas.push({ nivel: 'error', msg }),
+  };
+  return { log, linhas };
+}
+
+/** Cliente admin em que o update de `dados` em mensagens falha (o resto passa direto). */
+function comFalhaAoGravarDados(): Supabase {
+  const real = criarSupabaseAdmin(inject('supabaseUrl'), inject('supabaseServiceKey'));
+  const falha = {
+    eq() {
+      return falha;
+    },
+    then(resolver: (r: unknown) => void) {
+      resolver({ data: null, error: { code: 'XX000', message: 'falha simulada' } });
+    },
+  };
+  return new Proxy(real, {
+    get(alvo, prop, receptor) {
+      if (prop !== 'from') {
+        const v = Reflect.get(alvo, prop, receptor);
+        return typeof v === 'function' ? v.bind(alvo) : v;
+      }
+      return (tabela: string) => {
+        const q = alvo.from(tabela as never);
+        if (tabela !== 'mensagens') return q;
+        return new Proxy(q, {
+          get(t, p, r) {
+            if (p === 'update') {
+              return (valores: Record<string, unknown>) => ('dados' in valores ? falha : (t as { update: (v: unknown) => unknown }).update(valores));
+            }
+            const v = Reflect.get(t, p, r);
+            return typeof v === 'function' ? v.bind(t) : v;
+          },
+        });
+      };
+    },
+  });
+}
 
 /** WebP de verdade (o hash e a leitura do cabeçalho precisam de bytes válidos). */
 async function webp(cor = '#ff0000'): Promise<Buffer> {
@@ -140,7 +207,7 @@ describe('tipos de mensagem novos', () => {
 
     const conversa = await conversaDe(contaId);
     const { data: chamadas } = await amb.admin.from('mensagens').select('tipo, origem, direcao, dados').eq('tipo', 'chamada').eq('conta_id', contaId);
-    expect(chamadas).toEqual([{ tipo: 'chamada', origem: 'lead', direcao: 'entrada', dados: { video: true } }]);
+    expect(chamadas).toEqual([{ tipo: 'chamada', origem: 'lead', direcao: 'entrada', dados: { video: true, origem: 'evento' } }]);
     expect(conversa.nao_lidas).toBe(2);
     expect(await previa(conversa.id)).toBe('📞 Chamada perdida');
     const { data: depois } = await amb.admin.from('leads').select('etapa_id').eq('id', lead!.id).single();
@@ -150,6 +217,23 @@ describe('tipos de mensagem novos', () => {
       .select('id', { count: 'exact', head: true })
       .eq('conta_id', contaId);
     expect(eventosDepois).toBe(eventosAntes);
+  });
+
+  it('duas chamadas com ids diferentes em 1 minuto: dois registros e duas não lidas', async () => {
+    const { contaId, webhook } = await cenario();
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
+    const conversa = await conversaDe(contaId);
+    await amb.admin.from('conversas').update({ nao_lidas: 0 }).eq('id', conversa.id);
+    const agora = Date.now();
+    const chamada = (id: string, em: number) => ({
+      event: 'call',
+      data: { id, from: jid, status: 'timeout', isVideo: false, isGroup: false, date: new Date(em).toISOString() },
+    });
+    await amb.webhook(webhook, chamada('CALL-A', agora));
+    await amb.webhook(webhook, chamada('CALL-B', agora + 60_000));
+    const { data: chamadas } = await amb.admin.from('mensagens').select('externo_id').eq('conta_id', contaId).eq('tipo', 'chamada');
+    expect(chamadas!.map((c) => c.externo_id).sort()).toEqual(['CALL-A', 'CALL-B']);
+    expect((await conversaDe(contaId)).nao_lidas).toBe(2);
   });
 
   it('chamada de número que ainda não é lead é ignorada (não cria lead)', async () => {
@@ -186,10 +270,7 @@ describe('tipos de mensagem novos', () => {
     const conversa = await conversaDe(contaId);
     await amb.admin.from('conversas').update({ nao_lidas: 0 }).eq('id', conversa.id);
 
-    const edicao = {
-      event: 'messages.edited',
-      data: { key: { id: 'ORIG-2', remoteJid: '5511900000000@s.whatsapp.net', fromMe: true }, type: 'MESSAGE_EDIT', editedMessage: { conversation: 'quero o azul' } },
-    };
+    const edicao = protocolo({ numero: NUMERO, fromMe: false }, 'ORIG-2', { texto: 'quero o azul' });
     await amb.webhook(webhook, edicao);
     await amb.webhook(webhook, edicao);
     const { data: msg } = await amb.admin.from('mensagens').select('texto, texto_anterior, editada_em').eq('externo_id', 'ORIG-2').single();
@@ -213,6 +294,74 @@ describe('tipos de mensagem novos', () => {
     expect([r1.status, r2.status]).toEqual([200, 200]);
     const { data: msg } = await amb.admin.from('mensagens').select('texto, apagada_em, editada_em').eq('externo_id', 'ORIG-B').single();
     expect(msg).toEqual({ texto: 'da conta B', apagada_em: null, editada_em: null });
+  });
+
+  it('lead não edita nem apaga mensagem de saída, nem mensagem de outra conversa da mesma conexão', async () => {
+    const { admin, contaId, webhook } = await cenario();
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
+    await amb.webhook(webhook, mensagemTexto('5511911112222', 'do outro lead', { id: 'OUTRO-1' }));
+    const { data: minha } = await amb.admin.from('conversas').select('id').eq('conta_id', contaId).eq('lead_id',
+      (await amb.admin.from('leads').select('id').eq('conta_id', contaId).eq('telefone', NUMERO).single()).data!.id).single();
+    const enviada = await amb.api(admin).post(`/api/conversas/${minha!.id}/mensagens`).send({ texto: 'resposta do atendente' });
+    expect(enviada.status).toBe(201);
+    const saidaId = enviada.body.externo_id as string;
+
+    const lead = { numero: NUMERO, fromMe: false };
+    const tentativas = [
+      protocolo(lead, saidaId, { texto: 'invadido' }),
+      protocolo(lead, saidaId, 'apagar'),
+      protocolo(lead, 'OUTRO-1', { texto: 'invadido' }),
+      protocolo(lead, 'OUTRO-1', 'apagar'),
+      { event: 'messages.delete', data: { remoteJid: jid, fromMe: false, id: saidaId } },
+      { event: 'messages.delete', data: { remoteJid: jid, fromMe: false, id: 'OUTRO-1' } },
+      // protocolMessage cru, com a key forjada como se fosse do celular da empresa.
+      { event: 'messages.edited', data: { key: { id: saidaId, remoteJid: jid, fromMe: true }, type: 14, editedMessage: { conversation: 'invadido' } } },
+    ];
+    for (const t of tentativas) expect((await amb.webhook(webhook, t)).status).toBe(200);
+
+    const { data: msgs } = await amb.admin
+      .from('mensagens')
+      .select('externo_id, texto, apagada_em, editada_em')
+      .in('externo_id', [saidaId, 'OUTRO-1'])
+      .order('externo_id');
+    expect(msgs!.map(({ externo_id, ...r }) => [externo_id, r])).toEqual(
+      expect.arrayContaining([
+        [saidaId, { texto: 'resposta do atendente', apagada_em: null, editada_em: null }],
+        ['OUTRO-1', { texto: 'do outro lead', apagada_em: null, editada_em: null }],
+      ]),
+    );
+    expect(msgs).toHaveLength(2);
+  });
+
+  it('messages.edited sem envelope (autor desconhecido) não altera nada e fica no log', async () => {
+    const { log, linhas } = logEspiao();
+    amb = new Ambiente({ log });
+    const { contaId, webhook } = await cenario();
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'quero o verde', { id: 'ORIG-3' }));
+    const cru = {
+      event: 'messages.edited',
+      data: { key: { id: 'ORIG-3', remoteJid: '5511900000000@s.whatsapp.net', fromMe: true }, type: 'MESSAGE_EDIT', editedMessage: { conversation: 'x' } },
+    };
+    expect((await amb.webhook(webhook, cru)).status).toBe(200);
+    const { data: msg } = await amb.admin.from('mensagens').select('texto, editada_em').eq('conta_id', contaId).eq('externo_id', 'ORIG-3').single();
+    expect(msg).toEqual({ texto: 'quero o verde', editada_em: null });
+    expect(linhas).toContainEqual({ nivel: 'warn', msg: 'mensagem do webhook ignorada' });
+  });
+
+  it('celular edita mensagem assinada: o texto é gravado sem o prefixo da assinatura', async () => {
+    const { admin, contaId, webhook } = await cenario();
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
+    const conversa = await conversaDe(contaId);
+    const enviada = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'preço é 10', assinar: true });
+    expect(enviada.status).toBe(201);
+    const assinatura = enviada.body.assinatura as string;
+    expect(assinatura).toBeTruthy();
+    expect(amb.fake.enviosTexto.at(-1)!.texto).toBe(`*${assinatura}:*\npreço é 10`);
+
+    await amb.webhook(webhook, protocolo({ numero: NUMERO, fromMe: true }, enviada.body.externo_id, { texto: `*${assinatura}:*\npreço é 12` }));
+    const { data: msg } = await amb.admin.from('mensagens').select('texto, texto_anterior, editada_em').eq('id', enviada.body.id).single();
+    expect(msg).toMatchObject({ texto: 'preço é 12', texto_anterior: 'preço é 10' });
+    expect(msg!.editada_em).toBeTruthy();
   });
 
   describe('envio de figurinha', () => {
@@ -240,6 +389,21 @@ describe('tipos de mensagem novos', () => {
       expect(await sharp(enviada).metadata()).toMatchObject({ format: 'webp', width: 512, height: 512 });
       const { data: msg } = await amb.admin.from('mensagens').select('dados').eq('id', r.body.id).single();
       expect(msg!.dados).toMatchObject({ animada: false, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    });
+
+    it('falha ao gravar os dados da figurinha: registra em log e despacha mesmo assim', async () => {
+      const { log, linhas } = logEspiao();
+      amb = new Ambiente({ log, supabase: comFalhaAoGravarDados() });
+      const { admin, conversa } = await comConversa();
+      const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#123456' } }).png().toBuffer();
+      const r = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/figurinha`)
+        .attach('arquivo', png, { filename: 'a.png', contentType: 'image/png' });
+      expect(r.status).toBe(201);
+      expect(r.body).toMatchObject({ tipo: 'figurinha', status: 'enviada' });
+      expect(amb.fake.enviosFigurinha).toHaveLength(1);
+      expect(linhas).toContainEqual({ nivel: 'warn', msg: 'falha ao gravar os dados da figurinha enviada' });
     });
 
     it('arquivo inválido (GIF) → 422; maior que 5 MB → 413', async () => {

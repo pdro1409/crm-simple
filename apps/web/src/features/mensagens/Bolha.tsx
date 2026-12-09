@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -180,8 +180,19 @@ function ConteudoMidia({ m, autor }: { m: MensagemVista; autor?: AutorAudio }) {
   }
 }
 
-/** Hora, origem, "editada" (com o texto anterior no tooltip) e tique no canto da bolha. */
-function Meta({ m, saida }: { m: MensagemVista; saida: boolean }) {
+/**
+ * Hora, origem, "editada" e tique no canto da bolha. Com o texto anterior guardado, "editada" é um botão que
+ * expande e recolhe o texto de antes (como o "Ver original" da apagada); no toque o alvo tem 44 px.
+ */
+function Meta({
+  m,
+  saida,
+  anterior,
+}: {
+  m: MensagemVista
+  saida: boolean
+  anterior?: { aberto: boolean; alternar: () => void; id: string }
+}) {
   const editada = Boolean(m.editada_em) && !m.apagada_em
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-bolha-meta">
@@ -191,14 +202,22 @@ function Meta({ m, saida }: { m: MensagemVista; saida: boolean }) {
           <span className="sr-only">pelo celular</span>
         </span>
       ) : null}
-      {editada ? (
-        <span
-          className="italic"
-          title={m.texto_anterior ? `Antes: ${m.texto_anterior}` : 'Mensagem editada'}
+      {editada && m.texto_anterior && anterior ? (
+        <button
+          type="button"
+          onClick={anterior.alternar}
+          aria-expanded={anterior.aberto}
+          aria-controls={anterior.id}
+          aria-label={anterior.aberto ? 'Mensagem editada. Ocultar o texto anterior' : 'Mensagem editada. Ver o texto anterior'}
+          title={anterior.aberto ? 'Ocultar o texto anterior' : 'Ver o texto anterior'}
           data-testid="editada"
+          className="relative rounded-[4px] italic underline decoration-dotted underline-offset-2 hover:text-texto-2 focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:after:absolute pointer-coarse:after:left-1/2 pointer-coarse:after:top-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
         >
           editada
-          {m.texto_anterior ? <span className="sr-only">. Antes: {m.texto_anterior}</span> : null}
+        </button>
+      ) : editada ? (
+        <span className="italic" title="Mensagem editada" data-testid="editada">
+          editada
         </span>
       ) : null}
       <time dateTime={m.criado_em}>{horaCurta(m.criado_em)}</time>
@@ -297,6 +316,9 @@ export function Bolha({
   const erro = m.local?.erro ?? m.erro
   const apagada = Boolean(m.apagada_em)
   const [verOriginal, setVerOriginal] = useState(false)
+  const [verAnterior, setVerAnterior] = useState(false)
+  const idAnterior = useId()
+  const mostraAnterior = verAnterior && Boolean(m.editada_em && m.texto_anterior) && !apagada
   const figurinha = m.tipo === 'figurinha'
   const ehMidia = TIPOS_MIDIA.has(m.tipo)
   const ehCartao = TIPOS_CARTAO.has(m.tipo)
@@ -420,11 +442,28 @@ export function Bolha({
         !apagada && midiaSemTexto && (m.tipo === 'imagem' || m.tipo === 'video') && 'rounded-full bg-bolha-entrada/85 px-1.5 py-0.5',
         !apagada && midiaSemTexto && m.tipo !== 'imagem' && m.tipo !== 'video' && 'static mt-0.5 flex justify-end px-1',
         apagada && verOriginal && 'static mt-0.5 flex justify-end px-1',
+        mostraAnterior && 'static mt-0.5 flex justify-end px-1',
       )}
     >
-      <Meta m={m} saida={saida} />
+      <Meta
+        m={m}
+        saida={saida}
+        anterior={{ aberto: mostraAnterior, alternar: () => setVerAnterior((v) => !v), id: idAnterior }}
+      />
     </span>
   )
+
+  /** Editada no celular: o texto de antes, expandido pelo botão "editada". */
+  const textoAnterior = mostraAnterior ? (
+    <div
+      id={idAnterior}
+      className="mt-1 rounded-[6px] border border-dashed border-borda-forte px-1.5 py-1"
+      data-testid="texto-anterior"
+    >
+      <span className="block text-[11px] font-medium text-texto-3">Antes da edição</span>
+      <p className="whitespace-pre-wrap break-words text-[13px] text-texto-2">{m.texto_anterior}</p>
+    </div>
+  ) : null
 
   return (
     <div
@@ -476,6 +515,7 @@ export function Bolha({
           >
             {autoria && saida && !semFundo ? <AutorBolha autor={autoria} midia={ehMidia || ehCartao} /> : null}
             {apagada ? conteudoApagada() : conteudo()}
+            {textoAnterior}
             {meta}
             {podeReagir && aoReagir ? (
               <BotaoReagir saida={saida} atual={reacoes?.usuario?.emoji} desabilitado={semIdWhatsApp} aoReagir={aoReagir} />

@@ -12,13 +12,16 @@ import { normalizarTelefone } from '../telefone.js';
  *     No código da Evolution (main, 2026-12) o `data` é um objeto (`events.call[0]`), com `date` em ISO.
  *  2. `messages.upsert` com `messageStubType` CALL_MISSED_VOICE (40) / CALL_MISSED_VIDEO (41): o Baileys cria essa
  *     mensagem de registro no timeout, mas a Evolution atual a descarta (não tem `message`). Fica tratado para
- *     versões que a repassem; o banco deduplica as duas origens (mesma conversa, mesmo tipo, até 2 minutos).
+ *     versões que a repassem. O banco deduplica pelo id e, só entre as duas origens (`origem`), pela janela de
+ *     2 minutos na mesma conversa e do mesmo tipo (o mesmo toque chega com ids diferentes por cada uma).
  */
 export interface ChamadaPerdida {
   telefone: string;
   externoId: string;
   video: boolean;
   criadoEm: Date | null;
+  /** 'evento': evento `call`. 'registro': messageStubType de chamada perdida no messages.upsert. */
+  origem: 'evento' | 'registro';
 }
 
 export type ResultadoChamada =
@@ -66,7 +69,7 @@ export function interpretarEventoChamada(d: Obj): ResultadoChamada {
   const telefone = telefoneDoJid(str(d.from) ?? str(d.chatId), str(d.callerPn) ?? str(d.fromPn));
   if (telefone === 'ignorar') return { tipo: 'ignorado', motivo: 'chamada de grupo' };
   if (!telefone) return { tipo: 'ignorado', motivo: 'chamada sem telefone identificável', alertar: true };
-  return { tipo: 'chamada', chamada: { telefone, externoId: id, video: d.isVideo === true, criadoEm: lerData(d.date) } };
+  return { tipo: 'chamada', chamada: { telefone, externoId: id, video: d.isVideo === true, criadoEm: lerData(d.date), origem: 'evento' } };
 }
 
 /**
@@ -80,7 +83,7 @@ export function chamadaDaMensagem(
   const stub = d.messageStubType;
   if (stub === undefined || stub === null || !Object.hasOwn(STUB_CHAMADA_PERDIDA, String(stub))) return null;
   if (base.fromMe) return { tipo: 'ignorado', motivo: 'chamada feita pelo número da conexão' };
-  return { tipo: 'chamada', chamada: { ...semFromMe(base), video: STUB_CHAMADA_PERDIDA[String(stub)]! } };
+  return { tipo: 'chamada', chamada: { ...semFromMe(base), video: STUB_CHAMADA_PERDIDA[String(stub)]!, origem: 'registro' } };
 }
 
 function semFromMe(b: { externoId: string; telefone: string; criadoEm: Date | null }) {

@@ -127,6 +127,7 @@ async function processarEvento(
           p_telefone: evento.chamada.telefone,
           p_externo_id: evento.chamada.externoId,
           p_video: evento.chamada.video,
+          p_origem: evento.chamada.origem,
           ...(evento.chamada.criadoEm ? { p_criado_em: evento.chamada.criadoEm.toISOString() } : {}),
         }),
       );
@@ -137,12 +138,18 @@ async function processarEvento(
     }
     case 'apagada':
     case 'editada': {
-      // Só altera a mensagem existente: nada de não lida, som, funil ou automação.
+      // Só altera a mensagem existente: nada de não lida, som, funil ou automação. Só o autor da mensagem apaga ou
+      // edita (o banco confere); sem saber quem foi, nem chama o banco.
+      const { telefone, fromMe } = evento.alvo;
+      if (fromMe === null || (!fromMe && !telefone)) {
+        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
+        return;
+      }
       const alvo = {
         p_conexao_id: conexao.id,
         p_externo_id: evento.alvo.externoId,
-        ...(evento.alvo.telefone ? { p_telefone: evento.alvo.telefone } : {}),
-        ...(evento.alvo.fromMe === null ? {} : { p_from_me: evento.alvo.fromMe }),
+        p_from_me: fromMe,
+        ...(telefone ? { p_telefone: telefone } : {}),
       };
       const resultado = ok(
         evento.tipo === 'apagada'
@@ -154,7 +161,9 @@ async function processarEvento(
             }),
       );
       if (resultado === 'nao_encontrada') {
-        deps.log.info(`mensagem ${evento.tipo} ignorada: original não está no CRM`, { conexaoId: conexao.id });
+        deps.log.info(`mensagem ${evento.tipo} ignorada: original não está no CRM ou não é do autor`, { conexaoId: conexao.id });
+      } else if (resultado === 'autor_desconhecido') {
+        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
       }
       return;
     }
