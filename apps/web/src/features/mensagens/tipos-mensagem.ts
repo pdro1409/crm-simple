@@ -84,3 +84,36 @@ export function hashFigurinha(dados: Json | null | undefined): string | null {
   const h = str(obj(dados).hash)
   return h && /^[0-9a-f]{64}$/.test(h) ? h : null
 }
+
+/** Nome amigável dos tipos do WhatsApp que o CRM ainda não mostra (gravado pela API em `dados.tipo_original`). */
+const NOMES_TIPO_ORIGINAL: Record<string, string> = {
+  ptvMessage: 'vídeo redondo',
+  eventMessage: 'evento',
+  interactiveMessage: 'mensagem interativa',
+  interactiveResponseMessage: 'resposta interativa',
+  buttonsMessage: 'mensagem com botões',
+  buttonsResponseMessage: 'resposta de botão',
+  templateMessage: 'mensagem de modelo',
+  templateButtonReplyMessage: 'resposta de botão',
+  listMessage: 'lista de opções',
+  listResponseMessage: 'resposta de lista',
+  orderMessage: 'pedido',
+  productMessage: 'produto',
+  groupInviteMessage: 'convite de grupo',
+  requestPaymentMessage: 'pedido de pagamento',
+  sendPaymentMessage: 'pagamento',
+  lottieStickerMessage: 'figurinha animada',
+  albumMessage: 'álbum',
+  pollResultSnapshotMessage: 'resultado de enquete',
+  locationMessage: 'localização',
+  liveLocationMessage: 'localização em tempo real',
+  contactMessage: 'contato',
+  contactsArrayMessage: 'contatos',
+}
+
+/** Tipo original de uma mensagem não suportada: o nome cru e, se conhecido, o amigável. Null sem o campo. */
+export function lerTipoOriginal(dados: Json | null | undefined): { tipo: string; nome: string | null } | null {
+  const tipo = str(obj(dados).tipo_original)
+  if (!tipo) return null
+  return { tipo, nome: Object.hasOwn(NOMES_TIPO_ORIGINAL, tipo) ? NOMES_TIPO_ORIGINAL[tipo]! : null }
+}

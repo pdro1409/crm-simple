@@ -309,6 +309,24 @@ describe('Bolha', () => {
     expect(screen.getByText('Mensagem não suportada')).toHaveClass('italic')
   })
 
+  it('não suportada com tipo original conhecido: nome amigável; desconhecido: aviso genérico, sem nome técnico', () => {
+    const { unmount } = render(
+      <Bolha
+        mensagem={msg({ tipo: 'nao_suportada', texto: 'Mensagem não suportada', dados: { tipo_original: 'ptvMessage' }, direcao: 'entrada', origem: 'lead' })}
+      />,
+    )
+    const el = screen.getByText('Mensagem não suportada (vídeo redondo)')
+    expect(el).not.toHaveAttribute('title')
+    unmount()
+    render(
+      <Bolha
+        mensagem={msg({ tipo: 'nao_suportada', texto: 'Mensagem não suportada', dados: { tipo_original: 'novoTipoMessage' }, direcao: 'entrada', origem: 'lead' })}
+      />,
+    )
+    expect(screen.getByText('Mensagem não suportada')).not.toHaveAttribute('title')
+    expect(document.body.innerHTML).not.toContain('novoTipoMessage')
+  })
+
   it.each(['Figurinha', 'Localização', 'Contato', 'Enquete'])('não suportada mostra o texto da API: %s', (texto) => {
     render(<Bolha mensagem={msg({ tipo: 'nao_suportada', texto, direcao: 'entrada', origem: 'lead' })} />)
     const el = screen.getByText(texto)

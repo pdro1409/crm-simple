@@ -43,12 +43,15 @@ const protocolo = (
 /** Logger que guarda as mensagens (para conferir o que foi registrado). */
 function logEspiao() {
   const linhas: { nivel: string; msg: string }[] = [];
-  const log: Logger = {
-    info: (msg) => linhas.push({ nivel: 'info', msg }),
-    warn: (msg) => linhas.push({ nivel: 'warn', msg }),
-    error: (msg) => linhas.push({ nivel: 'error', msg }),
+  const extras: { nivel: string; msg: string; extra?: Record<string, unknown> }[] = [];
+  const gravar = (nivel: string) => (msg: string, extra?: Record<string, unknown>) => {
+    linhas.push({ nivel, msg });
+    extras.push({ nivel, msg, extra });
   };
-  return { log, linhas };
+  const log: Logger = { info: gravar('info'), warn: gravar('warn'), error: gravar('error') };
+  /** Linhas "webhook: apagar/editar" (nível + campos). */
+  const alteracoes = () => extras.filter((l) => l.msg === 'webhook: apagar/editar').map((l) => ({ nivel: l.nivel, ...l.extra }));
+  return { log, linhas, extras, alteracoes };
 }
 
 /** Cliente admin em que o update de `dados` em mensagens falha (o resto passa direto). */
@@ -345,7 +348,79 @@ describe('tipos de mensagem novos', () => {
     expect((await amb.webhook(webhook, cru)).status).toBe(200);
     const { data: msg } = await amb.admin.from('mensagens').select('texto, editada_em').eq('conta_id', contaId).eq('externo_id', 'ORIG-3').single();
     expect(msg).toEqual({ texto: 'quero o verde', editada_em: null });
-    expect(linhas).toContainEqual({ nivel: 'warn', msg: 'mensagem do webhook ignorada' });
+    expect(linhas).toContainEqual({ nivel: 'warn', msg: 'webhook: apagar/editar' });
+  });
+
+  it('toda chegada de apagar/editar vai para o log, com o resultado e o motivo do descarte (sem telefone nem texto)', async () => {
+    const espiao = logEspiao();
+    amb = new Ambiente({ log: espiao.log });
+    const { webhook, conexao } = await cenario();
+    await amb.webhook(webhook, mensagemTexto(NUMERO, 'quero o verde', { id: 'ORIG-L' }));
+
+    const lead = { numero: NUMERO, fromMe: false };
+    const corpos = [
+      protocolo(lead, 'ORIG-L', { texto: 'quero o azul' }), // aplicada
+      protocolo(lead, 'ORIG-L', { texto: 'quero o azul' }), // repetida
+      protocolo(lead, 'NAO-EXISTE', 'apagar'), // não encontrada
+      { event: 'messages.delete', data: { remoteJid: jid, id: 'ORIG-L' } }, // sem fromMe: autor desconhecido
+      { event: 'messages.edited', data: { key: { id: 'ORIG-L' }, type: 14, editedMessage: { conversation: 'x' } } }, // sem envelope
+      { event: 'messages.update', data: { keyId: 'ORIG-L', remoteJid: jid, fromMe: false, status: 'DELETED' } },
+    ];
+    for (const c of corpos) expect((await amb.webhook(webhook, c)).status).toBe(200);
+
+    const linhas = espiao.alteracoes();
+    expect(linhas).toEqual([
+      expect.objectContaining({ nivel: 'info', conexaoId: conexao.id, acao: 'editar', via: 'messages.upsert', alvoId: 'ORIG-L', fromMe: false, jid: 'pn', resultado: 'aplicada' }),
+      expect.objectContaining({ nivel: 'info', acao: 'editar', resultado: 'repetida' }),
+      expect.objectContaining({ nivel: 'warn', acao: 'apagar', alvoId: 'NAO-EXISTE', resultado: 'descartada', motivo: 'mensagem não encontrada no CRM ou não é do autor' }),
+      expect.objectContaining({ nivel: 'warn', acao: 'apagar', via: 'messages.delete', fromMe: null, resultado: 'descartada', motivo: 'autor desconhecido' }),
+      expect.objectContaining({ nivel: 'warn', acao: 'editar', via: 'messages.edited', jid: 'ausente', resultado: 'descartada', motivo: 'messages.edited sem envelope: autor desconhecido' }),
+      expect.objectContaining({ nivel: 'warn', acao: 'apagar', via: 'messages.update', resultado: 'descartada' }),
+    ]);
+    // Grupo e broadcast: descarte esperado, vai como info. Id muito longo é cortado em 128.
+    const idLongo = 'L'.repeat(300);
+    const grupo = {
+      event: 'messages.upsert',
+      data: {
+        key: { remoteJid: '120363025246125486@g.us', fromMe: false, id: idLongo },
+        message: { protocolMessage: { key: { id: idLongo }, type: 'REVOKE' } },
+        messageType: 'protocolMessage',
+      },
+    };
+    expect((await amb.webhook(webhook, grupo)).status).toBe(200);
+    expect(espiao.alteracoes().at(-1)).toMatchObject({
+      nivel: 'info',
+      jid: 'grupo',
+      resultado: 'descartada',
+      motivo: 'grupo, status ou broadcast',
+      alvoId: 'L'.repeat(128),
+      protocoloId: 'L'.repeat(128),
+    });
+
+    const tudo = JSON.stringify(espiao.extras);
+    expect(tudo).not.toContain(NUMERO);
+    expect(tudo).not.toContain('quero o azul');
+  });
+
+  it('tipo não suportado: grava dados.tipo_original e loga só o tipo e a estrutura', async () => {
+    const espiao = logEspiao();
+    amb = new Ambiente({ log: espiao.log });
+    const { contaId, webhook } = await cenario();
+    const corpo = upsert(
+      { ptvMessage: { url: 'https://mmg.whatsapp.net/v/segredo', seconds: 7, caption: 'legenda secreta' } },
+      { messageType: 'ptvMessage', key: { remoteJid: jid, fromMe: false, id: 'PTV-1' } },
+    );
+    expect((await amb.webhook(webhook, corpo)).status).toBe(200);
+
+    const { data: msg } = await amb.admin.from('mensagens').select('tipo, texto, dados').eq('conta_id', contaId).eq('externo_id', 'PTV-1').single();
+    expect(msg).toEqual({ tipo: 'nao_suportada', texto: 'Mensagem não suportada', dados: { tipo_original: 'ptvMessage' } });
+
+    const linha = espiao.extras.find((l) => l.msg === 'webhook: tipo de mensagem não suportado');
+    expect(linha).toMatchObject({
+      nivel: 'warn',
+      extra: { externoId: 'PTV-1', tipoOriginal: 'ptvMessage', estrutura: { ptvMessage: { url: 'string', seconds: 'number', caption: 'string' } } },
+    });
+    expect(JSON.stringify(linha)).not.toMatch(/5511987654321|segredo|legenda secreta|Cliente Teste/);
   });
 
   it('celular edita mensagem assinada: o texto é gravado sem o prefixo da assinatura', async () => {
