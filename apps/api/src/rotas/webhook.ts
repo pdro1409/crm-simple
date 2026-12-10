@@ -7,6 +7,7 @@ import type { Json } from '../db/tipos.js';
 import { ErroApi } from '../erros.js';
 import { atualizarFotoLeadUnica, fotoEmAndamento, fotoVencida } from '../foto-lead.js';
 import { responderForaDoHorario } from '../fora-horario.js';
+import { transcreverAudio } from '../ia/transcricao.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { esquemaUuid } from '../validacao.js';
@@ -392,6 +393,17 @@ async function anexarMidia(
       deps.log.warn('falha ao remover mídia órfã', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) }),
     );
     ok(r);
+  }
+  if (m.tipo === 'audio' && !m.fromMe && deps.ia.transcricao) {
+    // Transcrição em outra tarefa de fundo: a mídia já está anexada; falha aqui só vira status 'erro' na mensagem.
+    const contaId = conexao.conta_id;
+    deps.agendar(async () => {
+      try {
+        await transcreverAudio(deps, contaId, conversaId, mensagemId, bytes, mime);
+      } catch (e) {
+        deps.log.error('falha ao transcrever o áudio', { conexaoId: conexao.id, mensagemId, ...descreverErro(e) });
+      }
+    });
   }
   if (m.tipo === 'figurinha') {
     // Hash do conteúdo: os recentes da aba Figurinhas não repetem a mesma figurinha, e a favorita vira

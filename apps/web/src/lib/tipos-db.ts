@@ -583,6 +583,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ia_usos": {
+                  Row: {
+                    "conta_id": string,"conversa_id": string | null,"criado_em": string,"id": number,"tipo": Database["public"]['Enums']["ia_uso_tipo"],"usuario_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"conversa_id"?: string | null,"criado_em"?: string,"id"?: never,"tipo": Database["public"]['Enums']["ia_uso_tipo"],"usuario_id"?: string | null
+                  }
+                  Update: {
+                    "conta_id"?: string,"conversa_id"?: string | null,"criado_em"?: string,"id"?: never,"tipo"?: Database["public"]['Enums']["ia_uso_tipo"],"usuario_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ia_usos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ia_usos_conversa_id_conta_id_fkey"
+      columns: ["conversa_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "conversas"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
                 },"lead_anotacoes": {
                   Row: {
                     "autor_id": string | null,"conta_id": string,"criado_em": string,"editado_em": string | null,"id": string,"lead_id": string,"texto": string
@@ -841,14 +867,14 @@ isOneToOne: false
                   ]
                 },"mensagens": {
                   Row: {
-                    "apagada_em": string | null,"assinatura": string | null,"citacao_externo_id": string | null,"citacao_previa": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"dados": Json | null,"direcao": Database["public"]['Enums']["mensagem_direcao"],"editada_em": string | null,"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id": string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"texto_anterior": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "apagada_em": string | null,"assinatura": string | null,"citacao_externo_id": string | null,"citacao_previa": string | null,"conta_id": string,"conversa_id": string,"criado_em": string,"dados": Json | null,"direcao": Database["public"]['Enums']["mensagem_direcao"],"editada_em": string | null,"enviado_por": string | null,"erro": string | null,"externo_id": string | null,"id": string,"midia_mime": string | null,"midia_nome": string | null,"midia_path": string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id": string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em": string,"texto": string | null,"texto_anterior": string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"],"transcricao": string | null,"transcricao_status": Database["public"]['Enums']["transcricao_status"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "apagada_em"?: string | null,"assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"dados"?: Json | null,"direcao": Database["public"]['Enums']["mensagem_direcao"],"editada_em"?: string | null,"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"texto_anterior"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"]
+                    "apagada_em"?: string | null,"assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id": string,"conversa_id": string,"criado_em"?: string,"dados"?: Json | null,"direcao": Database["public"]['Enums']["mensagem_direcao"],"editada_em"?: string | null,"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem": Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status": Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"texto_anterior"?: string | null,"tipo": Database["public"]['Enums']["mensagem_tipo"],"transcricao"?: string | null,"transcricao_status"?: Database["public"]['Enums']["transcricao_status"] | null
                   }
                   Update: {
-                    "apagada_em"?: string | null,"assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"dados"?: Json | null,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"editada_em"?: string | null,"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"texto_anterior"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"]
+                    "apagada_em"?: string | null,"assinatura"?: string | null,"citacao_externo_id"?: string | null,"citacao_previa"?: string | null,"conta_id"?: string,"conversa_id"?: string,"criado_em"?: string,"dados"?: Json | null,"direcao"?: Database["public"]['Enums']["mensagem_direcao"],"editada_em"?: string | null,"enviado_por"?: string | null,"erro"?: string | null,"externo_id"?: string | null,"id"?: string,"midia_mime"?: string | null,"midia_nome"?: string | null,"midia_path"?: string | null,"origem"?: Database["public"]['Enums']["mensagem_origem"],"responde_a_id"?: string | null,"status"?: Database["public"]['Enums']["mensagem_status"],"tentado_em"?: string,"texto"?: string | null,"texto_anterior"?: string | null,"tipo"?: Database["public"]['Enums']["mensagem_tipo"],"transcricao"?: string | null,"transcricao_status"?: Database["public"]['Enums']["transcricao_status"] | null
                   }
                   Relationships: [
                     {
@@ -1348,6 +1374,12 @@ isOneToOne: false
 "confirmar_envio":
 { Args: { "p_conta_id": string,"p_externo_id": string,"p_mensagem_id": string }; Returns: undefined
                            },
+"consumir_uso_ia":
+{ Args: { "p_conta_id": string,"p_limite_dia": number,"p_limite_minuto": number,"p_tipo": Database["public"]['Enums']["ia_uso_tipo"],"p_usuario_id": string }; Returns: string
+                           },
+"consumir_uso_transcricao":
+{ Args: { "p_conta_id": string,"p_conversa_id": string,"p_limite_conversa": number,"p_limite_dia": number }; Returns: string
+                           },
 "contexto_resposta_fora_horario":
 { Args: { "p_agora"?: string,"p_conta_id": string,"p_conversa_id": string,"p_mensagem_id": string }; Returns: {
               "lead_nome": string,"mensagem": string,"periodo_inicio": string,"proxima_abertura": string
@@ -1628,7 +1660,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao"|"fora_horario","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada"|"figurinha"|"localizacao"|"contato"|"enquete"|"visualizacao_unica"|"chamada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","reacao_autor": "lead"|"usuario"
+            "agendada_status": "pendente"|"enviando"|"enviada"|"cancelada"|"falhou","automacao_execucao_status": "ativa"|"esperando"|"concluida"|"erro"|"cancelada","automacao_gatilho_tipo": "lead_entrou_etapa"|"lead_novo"|"mensagem_recebida"|"tag_aplicada"|"manual","automacao_passo_status": "iniciado"|"ok"|"erro"|"pulado"|"adiado","automacao_reentrada": "apos_terminar"|"uma_vez"|"reiniciar","automacao_status": "rascunho"|"ativa"|"pausada","conexao_status": "conectado"|"aguardando_qr"|"desconectado","etapa_tipo": "normal"|"ganho"|"perdido","ia_uso_tipo": "melhorar"|"copiloto"|"transcricao","lead_evento_tipo": "movimento"|"dado_alterado"|"documento_revelado"|"documento_buscado"|"telefone_adicionado"|"telefone_alterado"|"telefone_removido"|"anotacao_adicionada"|"anotacao_editada"|"anotacao_apagada","mensagem_direcao": "entrada"|"saida","mensagem_origem": "lead"|"crm"|"celular"|"automacao"|"fora_horario","mensagem_status": "recebida"|"pendente"|"enviada"|"entregue"|"lida"|"falhou","mensagem_tipo": "texto"|"imagem"|"audio"|"video"|"documento"|"nao_suportada"|"figurinha"|"localizacao"|"contato"|"enquete"|"visualizacao_unica"|"chamada","movimento_motivo": "entrada"|"reentrada_automatica"|"manual"|"automacao","reacao_autor": "lead"|"usuario","transcricao_status": "pendente"|"pronta"|"erro"|"limite"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1748,7 +1780,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao", "fora_horario"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada", "figurinha", "localizacao", "contato", "enquete", "visualizacao_unica", "chamada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"reacao_autor": ["lead", "usuario"]
+            "agendada_status": ["pendente", "enviando", "enviada", "cancelada", "falhou"],"automacao_execucao_status": ["ativa", "esperando", "concluida", "erro", "cancelada"],"automacao_gatilho_tipo": ["lead_entrou_etapa", "lead_novo", "mensagem_recebida", "tag_aplicada", "manual"],"automacao_passo_status": ["iniciado", "ok", "erro", "pulado", "adiado"],"automacao_reentrada": ["apos_terminar", "uma_vez", "reiniciar"],"automacao_status": ["rascunho", "ativa", "pausada"],"conexao_status": ["conectado", "aguardando_qr", "desconectado"],"etapa_tipo": ["normal", "ganho", "perdido"],"ia_uso_tipo": ["melhorar", "copiloto", "transcricao"],"lead_evento_tipo": ["movimento", "dado_alterado", "documento_revelado", "documento_buscado", "telefone_adicionado", "telefone_alterado", "telefone_removido", "anotacao_adicionada", "anotacao_editada", "anotacao_apagada"],"mensagem_direcao": ["entrada", "saida"],"mensagem_origem": ["lead", "crm", "celular", "automacao", "fora_horario"],"mensagem_status": ["recebida", "pendente", "enviada", "entregue", "lida", "falhou"],"mensagem_tipo": ["texto", "imagem", "audio", "video", "documento", "nao_suportada", "figurinha", "localizacao", "contato", "enquete", "visualizacao_unica", "chamada"],"movimento_motivo": ["entrada", "reentrada_automatica", "manual", "automacao"],"reacao_autor": ["lead", "usuario"],"transcricao_status": ["pendente", "pronta", "erro", "limite"]
           }
         }
 } as const

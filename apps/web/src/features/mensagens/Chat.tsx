@@ -22,7 +22,7 @@ import { useFotoLead } from '@/lib/fotos-leads'
 import { useRede } from '@/lib/online'
 import type { Conexao } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { pode, useEuObrigatorio } from '../auth/sessao'
+import { pode, useEu, useEuObrigatorio } from '../auth/sessao'
 import { CAMINHO_CONEXOES } from '../config/secoes'
 import { useMapaMembros } from '../config/hooks'
 import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
@@ -50,6 +50,7 @@ import { AvatarAutorBolha } from './AvatarAutorBolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
+import { useIaCaixa } from '../ia/hooks-ia'
 import {
   montarRespondendo,
   ProvedorCitacao,
@@ -252,6 +253,9 @@ export function NovaConversa({
 }) {
   const iniciar = useIniciarConversa(leadId)
   const assinatura = useAssinar()
+  const { data: eu } = useEu()
+  // Sem conversa ainda: só o Melhorar (o copiloto precisa de mensagens).
+  const ia = useIaCaixa(eu?.usuarioId)
   const { online } = useRede()
   const rotulo = conexao ? [conexao.nome, conexao.numero ? formatarTelefone(conexao.numero) : null].filter(Boolean).join(' · ') : ''
   const motivo = !online
@@ -281,6 +285,7 @@ export function NovaConversa({
         desabilitado={Boolean(motivo)}
         motivoDesabilitado={motivo}
         assinatura={assinatura}
+        ia={eu && pode(eu, 'mensagens.enviar') ? ia : undefined}
         aoEnviarTexto={(texto) =>
           iniciar.mutateAsync({
             conexaoId,
@@ -386,6 +391,7 @@ export function Historico({
   const notas = useNotas(conversaId)
   useNotasTempoReal(conversaId)
   const enviarNota = useEnviarNota(conversaId)
+  const ia = useIaCaixa(euId, conversaId)
   const [modoNota, setModoNota] = useState(false)
   // Sem `mensagens.enviar` a caixa já abre no modo nota.
   const mencionaveis = useMencionaveis(conversaId, euId, modoNota || !podeEnviar)
@@ -624,6 +630,7 @@ export function Historico({
         assinatura={assinatura}
         respondendo={respondendo}
         aoCancelarResposta={() => setRespondendoA(null)}
+        ia={podeEnviar ? ia : undefined}
         aoEnviarTexto={(texto) =>
           enviarEDescer(() =>
             enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
