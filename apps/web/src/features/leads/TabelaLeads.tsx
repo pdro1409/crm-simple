@@ -1,21 +1,20 @@
 import type { KeyboardEvent, SyntheticEvent } from 'react'
-import { MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDown, MoreHorizontal, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
-import type { Conexao, Etapa, Funil, Membro, Tag } from '@/lib/tipos'
+import type { Conexao, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { SeloAniversario } from '../ficha/SeloAniversario'
-import { PilulaEtapa } from '../funil/PilulaEtapa'
 import { ListaTags } from '../tags/componentes'
-import { conversaMaisRecente, dataCadastro } from './filtros'
+import { formatarBRL } from '../negocios/formato'
+import { conversaMaisRecente, dataCadastro, type Ordem } from './filtros'
 import type { LinhaLeadDados } from './hooks'
 
 export type MapasLeads = {
-  etapas: Map<string, Etapa & { funil: Funil }>
   tags: Map<string, Tag>
   membros: Map<string, Pick<Membro, 'usuario_id' | 'nome'>>
   conexoes: Map<string, Pick<Conexao, 'id' | 'nome'>>
@@ -23,25 +22,18 @@ export type MapasLeads = {
   fotos?: Map<string, string>
 }
 
-const COR_TIPO = { normal: 'bg-etapa-normal', ganho: 'bg-etapa-ganho', perdido: 'bg-etapa-perdido' } as const
-
-/** Larguras fixas: a linha não muda de tamanho entre páginas. O nome ocupa o resto. */
-const COLUNAS = [
+/** Larguras fixas: a linha não muda de tamanho entre páginas. O nome ocupa o resto. `ordem`: cabeçalho que ordena. */
+const COLUNAS: { rotulo: string; classe: string; ordem?: Ordem }[] = [
   { rotulo: 'Nome', classe: '' },
   { rotulo: 'Telefone', classe: 'w-[136px]' },
-  { rotulo: 'Funil · Etapa', classe: 'w-[176px]' },
+  { rotulo: 'Ganho', classe: 'w-[124px] text-right', ordem: 'ganho' },
+  { rotulo: 'Em aberto', classe: 'w-[124px] text-right', ordem: 'em_aberto' },
   { rotulo: 'Tags', classe: 'w-[160px]' },
   { rotulo: 'Responsável', classe: 'w-[132px]' },
   { rotulo: 'Conexão', classe: 'w-[120px]' },
   { rotulo: 'Última mensagem', classe: 'w-[124px]' },
   { rotulo: 'Cadastrado em', classe: 'w-[112px]' },
-] as const
-
-/** No funil, a coluna é só a etapa (o funil é o da tela), em pílula na cor dela. */
-const COLUNAS_FUNIL = COLUNAS.map((c) => (c.rotulo === 'Funil · Etapa' ? { ...c, rotulo: 'Etapa' } : c))
-
-/** `leads`: tela Leads (funil · etapa). `funil`: visão Tabela do funil (só a etapa, em pílula). */
-export type ModoTabela = 'leads' | 'funil'
+]
 
 const VAZIO = <span className="text-texto-3">—</span>
 
@@ -59,15 +51,19 @@ export function TabelaLeads({
   carregando,
   agora,
   acoes = ACOES_PADRAO,
-  modo = 'leads',
   className,
   aoAbrir,
+  ordem,
+  aoOrdenar,
 }: {
   itens: LinhaLeadDados[]
   mapas: MapasLeads
   /** Abre a ficha do lead. */
   aoAbrir: (leadId: string) => void
-  modo?: ModoTabela
+  /** Ordem atual: marca o cabeçalho de Ganho ou Em aberto. */
+  ordem?: Ordem
+  /** Clique no cabeçalho de Ganho ou Em aberto ordena por ele (maior primeiro). */
+  aoOrdenar?: (ordem: Ordem) => void
   /** Mostra 10 linhas de esqueleto no lugar dos itens. */
   carregando?: boolean
   agora?: Date
@@ -79,13 +75,29 @@ export function TabelaLeads({
     <Table className={cn('min-w-[1200px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
         <TableRow className="hover:bg-transparent">
-          {(modo === 'funil' ? COLUNAS_FUNIL : COLUNAS).map((c, i) => (
+          {COLUNAS.map((c, i) => (
             <TableHead
               key={c.rotulo}
               scope="col"
+              aria-sort={c.ordem && ordem === c.ordem ? 'descending' : undefined}
               className={cn('h-9 text-xs font-medium text-texto-2', c.classe, i === 0 && 'pl-5')}
             >
-              {c.rotulo}
+              {c.ordem && aoOrdenar ? (
+                <button
+                  type="button"
+                  onClick={() => aoOrdenar(c.ordem!)}
+                  title={`Ordenar por ${c.rotulo}`}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-[5px] px-1 -mx-1 hover:text-texto focus-visible:outline-2 focus-visible:outline-foco',
+                    ordem === c.ordem && 'text-texto',
+                  )}
+                >
+                  {ordem === c.ordem ? <ArrowDown aria-hidden className="size-3.5" /> : null}
+                  {c.rotulo}
+                </button>
+              ) : (
+                c.rotulo
+              )}
             </TableHead>
           ))}
           {comAcoes ? (
@@ -98,9 +110,7 @@ export function TabelaLeads({
       <TableBody>
         {carregando
           ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} comAcoes={comAcoes} />)
-          : itens.map((l) => (
-              <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} modo={modo} aoAbrir={aoAbrir} />
-            ))}
+          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} aoAbrir={aoAbrir} />)}
       </TableBody>
     </Table>
   )
@@ -113,19 +123,16 @@ export function LinhaLead({
   mapas,
   agora,
   acoes = ACOES_PADRAO,
-  modo = 'leads',
   aoAbrir,
 }: {
   lead: LinhaLeadDados
   mapas: MapasLeads
   agora?: Date
   acoes?: AcoesLinha
-  modo?: ModoTabela
   aoAbrir: (leadId: string) => void
 }) {
   const conversa = conversaMaisRecente(lead.conversas)
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
-  const etapa = mapas.etapas.get(lead.etapa_id)
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const responsavel = conversa?.responsavel_id ? mapas.membros.get(conversa.responsavel_id) : undefined
   const conexao = conversa ? mapas.conexoes.get(conversa.conexao_id) : undefined
@@ -161,21 +168,8 @@ export function LinhaLead({
         </div>
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</TableCell>
-      <TableCell>
-        {etapa && modo === 'funil' ? (
-          <PilulaEtapa etapa={etapa} />
-        ) : etapa ? (
-          <div className="flex min-w-0 items-center gap-1.5" title={`${etapa.funil.nome} · ${etapa.nome}`}>
-            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', COR_TIPO[etapa.tipo])} />
-            <span className="truncate">
-              <span className="text-texto-2">{etapa.funil.nome} · </span>
-              {etapa.nome}
-            </span>
-          </div>
-        ) : (
-          VAZIO
-        )}
-      </TableCell>
+      <CelulaValor valor={lead.totais.ganho} />
+      <CelulaValor valor={lead.totais.em_aberto} />
       <TableCell>
         {tags.length ? (
           <div className="overflow-hidden [&>div]:flex-nowrap">
@@ -219,6 +213,15 @@ export function LinhaLead({
   )
 }
 
+/** Valor em R$ alinhado à direita; zero vira "—". */
+function CelulaValor({ valor }: { valor: number }) {
+  return (
+    <TableCell className="text-right tabular-nums">
+      {valor > 0 ? <span className="block truncate" title={formatarBRL(valor)}>{formatarBRL(valor)}</span> : VAZIO}
+    </TableCell>
+  )
+}
+
 const LARGURAS_ESQUELETO = ['w-24', 'w-20', 'w-16', 'w-12', 'w-16'] as const
 
 function LinhaEsqueleto({ comAcoes }: { comAcoes: boolean }) {
@@ -234,7 +237,10 @@ function LinhaEsqueleto({ comAcoes }: { comAcoes: boolean }) {
         <Skeleton className="h-3.5 w-24" />
       </TableCell>
       <TableCell>
-        <Skeleton className="h-3.5 w-32" />
+        <Skeleton className="ml-auto h-3.5 w-16" />
+      </TableCell>
+      <TableCell>
+        <Skeleton className="ml-auto h-3.5 w-16" />
       </TableCell>
       {LARGURAS_ESQUELETO.map((w, i) => (
         <TableCell key={i}>

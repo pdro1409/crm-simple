@@ -6,8 +6,6 @@ export function leadDeTeste(extra: Partial<LeadDetalhe> = {}): LeadDetalhe {
     id: 'l1',
     nome: 'Ana Souza',
     telefone: '5511987654321',
-    funil_id: 'f1',
-    etapa_id: 'e1',
     foto_path: null,
     criado_em: '2026-03-05T13:00:00Z',
     email: null,

@@ -30,20 +30,30 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-import { chaveColuna, SEM_FILTROS, useMoverCard, useQuadroTempoReal, type CardLead, type PaginaColuna } from './hooks-quadro'
+import {
+  chaveColuna,
+  chaveSoma,
+  SEM_FILTROS,
+  updateMudaSoma,
+  useMoverCard,
+  useQuadroTempoReal,
+  type CardNegocio,
+  type PaginaColuna,
+} from './hooks-quadro'
+import { chaveFiltros } from './filtros-funil'
 
 type Dados = InfiniteData<PaginaColuna, number>
 
-const card = (id: string, etapa: string): CardLead => ({
+const card = (id: string, etapa: string, extra: Partial<CardNegocio> = {}): CardNegocio => ({
   id,
-  nome: id,
-  telefone: '5511999999999',
+  lead_id: id,
   etapa_id: etapa,
   funil_id: 'f',
+  titulo: null,
+  valor: null,
   ultima_mensagem_em: null,
-  lead_tags: [],
-  foto_path: null,
-  conversas: [],
+  lead: { id, nome: id, telefone: '5511999999999', ultima_mensagem_em: null, lead_tags: [], foto_path: null, conversas: [] },
+  ...extra,
 })
 
 const coluna = (etapa: string, ids: string[]): Dados => ({
@@ -89,7 +99,7 @@ function montar() {
   return { qc, r, ids, total, invalida, emitir }
 }
 
-const mover = (leadId: string) => ({ leadId, de: 'e1', para: 'e2', funilId: 'f', funilNome: 'Vendas', etapaNome: 'E2' })
+const mover = (negocioId: string) => ({ negocioId, leadId: negocioId, de: 'e1', para: 'e2', funilId: 'f', funilNome: 'Vendas', etapaNome: 'E2' })
 
 beforeEach(() => {
   h.assinaturas = []
@@ -135,10 +145,23 @@ describe('useMoverCard', () => {
     expect(ids(K2)).toEqual(['b', 'x'])
   })
 
+  it('move pela rota do negócio', async () => {
+    const { r } = montar()
+    h.post.mockResolvedValue({})
+    await act(async () => {
+      await r.result.current.mutateAsync(mover('a'))
+    })
+    expect(h.post).toHaveBeenCalledWith('/api/negocios/a/mover', { etapaId: 'e2' })
+  })
+
   it('coluna ordenada por nome: o card movido entra no lugar pelo nome (a ordem vem da chave)', async () => {
     const { qc, r, ids } = montar()
     const KNOME = chaveColuna('e2', SEM_FILTROS, 'nome')
-    const comNome = (id: string, etapa: string, nome: string): CardLead => ({ ...card(id, etapa), nome })
+    // O nome é o do lead do negócio.
+    const comNome = (id: string, etapa: string, nome: string): CardNegocio => {
+      const c = card(id, etapa)
+      return { ...c, lead: { ...c.lead, nome } }
+    }
     qc.setQueryData<Dados>(K1, {
       pages: [{ itens: [comNome('z9', 'e1', 'Bruno')], total: 1 }],
       pageParams: [0],
@@ -197,6 +220,23 @@ describe('useQuadroTempoReal', () => {
     expect(invalida(K1)).toBe(true)
   })
 
+  it('negócio novo ou movido por outra pessoa recarrega as colunas; DELETE de negócio desconhecido não', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = montar()
+    emitir('negocios', { eventType: 'DELETE', new: {}, old: { id: 'fora-do-quadro' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+    expect(invalida(K1)).toBe(false)
+
+    emitir('negocios', { eventType: 'INSERT', new: { id: 'novo', etapa_id: 'e1' }, old: {} })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+    expect(invalida(K1)).toBe(true)
+    expect(invalida(K2)).toBe(true)
+  })
+
   it('tag nova num lead fora do cache invalida só as colunas filtradas por aquela tag', async () => {
     vi.useFakeTimers()
     const { qc, emitir, invalida } = montar()
@@ -217,5 +257,118 @@ describe('useQuadroTempoReal', () => {
     expect(invalida(KTAG)).toBe(true)
     expect(invalida(K1)).toBe(false)
     expect(invalida(K2)).toBe(false)
+  })
+})
+
+describe('somas da coluna no Realtime', () => {
+  const S1 = chaveSoma('e1', SEM_FILTROS)
+  const S1_PARADOS = chaveSoma('e1', { ...SEM_FILTROS, semInteracaoDias: 7 })
+  const S1_BUSCA = chaveSoma('e1', { ...SEM_FILTROS, busca: 'ana' })
+  const C = ['funil-contagens', ['f']]
+
+  function comSomas() {
+    const m = montar()
+    for (const k of [S1, S1_PARADOS, S1_BUSCA, C]) m.qc.setQueryData(k, 0)
+    return m
+  }
+  const esperar = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+  }
+
+  it('UPDATE que só muda a última mensagem: recarrega as colunas, não as somas (fora "sem interação")', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = comSomas()
+    emitir('negocios', {
+      eventType: 'UPDATE',
+      new: { id: 'a', etapa_id: 'e1', valor: null, ultima_mensagem_em: '2026-12-09T10:00:00Z' },
+      old: { id: 'a' },
+    })
+    await esperar()
+    expect(invalida(K1)).toBe(true)
+    expect(invalida(S1)).toBe(false)
+    expect(invalida(S1_BUSCA)).toBe(false)
+    expect(invalida(C)).toBe(false)
+    expect(invalida(S1_PARADOS)).toBe(true)
+  })
+
+  it('UPDATE de valor ou de etapa recarrega as somas e as contagens', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = comSomas()
+    emitir('negocios', { eventType: 'UPDATE', new: { id: 'a', etapa_id: 'e1', valor: 1500 }, old: { id: 'a' } })
+    await esperar()
+    expect(invalida(S1)).toBe(true)
+    expect(invalida(C)).toBe(true)
+  })
+
+  it('UPDATE de negócio fora do cache recarrega as somas (por segurança)', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = comSomas()
+    emitir('negocios', { eventType: 'UPDATE', new: { id: 'desconhecido', etapa_id: 'e1', valor: null }, old: {} })
+    await esperar()
+    expect(invalida(S1)).toBe(true)
+  })
+
+  it('INSERT e DELETE de negócio conhecido recarregam as somas', async () => {
+    vi.useFakeTimers()
+    const um = comSomas()
+    um.emitir('negocios', { eventType: 'INSERT', new: { id: 'novo', etapa_id: 'e1', valor: 10 }, old: {} })
+    await esperar()
+    expect(um.invalida(S1)).toBe(true)
+
+    h.assinaturas = []
+    const dois = comSomas()
+    dois.emitir('negocios', { eventType: 'DELETE', new: {}, old: { id: 'a' } })
+    await esperar()
+    expect(dois.invalida(S1)).toBe(true)
+  })
+
+  it('DELETE de negócio fora do cache recarrega as somas e as contagens, não as colunas', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = comSomas()
+    emitir('negocios', { eventType: 'DELETE', new: {}, old: { id: 'fora-do-quadro' } })
+    await esperar()
+    expect(invalida(K1)).toBe(false)
+    expect(invalida(S1)).toBe(true)
+    expect(invalida(C)).toBe(true)
+  })
+
+  it('tag de lead fora do cache recarrega as contagens filtradas por ela', async () => {
+    vi.useFakeTimers()
+    const { qc, emitir, invalida } = comSomas()
+    const CTAG = ['funil-contagens', 'etapas', ['e1'], ...chaveFiltros({ ...SEM_FILTROS, tagId: 'tag-vip' })]
+    const COUTRA = ['funil-contagens', 'etapas', ['e1'], ...chaveFiltros({ ...SEM_FILTROS, tagId: 'outra' })]
+    qc.setQueryData(CTAG, {})
+    qc.setQueryData(COUTRA, {})
+    emitir('lead_tags', { eventType: 'DELETE', new: {}, old: { lead_id: 'novo', tag_id: 'tag-vip' } })
+    await esperar()
+    expect(invalida(CTAG)).toBe(true)
+    expect(invalida(COUTRA)).toBe(false)
+    expect(invalida(C)).toBe(false)
+    expect(invalida(K1)).toBe(false)
+  })
+
+  it('mudança no lead de um card só recarrega as somas com busca', async () => {
+    vi.useFakeTimers()
+    const { emitir, invalida } = comSomas()
+    emitir('leads', { eventType: 'UPDATE', new: { id: 'a', nome: 'Ana' }, old: {} })
+    await esperar()
+    expect(invalida(K1)).toBe(true)
+    expect(invalida(S1)).toBe(false)
+    expect(invalida(S1_BUSCA)).toBe(true)
+  })
+})
+
+describe('updateMudaSoma', () => {
+  it('compara valor (número ou texto) e etapa com as cópias do cache', () => {
+    const c = [card('a', 'e1', { valor: 100 })]
+    expect(updateMudaSoma(c, { etapa_id: 'e1', valor: 100 })).toBe(false)
+    expect(updateMudaSoma(c, { etapa_id: 'e1', valor: '100.00' })).toBe(false)
+    expect(updateMudaSoma(c, { etapa_id: 'e1', valor: 100.5 })).toBe(true)
+    expect(updateMudaSoma(c, { etapa_id: 'e1', valor: null })).toBe(true)
+    expect(updateMudaSoma(c, { etapa_id: 'e2', valor: 100 })).toBe(true)
+    expect(updateMudaSoma([card('a', 'e1')], { etapa_id: 'e1', valor: null })).toBe(false)
+    expect(updateMudaSoma([], { etapa_id: 'e1', valor: null })).toBe(true)
   })
 })

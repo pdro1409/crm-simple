@@ -25,9 +25,10 @@ import type { Etapa } from '@/lib/tipos'
 import { useEu, usePode } from '../auth/sessao'
 import { useMapaMembros, useMembros } from '../config/hooks'
 import { useConexoes } from '../conexoes/hooks'
-import { ExcluirLeadDialog } from '../leads/ExcluirLeadDialog'
-import { FichaLeadSheet } from '../leads/FichaLeadSheet'
-import type { AcoesLinha } from '../leads/TabelaLeads'
+import { ExcluirNegocioDialog } from '../negocios/ExcluirNegocioDialog'
+import { useNegocioNaUrl } from '../negocios/hooks'
+import { NovoNegocioDialog } from '../negocios/NovoNegocioDialog'
+import { PainelNegocioDaUrl } from '../negocios/PainelNegocio'
 import { acoesResponsavel } from '../permissoes/acoes'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { useMapaTags, useTags } from '../tags/hooks'
@@ -40,6 +41,7 @@ import { DuplicarFunilDialog, ExcluirFunilDialog } from './DialogsFunil'
 import { EditarFunilDialog, NovoFunilDialog } from './EditarFunil'
 import {
   chipsAtivos,
+  etapasDaSituacao,
   contarFiltros,
   filtrosDaUrl,
   ordemDaUrl,
@@ -60,16 +62,17 @@ import {
   estadoDoQuadro,
   PREFIXO_COLUNAS,
   PREFIXO_CONTAGENS,
+  PREFIXO_SOMAS,
   useContagensFunis,
   useMoverCard,
   useQuadroTempoReal,
-  type CardLead,
+  type CardNegocio,
 } from './hooks-quadro'
 import { LinhaChips } from './LinhaChips'
 import { PainelFiltros } from './PainelFiltros'
 import { TIPO_PIPELINE } from './pipelines'
 import { Quadro, QuadroEsqueleto, type ContextoCards, type EtapaComCor } from './Quadro'
-import { TabelaFunil } from './TabelaFunil'
+import { TabelaFunil, type AcoesLinhaNegocio } from './TabelaFunil'
 
 /** Quanto tempo o card recém-movido fica realçado. */
 const REALCE_MS = 3000
@@ -142,12 +145,16 @@ export function FunilPagina() {
   const gerenciaFunis = usePode('funis.gerenciar')
   const podeMover = usePode('funil.mover')
   const podeAbrir = usePode('mensagens.ver')
-  const podeExcluir = usePode('leads.excluir')
+  const podeExcluir = usePode('negocios.excluir')
+  const podeCriar = usePode('negocios.editar')
   const podeEditarTags = usePode('leads.editar')
   const eu = useEu().data ?? null
   const permissoes = useMapaPermissoes()
   const celular = useMidiaQuery('(max-width: 767px)')
-  const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
+  const [excluindo, setExcluindo] = useState<{ id: string; titulo: string } | null>(null)
+  // "Novo negócio": aberto com a etapa sugerida ("+" da coluna) ou sem ela (botão do topo).
+  const [novo, setNovo] = useState<{ etapaId: string | null } | null>(null)
+  const [, abrirNegocio] = useNegocioNaUrl()
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [editando, setEditando] = useState(false)
@@ -178,7 +185,10 @@ export function FunilPagina() {
   const daUrl = useMemo(() => filtrosDaUrl(params), [params])
   const etapaValida = daUrl.etapaId && etapas.some((e) => e.id === daUrl.etapaId) ? daUrl.etapaId : null
   const filtros = useMemo<FiltrosQuadro>(() => ({ ...daUrl, etapaId: etapaValida }), [daUrl, etapaValida])
-  const visiveis = useMemo(() => (etapaValida ? etapas.filter((e) => e.id === etapaValida) : etapas), [etapas, etapaValida])
+  const visiveis = useMemo(
+    () => etapasDaSituacao(etapaValida ? etapas.filter((e) => e.id === etapaValida) : etapas, filtros.situacao),
+    [etapas, etapaValida, filtros.situacao],
+  )
 
   const mudarFiltros = useCallback(
     (parcial: Partial<FiltrosQuadro>) =>
@@ -210,32 +220,20 @@ export function FunilPagina() {
     )
   }
 
-  // Ficha do lead aberta pela visão Tabela: ?lead=<id>.
-  const leadAberto = params.get('lead')
-  const abrirFicha = useCallback(
-    (leadId: string | null) =>
-      setParams((atual) => {
-        const p = new URLSearchParams(atual)
-        if (leadId) p.set('lead', leadId)
-        else p.delete('lead')
-        return p
-      }),
-    [setParams],
-  )
-
   // Totais confirmados de cada coluna (null = carregando/erro).
   const [totais, setTotais] = useState<Record<string, number | null>>({})
   const aoTotal = useCallback((etapaId: string, total: number | null) => {
     setTotais((t) => (t[etapaId] === total ? t : { ...t, [etapaId]: total }))
   }, [])
   const totaisVisiveis = visiveis.map((e) => totais[e.id])
-  const estado = estadoDoQuadro(totaisVisiveis, filtros)
+  // Etapa e situação sem coluna em comum (ex.: etapa normal + "Ganhos"): nada a mostrar.
+  const estado = visiveis.length === 0 && etapas.length > 0 ? 'nada-encontrado' : estadoDoQuadro(totaisVisiveis, filtros)
   const somaVisiveis = totaisVisiveis.every((t) => typeof t === 'number')
     ? totaisVisiveis.reduce<number>((s, t) => s + (t ?? 0), 0)
     : null
   // Tabela e Gráfico informam o próprio total com filtros.
   const [totalVisao, setTotalVisao] = useState<number | null>(null)
-  const leadsVisiveis = visao === 'quadro' ? somaVisiveis : totalVisao
+  const negociosVisiveis = visao === 'quadro' ? somaVisiveis : totalVisao
 
   // Nomes e listas para filtros, chips e cards.
   const { data: membros = [] } = useMembros()
@@ -253,17 +251,18 @@ export function FunilPagina() {
 
   // Mover: arrasto, pipelines, zonas e menu do card usam o mesmo caminho.
   const mover = useMoverCard()
-  const [arrastando, setArrastando] = useState<CardLead | null>(null)
+  const [arrastando, setArrastando] = useState<CardNegocio | null>(null)
   const [fotoArrastada, setFotoArrastada] = useState<string | null>(null)
   const [recente, setRecente] = useState<string | null>(null)
   const timerRecente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timerRecente.current), [])
   const moverPara = useCallback(
-    (card: CardLead, etapa: Etapa, destinoFunil: FunilComEtapas) => {
+    (card: CardNegocio, etapa: Etapa, destinoFunil: FunilComEtapas) => {
       if (card.etapa_id === etapa.id) return
       mover.mutate(
         {
-          leadId: card.id,
+          negocioId: card.id,
+          leadId: card.lead_id,
           de: card.etapa_id,
           para: etapa.id,
           funilId: destinoFunil.id,
@@ -294,7 +293,8 @@ export function FunilPagina() {
       aoMover: (card, etapa) => funil && moverPara(card, etapa, funil),
       podeMover,
       podeAbrir,
-      aoExcluir: podeExcluir ? (card, nome) => setExcluindo({ id: card.id, nome }) : undefined,
+      aoAbrirNegocio: (card) => abrirNegocio(card.id),
+      aoExcluir: podeExcluir ? (card, titulo) => setExcluindo({ id: card.id, titulo }) : undefined,
       podeTransferir: eu
         ? (conversa) =>
             acoesResponsavel(eu, conversa, conversa.conexao_id ? permissoes.get(conversa.conexao_id) : undefined)
@@ -302,12 +302,18 @@ export function FunilPagina() {
         : undefined,
       podeEditarTags,
     }),
-    [etapas, ganho, perdido, funil, moverPara, podeMover, podeAbrir, podeExcluir, eu, permissoes, podeEditarTags],
+    [etapas, ganho, perdido, funil, moverPara, podeMover, podeAbrir, podeExcluir, abrirNegocio, eu, permissoes, podeEditarTags],
   )
   const agora = useAgora()
   const contexto = useMemo<ContextoCards>(
-    () => ({ membros: mapaMembros, tags: mapaTags, agora, acoes }),
-    [mapaMembros, mapaTags, agora, acoes],
+    () => ({
+      membros: mapaMembros,
+      tags: mapaTags,
+      agora,
+      acoes,
+      aoNovoNegocio: podeCriar ? (etapaId: string) => setNovo({ etapaId }) : undefined,
+    }),
+    [mapaMembros, mapaTags, agora, acoes, podeCriar],
   )
 
   const sensores = useSensors(
@@ -329,8 +335,8 @@ export function FunilPagina() {
     if (destino) moverPara(card, destino.etapa, destino.funil)
   }
 
-  const acoesLinha = useMemo<AcoesLinha>(
-    () => ({ aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
+  const acoesLinha = useMemo<AcoesLinhaNegocio>(
+    () => ({ aoExcluir: podeExcluir ? (n, titulo) => setExcluindo({ id: n.id, titulo }) : undefined }),
     [podeExcluir],
   )
 
@@ -339,6 +345,7 @@ export function FunilPagina() {
     void funis.refetch()
     void grupos.refetch()
     void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS] })
+    void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS] })
     void qc.invalidateQueries({ queryKey: [PREFIXO_CONTAGENS] })
   }
 
@@ -400,10 +407,11 @@ export function FunilPagina() {
       <TabelaFunil
         key={funil.id}
         funilId={funil.id}
+        etapas={etapas}
         filtros={filtros}
         ordem={ordem}
         acoes={acoesLinha}
-        aoAbrir={abrirFicha}
+        aoAbrir={abrirNegocio}
         aoTotal={setTotalVisao}
         aoLimparFiltros={limparFiltros}
       />
@@ -448,7 +456,7 @@ export function FunilPagina() {
       accessibility={{
         screenReaderInstructions: {
           draggable:
-            'Arraste com o mouse ou o dedo. Pelo teclado, use o menu de ações do card para mover o lead, o menu da coluna para mudar a ordem das etapas, ou o menu do pipeline para mudar a ordem dos funis.',
+            'Arraste com o mouse ou o dedo. Pelo teclado, use o menu de ações do card para mover o negócio, o menu da coluna para mudar a ordem das etapas, ou o menu do pipeline para mudar a ordem dos funis.',
         },
       }}
     >
@@ -477,6 +485,7 @@ export function FunilPagina() {
                   aoAtualizar: atualizar,
                   atualizando: buscando,
                 }}
+                aoNovoNegocio={podeCriar ? () => setNovo({ etapaId: null }) : undefined}
               />
               <LinhaChips
                 ordem={ordem}
@@ -487,7 +496,7 @@ export function FunilPagina() {
                 aoRemover={(chave: ChaveFiltro) => mudarFiltros({ [chave]: null } as Partial<FiltrosQuadro>)}
                 comFiltro={temFiltro(filtros)}
                 aoLimpar={limparFiltros}
-                visiveis={leadsVisiveis}
+                visiveis={negociosVisiveis}
                 total={totalFunil}
               />
               <PainelFiltros
@@ -495,7 +504,7 @@ export function FunilPagina() {
                 aoMudarAberto={setPainelFiltros}
                 filtros={filtros}
                 opcoes={{ membros, etapas, tags, conexoes }}
-                visiveis={leadsVisiveis}
+                visiveis={negociosVisiveis}
                 aoMudar={mudarFiltros}
                 aoLimpar={limparFiltros}
               />
@@ -549,8 +558,16 @@ export function FunilPagina() {
           />
         </>
       ) : null}
-      <FichaLeadSheet leadId={leadAberto} aoFechar={() => abrirFicha(null)} />
-      <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
+      <ExcluirNegocioDialog negocio={excluindo} aoFechar={() => setExcluindo(null)} />
+      {podeCriar ? (
+        <NovoNegocioDialog
+          aberto={Boolean(novo)}
+          aoMudar={(v) => !v && setNovo(null)}
+          etapaId={novo?.etapaId}
+          funilId={funil?.id}
+        />
+      ) : null}
+      <PainelNegocioDaUrl />
     </DndContext>
   )
 }

@@ -6,6 +6,7 @@ import {
   Copy,
   EllipsisVertical,
   KanbanSquare,
+  Plus,
   RefreshCw,
   Search,
   Settings2,
@@ -117,6 +118,7 @@ export function CabecalhoFunil({
   ordem,
   aoOrdem,
   acoes,
+  aoNovoNegocio,
 }: {
   nome: string
   descricao?: string | null
@@ -132,6 +134,8 @@ export function CabecalhoFunil({
   ordem: OrdemQuadro
   aoOrdem: (o: OrdemQuadro) => void
   acoes: AcoesCabecalho
+  /** `negocios.editar`: botão "Novo negócio" (no celular, ícone "+"). */
+  aoNovoNegocio?: () => void
 }) {
   const [buscaAberta, setBuscaAberta] = useState(false)
 
@@ -179,6 +183,11 @@ export function CabecalhoFunil({
             </>
           )}
           <BotaoFiltros ativos={filtrosAtivos} aoClicar={aoAbrirFiltros} />
+          {aoNovoNegocio ? (
+            <Button tamanho="icone-sm" aria-label="Novo negócio" title="Novo negócio" onClick={aoNovoNegocio}>
+              <Plus />
+            </Button>
+          ) : null}
           <Menu>
             <MenuTrigger asChild>
               <Button variant="fantasma" tamanho="icone-sm" aria-label="Mais opções do funil">
@@ -251,6 +260,11 @@ export function CabecalhoFunil({
             <ItensFunil acoes={acoes} />
           </MenuContent>
         </Menu>
+        {aoNovoNegocio ? (
+          <Button tamanho="sm" onClick={aoNovoNegocio}>
+            <Plus /> Novo negócio
+          </Button>
+        ) : null}
       </div>
     </header>
   )

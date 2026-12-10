@@ -22,7 +22,7 @@ describe('funis, etapas, tags e conexões', () => {
     const { admin, funil, lead } = await comLead();
     const novo = funil.etapas[0]!;
     const emAtendimento = funil.etapas[1]!;
-    await amb.api(admin).post(`/api/leads/${lead.id}/mover`).send({ etapaId: emAtendimento.id });
+    await amb.moverNegocioDoLead(admin, lead.id, emAtendimento.id);
 
     const r = await amb.api(admin).delete(`/api/etapas/${emAtendimento.id}`);
     expect(r.status).toBe(409);

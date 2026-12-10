@@ -34,16 +34,16 @@ function nomeEtapa(id: string | undefined, refs: Referencias): string | null {
   return e ? `${e.nome} · ${e.funilNome}` : null
 }
 
-/** Gatilho em texto curto, ex.: "Entrou em Novo · Atendimento". */
+/** Gatilho em texto curto, ex.: "Negócio entrou em Novo · Atendimento". */
 export function textoGatilho(config: Config | null | undefined, refs: Referencias): string {
   const c = config ?? {}
   switch (c.tipo) {
     case 'lead_entrou_etapa': {
       const id = texto(c.etapaId)
-      if (!id) return 'Entrou na etapa · etapa não escolhida'
+      if (!id) return 'Negócio entrou na etapa · etapa não escolhida'
       const nome = nomeEtapa(id, refs)
-      if (nome) return `Entrou em ${nome}`
-      return refs.carregado ? 'Entrou em etapa excluída' : 'Entrou na etapa'
+      if (nome) return `Negócio entrou em ${nome}`
+      return refs.carregado ? 'Negócio entrou em etapa excluída' : 'Negócio entrou na etapa'
     }
     case 'lead_novo': {
       const con = conexaoNome(c.conexaoId, refs)

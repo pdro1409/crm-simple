@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star } from 'lucide-react'
+import { AlertCircle, Briefcase, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -271,6 +271,27 @@ function BotaoFavoritar({ saida, favorita, aoFavoritar }: { saida: boolean; favo
   )
 }
 
+/** "Salvar no negócio" ao lado dos botões de reagir e responder (hover e foco; no toque fica no menu). */
+function BotaoSalvarNegocio({ saida, aoSalvar }: { saida: boolean; aoSalvar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={aoSalvar}
+      aria-label="Salvar no negócio"
+      title="Salvar no negócio"
+      className={cn(
+        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
+        saida ? 'right-full mr-[82px]' : 'left-full ml-[82px]',
+      )}
+    >
+      <Briefcase className="size-4" aria-hidden />
+    </button>
+  )
+}
+
+/** Mídia que pode ir para o negócio (o bucket aceita documento e imagem; a API confere o formato). */
+const TIPOS_SALVAR_NEGOCIO = new Set(['documento', 'imagem'])
+
 export function Bolha({
   mensagem: m,
   aoReenviar,
@@ -284,6 +305,7 @@ export function Bolha({
   favorita = false,
   aoFavoritar,
   aoAbrirContato,
+  aoSalvarNoNegocio,
 }: {
   mensagem: MensagemVista
   aoReenviar?: (m: MensagemVista) => void
@@ -313,6 +335,8 @@ export function Bolha({
   aoFavoritar?: () => void
   /** Contato compartilhado: liga "Abrir conversa" (cargo com `conversas.iniciar`). */
   aoAbrirContato?: (numero: string, nome: string) => void
+  /** Documento ou imagem: "Salvar no negócio" (cargo com `negocios.editar`). */
+  aoSalvarNoNegocio?: () => void
 }) {
   const saida = m.direcao === 'saida'
   const primeiraDoGrupo = ehPrimeira(posicao)
@@ -346,7 +370,9 @@ export function Bolha({
   const podeReagir = Boolean(aoReagir) && m.tipo !== 'nao_suportada' && m.tipo !== 'chamada'
   const podeFavoritar = figurinha && Boolean(aoFavoritar) && Boolean(m.midia_path) && !m.id.startsWith('tmp-')
   const textoCopiavel = m.tipo === 'audio' || ehCartao || figurinha || (apagada && !verOriginal) ? null : m.texto
-  const temMenuToque = podeReagir || podeResponder || podeFavoritar || Boolean(textoCopiavel?.trim())
+  const podeSalvarNegocio =
+    Boolean(aoSalvarNoNegocio) && TIPOS_SALVAR_NEGOCIO.has(m.tipo) && Boolean(m.midia_path) && !m.id.startsWith('tmp-') && !apagada
+  const temMenuToque = podeReagir || podeResponder || podeFavoritar || podeSalvarNegocio || Boolean(textoCopiavel?.trim())
   const [menuToque, setMenuToque] = useState(false)
   const toqueLongo = usePressionarLongo(temMenuToque ? () => setMenuToque(true) : undefined)
   const handlersToque = juntarHandlers(deslize.handlers, toqueLongo)
@@ -503,6 +529,7 @@ export function Bolha({
           aguardandoWhatsApp={semIdWhatsApp}
           favorita={favorita}
           aoFavoritar={podeFavoritar ? aoFavoritar : undefined}
+          aoSalvarNoNegocio={podeSalvarNegocio ? aoSalvarNoNegocio : undefined}
         >
           <div
             className={cn(
@@ -531,6 +558,7 @@ export function Bolha({
             ) : null}
             {podeResponder ? <BotaoResponder saida={saida} desabilitado={semIdWhatsApp} aoResponder={aoResponder!} /> : null}
             {podeFavoritar ? <BotaoFavoritar saida={saida} favorita={favorita} aoFavoritar={aoFavoritar!} /> : null}
+            {podeSalvarNegocio ? <BotaoSalvarNegocio saida={saida} aoSalvar={aoSalvarNoNegocio!} /> : null}
           </div>
         </MenuToqueBolha>
         <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />

@@ -619,7 +619,7 @@ function usePreviaMidia(path: string | undefined): string | null {
 function FormEtapa({ config, aoMudar }: PropsForm) {
   const base = useId()
   return (
-    <CampoPainel rotulo="Etapa de destino" htmlFor={`${base}-etapa`} dica="Pode ser de qualquer funil.">
+    <CampoPainel rotulo="Etapa de destino" htmlFor={`${base}-etapa`} dica="Qualquer funil · sem negócio aberto nele, cria um">
       <SeletorEtapa id={`${base}-etapa`} valor={str(config.etapaId)} aoMudar={(etapaId) => aoMudar({ ...config, etapaId })} />
     </CampoPainel>
   )

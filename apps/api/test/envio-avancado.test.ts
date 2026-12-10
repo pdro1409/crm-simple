@@ -179,7 +179,7 @@ describe('envio avançado', () => {
       const enviada = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'proposta' });
       const { data: lead } = await amb.admin.from('leads').select('id').eq('conta_id', contaId).single();
       const ganho = funil.etapas.find((e) => e.tipo === 'ganho')!;
-      await amb.api(admin).post(`/api/leads/${lead!.id}/mover`).send({ etapaId: ganho.id });
+      await amb.moverNegocioDoLead(admin, lead!.id, ganho.id);
 
       const antesConversa = (await amb.admin.from('conversas').select('*').eq('id', conversa.id).single()).data!;
       const contar = async (t: 'mensagens' | 'lead_movimentos') =>

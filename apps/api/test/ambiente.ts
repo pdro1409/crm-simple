@@ -297,6 +297,24 @@ export class Ambiente {
     return u;
   }
 
+  /** Negócio principal do lead: o aberto mais recente; senão o mais recente. */
+  async negocioDoLead(leadId: string): Promise<{ id: string; etapa_id: string; funil_id: string }> {
+    const { data, error } = await this.admin
+      .from('negocios')
+      .select('id, etapa_id, funil_id, criado_em, etapa:etapas!inner(tipo)')
+      .eq('lead_id', leadId)
+      .order('criado_em', { ascending: false });
+    if (error || !data?.length) throw error ?? new Error('lead sem negócio');
+    const n = data.find((d) => d.etapa.tipo === 'normal') ?? data[0]!;
+    return { id: n.id, etapa_id: n.etapa_id, funil_id: n.funil_id };
+  }
+
+  /** Move o negócio principal do lead pela API (POST /api/negocios/:id/mover). */
+  async moverNegocioDoLead(u: Usuario, leadId: string, etapaId: string) {
+    const negocio = await this.negocioDoLead(leadId);
+    return this.api(u).post(`/api/negocios/${negocio.id}/mover`).send({ etapaId });
+  }
+
   async webhook(caminho: string, corpo: unknown, headers: Record<string, string> = {}) {
     const r = await request(this.app).post(caminho).set(headers).send(corpo as object);
     await this.aguardarTarefas();
@@ -333,6 +351,8 @@ export class Ambiente {
       if (favoritas?.length) await this.admin.storage.from('midias').remove(favoritas.map((a) => `${contaId}/figurinhas/${a.name}`));
       const { data: doFluxo } = await this.admin.storage.from('midias').list(`${contaId}/automacoes`);
       if (doFluxo?.length) await this.admin.storage.from('midias').remove(doFluxo.map((a) => `${contaId}/automacoes/${a.name}`));
+      const { data: doNegocio } = await this.admin.from('negocio_arquivos').select('path').eq('conta_id', contaId);
+      if (doNegocio?.length) await this.admin.storage.from('negocios').remove(doNegocio.map((a) => a.path));
       await this.admin.from('contas').delete().eq('id', contaId);
     }
     for (const id of this.usuarios) await this.admin.auth.admin.deleteUser(id);

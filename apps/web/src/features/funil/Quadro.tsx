@@ -29,6 +29,7 @@ import { useFotosLeads } from '@/lib/fotos-leads'
 import type { Etapa, EtapaTipo, Membro, Tag } from '@/lib/tipos'
 import { cn, deduplicarPorId } from '@/lib/utils'
 import { usePode } from '../auth/sessao'
+import { formatarBRL } from '../negocios/formato'
 import { CardFunil, type AcoesCard } from './CardFunil'
 import { bloquear } from './card-util'
 import { ehCorEtapa, estilosDaEtapa, PALETA_ETAPA, ROTULO_COR_ETAPA, tokenCorEtapa, type CorEtapa } from './cores-etapa'
@@ -36,7 +37,7 @@ import { idColuna, idOrdemColuna, idZona, TIPO_COLUNA, zonaHabilitada, type Acao
 import { useExclusaoEtapa } from './exclusao-etapa'
 import type { FiltrosQuadro } from './filtros-funil'
 import { useCriarEtapa, useEditarEtapa, useReordenarEtapas } from './hooks-funis'
-import { totalDaColuna, useColuna, type CardLead, type EstadoQuadro, type OrdemColuna } from './hooks-quadro'
+import { totalDaColuna, useColuna, useSomaColuna, type CardNegocio, type EstadoQuadro, type OrdemColuna } from './hooks-quadro'
 import { useArrastoParaRolar, useRolagemHorizontal } from './rolagem'
 
 /** Etapa com a cor já resolvida para CSS (`var(--color-etapa-<nome>)`); `cor` continua o nome gravado no banco. */
@@ -56,6 +57,8 @@ export type ContextoCards = {
   tags: Map<string, Tag>
   agora: Date
   acoes: AcoesCard
+  /** `negocios.editar`: "+" no cabeçalho da coluna abre "Novo negócio" nessa etapa. */
+  aoNovoNegocio?: (etapaId: string) => void
 }
 
 export function Quadro({
@@ -82,7 +85,7 @@ export function Quadro({
   gerencia: boolean
   filtros: FiltrosQuadro
   estado: EstadoQuadro
-  arrastando: CardLead | null
+  arrastando: CardNegocio | null
   recente: string | null
   /** Ordem global do funil (`?ordem=`), igual para todas as colunas. */
   ordem: OrdemColuna
@@ -153,14 +156,14 @@ export function Quadro({
             {estado === 'funil-vazio' ? (
               <EstadoVazio
                 icone={<KanbanSquare />}
-                titulo="Nenhum lead neste funil ainda"
-                texto="Leads entram aqui quando mandam mensagem para uma conexão ligada a este funil."
+                titulo="Nenhum negócio neste funil"
+                texto="Entram aqui com a mensagem de um lead novo ou pelo “Novo negócio”."
                 className="py-8"
               />
             ) : (
               <EstadoVazio
                 icone={<SearchX />}
-                titulo="Nenhum lead encontrado"
+                titulo="Nenhum negócio encontrado"
                 acao={
                   <Button variant="secundaria" tamanho="sm" onClick={aoLimparFiltros}>
                     Limpar filtros
@@ -196,17 +199,23 @@ function SetaQuadro({ lado, aoClicar }: { lado: -1 | 1; aoClicar: (lado: -1 | 1)
 }
 
 /**
- * Cabeçalho da coluna: bolinha + nome em maiúsculas (até 2 linhas) e ⋯; embaixo, "N leads" à direita
- * (o lado esquerdo fica para o valor em R$ da frente de negócios). Com `alca`, arrasta a coluna.
+ * Cabeçalho da coluna: bolinha + nome em maiúsculas (até 2 linhas), "+" (novo negócio) e ⋯; embaixo, a soma
+ * em R$ à esquerda e "N negócios" à direita. Com `alca`, arrasta a coluna.
  */
 export function CabecalhoColuna({
   etapa,
   total,
+  soma,
+  aoNovo,
   menu,
   alca,
 }: {
   etapa: EtapaComCor
   total: number | null
+  /** Soma em R$ dos negócios da coluna; `null` carregando ou com erro. */
+  soma: number | null
+  /** `negocios.editar`: "+" abre "Novo negócio" nesta etapa. */
+  aoNovo?: () => void
   menu?: ReactNode
   alca?: { ref: (el: HTMLElement | null) => void; listeners: Record<string, unknown> | undefined }
 }) {
@@ -222,14 +231,33 @@ export function CabecalhoColuna({
         <h2 className="line-clamp-2 min-w-0 flex-1 break-words pt-1.5 text-[13px] font-semibold uppercase leading-5 tracking-wide" title={etapa.nome}>
           {etapa.nome}
         </h2>
+        {aoNovo ? (
+          <Button
+            variant="fantasma"
+            tamanho="icone-sm"
+            aria-label={`Novo negócio em ${etapa.nome}`}
+            title="Novo negócio"
+            {...bloquear}
+            onClick={(e) => {
+              e.stopPropagation()
+              aoNovo()
+            }}
+            className={cn('shrink-0', !menu && '-mr-1.5')}
+          >
+            <Plus />
+          </Button>
+        ) : null}
         {menu}
       </div>
-      <div className="flex h-5 items-center justify-end">
-        <span className="text-xs tabular-nums text-texto-3" aria-live="polite">
+      <div className="flex h-5 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xs font-semibold tabular-nums text-texto-2" data-testid="soma-coluna">
+          {soma === null ? '…' : formatarBRL(soma)}
+        </span>
+        <span className="shrink-0 text-xs tabular-nums text-texto-3" aria-live="polite">
           {total === null ? (
-            <span aria-label="Total carregando">– leads</span>
+            <span aria-label="Total carregando">– negócios</span>
           ) : (
-            `${total} ${total === 1 ? 'lead' : 'leads'}`
+            `${total} ${total === 1 ? 'negócio' : 'negócios'}`
           )}
         </span>
       </div>
@@ -288,7 +316,7 @@ export function MenuColuna({ funilId, etapa, todas }: { funilId: string; etapa: 
           {(['ganho', 'perdido', 'normal'] as const).map((tipo) => {
             const { rotulo, icone: Icone } = ROTULO_MARCAR[tipo]
             const atual = etapa.tipo === tipo
-            // A primeira etapa recebe os leads novos e precisa ser Normal.
+            // A primeira etapa recebe os negócios novos e precisa ser Normal.
             const travada = primeira && tipo !== 'normal'
             return (
               <MenuItem
@@ -472,16 +500,18 @@ function Coluna({
   gerencia: boolean
   filtros: FiltrosQuadro
   ordem: OrdemColuna
-  arrastando: CardLead | null
+  arrastando: CardNegocio | null
   recente: string | null
   aoTotal: (etapaId: string, total: number | null) => void
   contexto: ContextoCards
 }) {
   const consulta = useColuna(etapa.id, filtros, ordem, usePode('mensagens.ver'))
+  const somaConsulta = useSomaColuna(etapa.id, filtros)
+  const soma = somaConsulta.isError ? null : (somaConsulta.data ?? null)
   const { setNodeRef: refAlvo, isOver } = useDroppable({ id: idColuna(etapa.id) })
   const ordenavel = useSortable({ id: idOrdemColuna(etapa.id), data: { tipo: TIPO_COLUNA }, disabled: !gerencia })
   const cards = useMemo(() => deduplicarPorId(consulta.data?.pages.flatMap((p) => p.itens) ?? []), [consulta.data])
-  const fotos = useFotosLeads(cards.map((c) => c.foto_path))
+  const fotos = useFotosLeads(cards.map((c) => c.lead.foto_path))
   const total = totalDaColuna(consulta.data)
   const confirmado = consulta.isPlaceholderData || consulta.isError ? null : total
   const outraColuna = Boolean(arrastando && arrastando.etapa_id !== etapa.id)
@@ -517,6 +547,8 @@ function Coluna({
       <CabecalhoColuna
         etapa={etapa}
         total={total}
+        soma={soma}
+        aoNovo={contexto.aoNovoNegocio ? () => contexto.aoNovoNegocio?.(etapa.id) : undefined}
         menu={gerencia ? <MenuColuna funilId={funilId} etapa={etapa} todas={todas} /> : undefined}
         alca={gerencia ? { ref: ordenavel.setActivatorNodeRef, listeners: ordenavel.listeners } : undefined}
       />
@@ -544,7 +576,7 @@ function Coluna({
               >
                 ·
               </span>
-              Sem leads
+              Sem negócios
             </div>
           )
         ) : (
@@ -556,7 +588,7 @@ function Coluna({
                 tipoEtapa={etapa.tipo}
                 membros={contexto.membros}
                 tags={contexto.tags}
-                fotoUrl={c.foto_path ? (fotos.get(c.foto_path) ?? null) : null}
+                fotoUrl={c.lead.foto_path ? (fotos.get(c.lead.foto_path) ?? null) : null}
                 agora={contexto.agora}
                 recente={recente === c.id}
                 acoes={contexto.acoes}
@@ -597,7 +629,7 @@ const ESTILO_ZONA: Record<Acao, { base: string; sobre: string; icone: typeof Tro
   },
 }
 
-function ZonasAcao({ card, zonas }: { card: CardLead; zonas: Record<Acao, Etapa | null> }) {
+function ZonasAcao({ card, zonas }: { card: CardNegocio; zonas: Record<Acao, Etapa | null> }) {
   return (
     <div className="absolute inset-x-4 bottom-2 z-20 flex gap-2 rounded-lg bg-fundo/95 p-2 shadow-lg">
       {(['ganho', 'perdido'] as const).map((acao) => (

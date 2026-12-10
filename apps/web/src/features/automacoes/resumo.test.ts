@@ -16,7 +16,7 @@ const refs: Referencias = {
 
 describe('textoGatilho', () => {
   it('cada tipo em texto curto', () => {
-    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'e1' }, refs)).toBe('Entrou em Novo · Atendimento')
+    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'e1' }, refs)).toBe('Negócio entrou em Novo · Atendimento')
     expect(textoGatilho({ tipo: 'lead_novo', conexaoId: 'c1' }, refs)).toBe('Lead novo · Recepção')
     expect(textoGatilho({ tipo: 'lead_novo' }, refs)).toBe('Lead novo')
     expect(textoGatilho({ tipo: 'mensagem_recebida', palavraChave: ' orçamento ', conexaoId: 'c1' }, refs)).toBe(
@@ -28,9 +28,9 @@ describe('textoGatilho', () => {
   })
 
   it('referência excluída só aparece depois de carregar', () => {
-    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'x' }, refs)).toBe('Entrou em etapa excluída')
-    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'x' }, REFERENCIAS_VAZIAS)).toBe('Entrou na etapa')
-    expect(textoGatilho({ tipo: 'lead_entrou_etapa' }, refs)).toBe('Entrou na etapa · etapa não escolhida')
+    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'x' }, refs)).toBe('Negócio entrou em etapa excluída')
+    expect(textoGatilho({ tipo: 'lead_entrou_etapa', etapaId: 'x' }, REFERENCIAS_VAZIAS)).toBe('Negócio entrou na etapa')
+    expect(textoGatilho({ tipo: 'lead_entrou_etapa' }, refs)).toBe('Negócio entrou na etapa · etapa não escolhida')
   })
 })
 

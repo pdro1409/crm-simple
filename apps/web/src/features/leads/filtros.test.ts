@@ -14,12 +14,17 @@ import {
   totalPaginas,
   urlDosFiltros,
   type ConsultaLeads,
+  type FiltrosLeads,
 } from './filtros'
 
 class Fake implements ConsultaLeads<Fake> {
   chamadas: [string, ...unknown[]][] = []
   eq(c: string, v: string) {
     this.chamadas.push(['eq', c, v])
+    return this
+  }
+  is(c: string, v: null) {
+    this.chamadas.push(['is', c, v])
     return this
   }
   gte(c: string, v: string) {
@@ -30,8 +35,8 @@ class Fake implements ConsultaLeads<Fake> {
     this.chamadas.push(['in', c, v])
     return this
   }
-  or(f: string) {
-    this.chamadas.push(['or', f])
+  or(f: string, o?: { referencedTable?: string }) {
+    this.chamadas.push(o ? ['or', f, o] : ['or', f])
     return this
   }
   order(c: string, o?: { ascending?: boolean; nullsFirst?: boolean }) {
@@ -82,14 +87,17 @@ describe('aplicarFiltrosLeads', () => {
     expect(filtrosDe(q)).toEqual([])
   })
 
-  it('funil inteiro filtra por funil_id', () => {
+  it('funil inteiro: tem negócio aberto no funil', () => {
     const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, funilId: 'f1' }, AGORA)
-    expect(filtrosDe(q)).toEqual([['eq', 'funil_id', 'f1']])
+    expect(filtrosDe(q)).toEqual([
+      ['eq', 'filtro_negocio.funil_id', 'f1'],
+      ['is', 'filtro_negocio.fechado_em', null],
+    ])
   })
 
   it('etapa tem precedência sobre funil', () => {
     const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, funilId: 'f1', etapaId: 'e2' }, AGORA)
-    expect(filtrosDe(q)).toEqual([['eq', 'etapa_id', 'e2']])
+    expect(filtrosDe(q)).toEqual([['eq', 'filtro_negocio.etapa_id', 'e2']])
   })
 
   it('tag usa o embed filtro', () => {
@@ -109,7 +117,7 @@ describe('aplicarFiltrosLeads', () => {
       AGORA,
     )
     expect(q.chamadas).toEqual([
-      ['eq', 'etapa_id', 'e1'],
+      ['eq', 'filtro_negocio.etapa_id', 'e1'],
       ['eq', 'filtro.tag_id', 't1'],
       ['gte', 'criado_em', new Date(2026, 11, 8).toISOString()],
       ['or', 'nome.ilike.*João*,email.ilike.*joão*'],
@@ -131,12 +139,52 @@ describe('inicioDoPeriodo', () => {
   })
 })
 
+describe('ordem por Ganho ou Em aberto', () => {
+  it('parte de leads e ordena pelo embed para-um totais, maior primeiro', () => {
+    const q = aplicarFiltrosLeads(
+      new Fake(),
+      { ...FILTROS_INICIAIS, ordem: 'ganho', funilId: 'f1', tagId: 't1', periodo: 'hoje', busca: 'Ana' },
+      AGORA,
+    )
+    expect(q.chamadas).toEqual([
+      ['eq', 'filtro_negocio.funil_id', 'f1'],
+      ['is', 'filtro_negocio.fechado_em', null],
+      ['eq', 'filtro.tag_id', 't1'],
+      ['gte', 'criado_em', new Date(2026, 11, 8).toISOString()],
+      ['or', 'nome.ilike.*Ana*,email.ilike.*ana*'],
+      ['order', 'totais(ganho)', { ascending: false }],
+      ['order', 'id'],
+    ])
+  })
+
+  it('em aberto ordena por totais(em_aberto)', () => {
+    const q = aplicarFiltrosLeads(new Fake(), { ...FILTROS_INICIAIS, ordem: 'em_aberto' }, AGORA)
+    expect(q.chamadas).toEqual([
+      ['order', 'totais(em_aberto)', { ascending: false }],
+      ['order', 'id'],
+    ])
+  })
+})
+
 describe('selectLeads', () => {
-  it('traz tags e conversas; embed filtro só com tag', () => {
-    expect(selectLeads(false)).toContain('lead_tags(tag_id)')
-    expect(selectLeads(false)).toContain('conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)')
-    expect(selectLeads(false)).not.toContain('filtro:')
-    expect(selectLeads(true)).toContain('filtro:lead_tags!inner(tag_id)')
+  it('traz tags, conversas e totais; embeds de filtro só quando pedidos', () => {
+    const s = selectLeads(FILTROS_INICIAIS)
+    expect(s).toContain('lead_tags(tag_id)')
+    expect(s).toContain('conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)')
+    expect(s).toContain('totais:lead_totais(ganho, em_aberto)')
+    expect(s).not.toContain('funil_id')
+    expect(s).not.toContain('filtro')
+    expect(selectLeads({ ...FILTROS_INICIAIS, tagId: 't' })).toContain('filtro:lead_tags!inner(tag_id)')
+    expect(selectLeads({ ...FILTROS_INICIAIS, etapaId: 'e' })).toContain(
+      'filtro_negocio:negocios!inner(funil_id, etapa_id, fechado_em)',
+    )
+  })
+
+  it('ordem por total usa o mesmo select (lead com o embed totais)', () => {
+    const porTotal: FiltrosLeads = { ...FILTROS_INICIAIS, ordem: 'em_aberto', tagId: 't' }
+    expect(selectLeads(porTotal)).toBe(
+      selectLeads({ ...FILTROS_INICIAIS, tagId: 't' }),
+    )
   })
 })
 

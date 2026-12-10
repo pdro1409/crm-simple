@@ -62,7 +62,7 @@ describe('webhook da Evolution → banco', () => {
     const { data: lead } = await amb.admin.from('leads').select('id').eq('conta_id', contaId).single();
 
     const ganho = funil.etapas.find((e) => e.tipo === 'ganho')!;
-    const mov = await amb.api(admin).post(`/api/leads/${lead!.id}/mover`).send({ etapaId: ganho.id });
+    const mov = await amb.moverNegocioDoLead(admin, lead!.id, ganho.id);
     expect(mov.status).toBe(200);
     expect(mov.body.etapa_id).toBe(ganho.id);
 
@@ -273,7 +273,7 @@ describe('webhook da Evolution → banco', () => {
     await amb.webhook(webhook, mensagemTexto('5511912345678', 'primeira'));
     const { data: lead } = await amb.admin.from('leads').select('id').eq('conta_id', contaId).single();
     const ganho = funil.etapas.find((e) => e.tipo === 'ganho')!;
-    await amb.api(admin).post(`/api/leads/${lead!.id}/mover`).send({ etapaId: ganho.id });
+    await amb.moverNegocioDoLead(admin, lead!.id, ganho.id);
 
     const r = await amb.webhook(webhook, {
       event: 'messages.upsert',

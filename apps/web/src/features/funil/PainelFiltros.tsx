@@ -7,7 +7,15 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import type { Conexao, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { formatarNumero } from '../leads/filtros'
-import { contarFiltros, DIAS_SEM_INTERACAO, SEM_RESPONSAVEL, type ChaveFiltro, type FiltrosQuadro } from './filtros-funil'
+import {
+  contarFiltros,
+  DIAS_SEM_INTERACAO,
+  ROTULO_SITUACAO,
+  SEM_RESPONSAVEL,
+  type ChaveFiltro,
+  type FiltrosQuadro,
+  type SituacaoFiltro,
+} from './filtros-funil'
 import type { EtapaComCor } from './Quadro'
 
 const TODOS = '__todos__'
@@ -19,6 +27,11 @@ export type OpcoesFiltro = {
   tags: Tag[]
   conexoes: Conexao[]
 }
+
+const OPCOES_SITUACAO: Opcao[] = (Object.keys(ROTULO_SITUACAO) as SituacaoFiltro[]).map((v) => ({
+  valor: v,
+  rotulo: ROTULO_SITUACAO[v],
+}))
 
 function opcoesResponsavel(membros: Membro[]): Opcao[] {
   return [
@@ -176,6 +189,7 @@ export function PainelFiltros({
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
           <Secao titulo="Pessoas">{linha('responsavel', 'Responsável', opcoesResponsavel(opcoes.membros))}</Secao>
           <Secao titulo="Andamento">
+            {linha('situacao', 'Situação', OPCOES_SITUACAO)}
             {linha(
               'etapaId',
               'Etapa',
@@ -198,7 +212,7 @@ export function PainelFiltros({
             Limpar
           </Button>
           <Button onClick={() => aoMudarAberto(false)}>
-            {visiveis === null ? 'Ver leads' : `Ver ${formatarNumero(visiveis)} ${visiveis === 1 ? 'lead' : 'leads'}`}
+            {visiveis === null ? 'Ver negócios' : `Ver ${formatarNumero(visiveis)} ${visiveis === 1 ? 'negócio' : 'negócios'}`}
           </Button>
         </div>
       </SheetContent>

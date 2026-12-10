@@ -29,6 +29,7 @@ vi.mock('@/features/auth/sessao', () => ({
 }))
 vi.mock('@/features/conexoes/hooks', () => ({ useConexoes: () => ({ data: h.conexoes }) }))
 vi.mock('./AppLayout', () => ({ AppLayout: () => <Outlet /> }))
+vi.mock('@/features/dashboard/DashboardPagina', () => ({ DashboardPagina: () => <p>Página Dashboard</p> }))
 vi.mock('@/features/mensagens/MensagensPagina', () => ({ MensagensPagina: () => <p>Página Mensagens</p> }))
 vi.mock('@/features/funil/FunilPagina', () => ({ FunilPagina: () => <p>Página Funil</p> }))
 vi.mock('@/features/leads/LeadsPagina', () => ({ LeadsPagina: () => <p>Página Leads</p> }))
@@ -190,6 +191,27 @@ describe('rotas de Configurações', () => {
 })
 
 describe('telas por permissão', () => {
+  it('admin: / abre o Dashboard', async () => {
+    const router = montar('/')
+    expect(await screen.findByText('Página Dashboard')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/dashboard')
+  })
+
+  it('com dashboard.ver, / abre o Dashboard', async () => {
+    cargo('mensagens.ver', 'dashboard.ver')
+    const router = montar('/')
+    expect(await screen.findByText('Página Dashboard')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/dashboard')
+  })
+
+  it('sem dashboard.ver, /dashboard volta para a primeira tela, com aviso', async () => {
+    cargo('mensagens.ver')
+    const router = montar('/dashboard')
+    expect(await screen.findByText('Página Mensagens')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/mensagens')
+    expect(h.aviso).toHaveBeenCalled()
+  })
+
   it('/ vai para a primeira tela permitida', async () => {
     cargo('leads.ver', 'funil.ver')
     const router = montar('/')

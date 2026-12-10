@@ -4,23 +4,20 @@ import { formatarTelefone, nomeOuTelefone } from '@/lib/formato'
 import type { Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { SeloAniversario } from '../ficha/SeloAniversario'
+import { formatarBRL } from '../negocios/formato'
 import { ListaTags } from '../tags/componentes'
-import { PilulaEtapa } from '../funil/PilulaEtapa'
 import type { LinhaLeadDados } from './hooks'
-import type { MapasLeads, ModoTabela } from './TabelaLeads'
-
-const COR_TIPO = { normal: 'bg-etapa-normal', ganho: 'bg-etapa-ganho', perdido: 'bg-etapa-perdido' } as const
+import type { MapasLeads } from './TabelaLeads'
 
 /**
  * Leads no celular (abaixo de `md`), no lugar da tabela: um cartão por lead com avatar, nome em até
- * 2 linhas e 🎂, telefone, funil · etapa e tags. Tocar abre a ficha.
+ * 2 linhas e 🎂, telefone, Ganho e Em aberto e tags. Tocar abre a ficha.
  */
 export function CartoesLeads({
   itens,
   mapas,
   carregando,
   agora,
-  modo = 'leads',
   className,
   aoAbrir,
 }: {
@@ -29,8 +26,6 @@ export function CartoesLeads({
   aoAbrir: (leadId: string) => void
   carregando?: boolean
   agora?: Date
-  /** `funil`: só a etapa, em pílula na cor dela (o funil é o da tela). */
-  modo?: ModoTabela
   className?: string
 }) {
   if (carregando) {
@@ -52,7 +47,7 @@ export function CartoesLeads({
     <ul className={cn('divide-y divide-borda', className)} aria-label="Leads">
       {itens.map((l) => (
         <li key={l.id}>
-          <CartaoLead lead={l} mapas={mapas} agora={agora} modo={modo} aoAbrir={aoAbrir} />
+          <CartaoLead lead={l} mapas={mapas} agora={agora} aoAbrir={aoAbrir} />
         </li>
       ))}
     </ul>
@@ -63,17 +58,15 @@ function CartaoLead({
   lead,
   mapas,
   agora,
-  modo,
   aoAbrir,
 }: {
   lead: LinhaLeadDados
   mapas: MapasLeads
   agora?: Date
-  modo: ModoTabela
   aoAbrir: (leadId: string) => void
 }) {
   const nome = nomeOuTelefone(lead.nome, lead.telefone)
-  const etapa = mapas.etapas.get(lead.etapa_id)
+  const { ganho, em_aberto: emAberto } = lead.totais
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
 
   return (
@@ -95,17 +88,20 @@ function CartaoLead({
           <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} agora={agora} className="mt-0.5" />
         </span>
         <span className="text-[13px] tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</span>
-        {etapa && modo === 'funil' ? (
-          <span className="mt-0.5 block">
-            <PilulaEtapa etapa={etapa} />
-          </span>
-        ) : etapa ? (
-          <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
-            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', COR_TIPO[etapa.tipo])} />
-            <span className="truncate">
-              <span className="text-texto-2">{etapa.funil.nome} · </span>
-              {etapa.nome}
-            </span>
+        {ganho > 0 || emAberto > 0 ? (
+          <span className="flex min-w-0 flex-wrap gap-x-3 text-[13px] tabular-nums">
+            {ganho > 0 ? (
+              <span>
+                <span className="text-texto-2">Ganho </span>
+                {formatarBRL(ganho)}
+              </span>
+            ) : null}
+            {emAberto > 0 ? (
+              <span>
+                <span className="text-texto-2">Em aberto </span>
+                {formatarBRL(emAberto)}
+              </span>
+            ) : null}
           </span>
         ) : null}
         {tags.length ? (

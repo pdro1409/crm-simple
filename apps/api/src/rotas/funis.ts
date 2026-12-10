@@ -141,7 +141,7 @@ export function rotasFunis(deps: Deps): Router {
     res.json(atualizado);
   });
 
-  // Cópia com as mesmas etapas (nome, tipo, cor, posição), mesmo grupo e descrição, sem leads; vai para o fim.
+  // Cópia com as mesmas etapas (nome, tipo, cor, posição), mesmo grupo e descrição, sem negócios; vai para o fim.
   r.post('/funis/:id/duplicar', async (req, res) => {
     const membro = membroDe(res);
     const funil = await funilDaConta(membro.contaId, req);
@@ -167,16 +167,16 @@ export function rotasFunis(deps: Deps): Router {
       throw conflito('funil_de_entrada', 'Este funil é o funil de entrada de uma conexão e não pode ser excluído.');
     }
     const { count, error } = await deps.supabase
-      .from('leads')
+      .from('negocios')
       .select('id', { count: 'exact', head: true })
       .eq('conta_id', membro.contaId)
       .eq('funil_id', funil.id);
     if (error) ok({ data: null, error });
     if ((count ?? 0) > 0) {
-      throw conflito('funil_com_leads', 'O funil tem leads. Mova os leads antes de excluir o funil.');
+      throw conflito('funil_com_leads', 'O funil tem negócios. Mova os negócios antes de excluir o funil.');
     }
     ok(await deps.supabase.from('funis').delete().eq('id', funil.id).eq('conta_id', membro.contaId), {
-      '23503': 'O funil tem leads. Mova os leads antes de excluir o funil.',
+      '23503': 'O funil tem negócios. Mova os negócios antes de excluir o funil.',
     });
     res.status(204).end();
   });

@@ -52,7 +52,7 @@ export function MenuOrdenacao({
     <Menu>
       <MenuTrigger asChild>{children}</MenuTrigger>
       <MenuContent align="start" className="w-56">
-        <MenuLabel className="text-xs font-medium text-texto-3">Ordenar leads por</MenuLabel>
+        <MenuLabel className="text-xs font-medium text-texto-3">Ordenar negócios por</MenuLabel>
         <ItensOrdenacao ordem={ordem} aoMudar={aoMudar} />
       </MenuContent>
     </Menu>
@@ -95,7 +95,7 @@ function ConteudoIntervalo({ intervalo, aoMudar }: { intervalo: Intervalo; aoMud
   const valido = Boolean(dataDaUrl(de) && dataDaUrl(ate))
   return (
     <div className="flex flex-col">
-      <p className="px-2 py-1.5 text-xs font-medium text-texto-3">Data de entrada do lead</p>
+      <p className="px-2 py-1.5 text-xs font-medium text-texto-3">Data de criação do negócio</p>
       <ul className="flex flex-col">
         {PERIODOS_INTERVALO.map((p) => (
           <li key={p}>
@@ -176,7 +176,7 @@ function ChipFiltroAtivo({ chip, aoRemover }: { chip: ChipFiltro; aoRemover: () 
 
 /**
  * Linha abaixo do cabeçalho: chips de Ordenação e Intervalo (sempre), um chip por filtro ativo,
- * "Limpar" quando há filtro e "N de M leads" à direita só com filtro.
+ * "Limpar" quando há filtro e "N de M negócios" à direita só com filtro.
  */
 export function LinhaChips({
   ordem,
@@ -227,7 +227,7 @@ export function LinhaChips({
             Limpar
           </Button>
           <p className="ml-auto text-xs tabular-nums text-texto-2" aria-live="polite">
-            {visiveis === null ? '…' : formatarNumero(visiveis)} de {total === null ? '…' : formatarNumero(total)} leads
+            {visiveis === null ? '…' : formatarNumero(visiveis)} de {total === null ? '…' : formatarNumero(total)} negócios
           </p>
         </>
       ) : null}

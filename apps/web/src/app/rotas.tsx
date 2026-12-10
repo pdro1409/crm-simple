@@ -8,6 +8,7 @@ import { ConexoesPagina } from '@/features/conexoes/ConexoesPagina'
 import { FunilPagina } from '@/features/funil/FunilPagina'
 import { LeadsPagina } from '@/features/leads/LeadsPagina'
 import { AutomacoesPagina } from '@/features/automacoes/AutomacoesPagina'
+import { DashboardPagina } from '@/features/dashboard/DashboardPagina'
 import { MensagensPagina } from '@/features/mensagens/MensagensPagina'
 import { AppLayout } from './AppLayout'
 import { ExigePermissao, Inicio } from './guardas'
@@ -34,6 +35,14 @@ export const rotas: RouteObject[] = [
         element: <AppLayout />,
         children: [
           { index: true, element: <Inicio /> },
+          {
+            path: '/dashboard',
+            element: (
+              <ExigePermissao chave="dashboard.ver">
+                <DashboardPagina />
+              </ExigePermissao>
+            ),
+          },
           {
             path: '/mensagens/:conversaId?',
             element: (

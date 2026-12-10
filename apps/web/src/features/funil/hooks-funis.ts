@@ -298,13 +298,15 @@ export function useExcluirEtapa() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['funis'] })
       void qc.invalidateQueries({ queryKey: ['funil-leads'] })
+      void qc.invalidateQueries({ queryKey: ['funil-somas'] })
     },
     onError: avisarErro,
   })
 }
 
-export async function contarLeadsNaEtapa(etapaId: string): Promise<number> {
-  const { count, error } = await supabase.from('leads').select('id', { count: 'exact', head: true }).eq('etapa_id', etapaId)
+/** Negócios na etapa (excluir a etapa pede para onde movê-los). */
+export async function contarNegociosNaEtapa(etapaId: string): Promise<number> {
+  const { count, error } = await supabase.from('negocios').select('id', { count: 'exact', head: true }).eq('etapa_id', etapaId)
   if (error) throw error
   return count ?? 0
 }

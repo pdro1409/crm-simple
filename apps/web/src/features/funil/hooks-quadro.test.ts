@@ -8,19 +8,19 @@ import {
   porNoLugar,
   SEM_FILTROS,
   temFiltro,
-  type CardLead,
+  type CardNegocio,
 } from './hooks-quadro'
 
-const card = (id: string, etapa: string): CardLead => ({
+const card = (id: string, etapa: string, extra: Partial<CardNegocio> = {}): CardNegocio => ({
   id,
-  nome: id,
-  telefone: '5511999999999',
+  lead_id: id,
   etapa_id: etapa,
   funil_id: 'f',
+  titulo: null,
+  valor: null,
   ultima_mensagem_em: null,
-  lead_tags: [],
-  foto_path: null,
-  conversas: [],
+  lead: { id, nome: id, telefone: '5511999999999', ultima_mensagem_em: null, lead_tags: [], foto_path: null, conversas: [] },
+  ...extra,
 })
 
 const conversa = (id: string, previa: string | null, em: string | null, responsavel: string | null = null) => ({
@@ -31,7 +31,7 @@ const conversa = (id: string, previa: string | null, em: string | null, responsa
   responsavel_id: responsavel,
 })
 
-const comContato = (id: string, etapa: string, em: string | null, criado = '2026-01-01T00:00:00Z'): CardLead => ({
+const comContato = (id: string, etapa: string, em: string | null, criado = '2026-01-01T00:00:00Z'): CardNegocio => ({
   ...card(id, etapa),
   ultima_mensagem_em: em,
   criado_em: criado,
@@ -74,7 +74,7 @@ describe('porNoLugar', () => {
   const p = comContato('p', 'e2', '2026-03-10T10:00:00Z', '2026-01-05T00:00:00Z')
   const q = comContato('q', 'e2', '2026-03-01T10:00:00Z', '2026-01-20T00:00:00Z')
   const r = comContato('r', 'e2', null, '2026-01-10T00:00:00Z')
-  const coluna = (itens: CardLead[], total = itens.length) => ({ pages: [{ itens, total }], pageParams: [0] })
+  const coluna = (itens: CardNegocio[], total = itens.length) => ({ pages: [{ itens, total }], pageParams: [0] })
   const movido = comContato('m', 'e1', '2026-03-05T10:00:00Z', '2026-01-15T00:00:00Z')
   const ids = (d: ReturnType<typeof porNoLugar>) => d?.pages.flatMap((pg) => pg.itens.map((l) => l.id))
 
@@ -83,7 +83,7 @@ describe('porNoLugar', () => {
     expect(ids(porNoLugar(coluna([q, p, r]), movido, 'e2', 'f', 'contato_antigo'))).toEqual(['q', 'm', 'p', 'r'])
     expect(ids(porNoLugar(coluna([q, r, p]), movido, 'e2', 'f', 'criacao_recente'))).toEqual(['q', 'm', 'r', 'p'])
     expect(ids(porNoLugar(coluna([p, r, q]), movido, 'e2', 'f', 'criacao_antiga'))).toEqual(['p', 'r', 'm', 'q'])
-    expect(ids(porNoLugar(coluna([p, q, r]), { ...movido, nome: 'Aaron' }, 'e2', 'f', 'nome'))).toEqual(['m', 'p', 'q', 'r'])
+    expect(ids(porNoLugar(coluna([p, q, r]), { ...movido, lead: { ...movido.lead, nome: 'Aaron' } }, 'e2', 'f', 'nome'))).toEqual(['m', 'p', 'q', 'r'])
   })
 
   it('lugar depois do último carregado com páginas faltando: não entra, só soma no total', () => {
@@ -187,8 +187,8 @@ describe('estadoDoQuadro', () => {
   const comTag = { ...SEM_FILTROS, tagId: 't-orcamento' }
   const comResponsavel = { ...SEM_FILTROS, responsavel: 'u-carla' }
 
-  it('alguma coluna com lead', () => {
-    expect(estadoDoQuadro([0, 3, null], SEM_FILTROS)).toBe('com-leads')
+  it('alguma coluna com negócio', () => {
+    expect(estadoDoQuadro([0, 3, null], SEM_FILTROS)).toBe('com-negocios')
   })
 
   it('espera todas as colunas antes de declarar vazio', () => {

@@ -198,7 +198,7 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
               </ul>
             </SortableContext>
           </DndContext>
-          <p className="mt-2 text-xs text-texto-3">Arraste para reordenar. A primeira etapa recebe os leads novos e precisa ser Normal.</p>
+          <p className="mt-2 text-xs text-texto-3">Arraste para reordenar. A primeira etapa recebe os negócios novos e precisa ser Normal.</p>
           <form onSubmit={adicionar} className="mt-3 flex gap-2">
             <Input
               aria-label="Nome da nova etapa"
@@ -220,7 +220,7 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
             <Trash2 /> Excluir funil
           </Button>
         </div>
-        <p className="text-xs text-texto-3">Só funil sem leads e que não é entrada de uma conexão.</p>
+        <p className="text-xs text-texto-3">Só funil sem negócios e que não é entrada de uma conexão.</p>
       </div>
 
       <ExcluirFunilDialog funil={funil} aberto={confirmarExclusao} aoMudar={setConfirmarExclusao} aoExcluido={aoExcluido} />

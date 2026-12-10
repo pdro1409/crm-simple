@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dica } from '@/components/ui/tooltip'
 import { formatarNumero } from '../leads/filtros'
+import { formatarBRL } from '../negocios/formato'
 import { temFiltro, type FiltrosQuadro } from './filtros-funil'
-import { useContagensEtapas } from './hooks-quadro'
+import { useContagensEtapas, useSomaColuna } from './hooks-quadro'
 import { formatarTaxa, linhasGrafico } from './grafico'
 import type { EtapaComCor } from './Quadro'
 
-const leads = (n: number) => `${formatarNumero(n)} ${n === 1 ? 'lead' : 'leads'}`
+const negocios = (n: number) => `${formatarNumero(n)} ${n === 1 ? 'negócio' : 'negócios'}`
 
 /**
- * Visão Gráfico: barras horizontais por etapa (cor da etapa), contagem na ponta e, entre uma etapa e
- * a seguinte, a taxa de passagem. Respeita busca, filtros e intervalo. Sem biblioteca: CSS puro.
+ * Visão Gráfico: negócios por etapa em barras horizontais (cor da etapa), contagem e soma em R$ na ponta e,
+ * entre uma etapa e a seguinte, a taxa de passagem. Respeita busca, filtros e intervalo. Sem biblioteca: CSS puro.
  */
 export function GraficoFunil({
   etapas,
@@ -24,7 +25,7 @@ export function GraficoFunil({
 }: {
   etapas: EtapaComCor[]
   filtros: FiltrosQuadro
-  /** Soma das etapas (para o "N de M leads"); `null` enquanto carrega. */
+  /** Soma das etapas (para o "N de M negócios"); `null` enquanto carrega. */
   aoTotal: (total: number | null) => void
   aoLimparFiltros: () => void
 }) {
@@ -46,7 +47,7 @@ export function GraficoFunil({
     return temFiltro(filtros) ? (
       <EstadoVazio
         icone={<SearchX />}
-        titulo="Nenhum lead encontrado"
+        titulo="Nenhum negócio encontrado"
         acao={
           <Button variant="secundaria" tamanho="sm" onClick={aoLimparFiltros}>
             Limpar filtros
@@ -54,7 +55,7 @@ export function GraficoFunil({
         }
       />
     ) : (
-      <EstadoVazio icone={<ChartBar />} titulo="Nenhum lead neste funil ainda" />
+      <EstadoVazio icone={<ChartBar />} titulo="Nenhum negócio neste funil" />
     )
   }
 
@@ -62,12 +63,12 @@ export function GraficoFunil({
   return (
     <div className="h-full overflow-y-auto">
       <section
-        aria-label="Leads por etapa"
+        aria-label="Negócios por etapa"
         className="mx-4 my-4 max-w-4xl rounded-ui border border-borda bg-superficie p-5 lg:mx-6"
         aria-busy={consulta.isFetching || undefined}
       >
         <header className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-sm font-semibold uppercase tracking-wide">Leads por etapa</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide">Negócios por etapa</h2>
           <p className="text-xs text-texto-3">Passagem = próxima etapa ÷ esta etapa</p>
         </header>
         <ol className="flex flex-col">
@@ -86,11 +87,11 @@ export function GraficoFunil({
                   </span>
                   <div className="flex min-w-0 items-center gap-2">
                     <div className="flex h-8 min-w-0 flex-1 items-center">
-                      <Dica texto={`${l.etapa.nome}: ${leads(l.total)} (${formatarTaxa(parte)} do total)`} lado="top">
+                      <Dica texto={`${l.etapa.nome}: ${negocios(l.total)} (${formatarTaxa(parte)} do total)`} lado="top">
                         <div
                           role="img"
                           tabIndex={0}
-                          aria-label={`${l.etapa.nome}: ${leads(l.total)}`}
+                          aria-label={`${l.etapa.nome}: ${negocios(l.total)}`}
                           // Barra fina (24 px), ponta arredondada e base reta; alvo de hover com a altura da linha.
                           className="flex h-8 items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                           style={{ width: largura }}
@@ -101,6 +102,7 @@ export function GraficoFunil({
                       <span className="ml-2 shrink-0 text-[13px] font-semibold tabular-nums text-texto">
                         {formatarNumero(l.total)}
                       </span>
+                      <SomaEtapa etapaId={l.etapa.id} filtros={filtros} />
                     </div>
                   </div>
                 </div>
@@ -135,5 +137,16 @@ function GraficoEsqueleto({ linhas }: { linhas: number }) {
         ))}
       </div>
     </div>
+  )
+}
+
+/** Soma em R$ dos negócios da etapa (a mesma consulta e cache da soma da coluna do quadro). */
+function SomaEtapa({ etapaId, filtros }: { etapaId: string; filtros: FiltrosQuadro }) {
+  const soma = useSomaColuna(etapaId, filtros)
+  if (soma.isError) return null
+  return (
+    <span className="ml-1 shrink-0 text-xs tabular-nums text-texto-2" data-soma-etapa={etapaId}>
+      · {soma.data === undefined ? '…' : formatarBRL(soma.data)}
+    </span>
   )
 }

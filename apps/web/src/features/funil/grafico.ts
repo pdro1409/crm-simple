@@ -3,7 +3,7 @@ import type { EtapaComCor } from './Quadro'
 export type LinhaGrafico = {
   etapa: EtapaComCor
   total: number
-  /** Leads na etapa seguinte ÷ leads nesta; `null` na última etapa ou quando esta tem 0. */
+  /** Negócios na etapa seguinte ÷ negócios nesta; `null` na última etapa ou quando esta tem 0. */
   taxa: number | null
 }
 

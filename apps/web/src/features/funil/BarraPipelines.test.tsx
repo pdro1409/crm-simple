@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Etapa } from '@/lib/tipos'
 import { BarraPipelines } from './BarraPipelines'
 import type { FunilComEtapas, GrupoFunil } from './hooks-funis'
-import type { CardLead } from './hooks-quadro'
+import type { CardNegocio } from './hooks-quadro'
 import { secoesPipelines } from './pipelines'
 
 const h = vi.hoisted(() => ({ put: vi.fn(), patch: vi.fn() }))
@@ -39,7 +39,7 @@ function montar({
   arrastando = null,
   lista = funis,
   listaGrupos = grupos,
-}: { gerencia?: boolean; arrastando?: CardLead | null; lista?: FunilComEtapas[]; listaGrupos?: GrupoFunil[] } = {}) {
+}: { gerencia?: boolean; arrastando?: CardNegocio | null; lista?: FunilComEtapas[]; listaGrupos?: GrupoFunil[] } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const aoEscolher = vi.fn()
   const aoAdicionar = vi.fn()
@@ -137,7 +137,7 @@ describe('BarraPipelines', () => {
 
   it('arrastando um card, o grupo recolhido abre sem mudar o que foi gravado', () => {
     localStorage.setItem('funil:grupos-recolhidos', JSON.stringify(['g1']))
-    montar({ arrastando: { id: 'l1', etapa_id: 'e-f3', funil_id: 'f3' } as CardLead })
+    montar({ arrastando: { id: 'l1', etapa_id: 'e-f3', funil_id: 'f3' } as CardNegocio })
     expect(botaoFunil(/^Vendas/).closest('[data-alvo]')).toHaveAttribute('data-alvo', 'elegivel')
     expect(JSON.parse(localStorage.getItem('funil:grupos-recolhidos') ?? '[]')).toEqual(['g1'])
   })
@@ -154,7 +154,7 @@ describe('BarraPipelines', () => {
   })
 
   it('arrastando: só funil de outro funil com etapas vira alvo', () => {
-    montar({ arrastando: { id: 'l1', etapa_id: 'e-f1', funil_id: 'f1' } as CardLead })
+    montar({ arrastando: { id: 'l1', etapa_id: 'e-f1', funil_id: 'f1' } as CardNegocio })
     const alvo = (nome: RegExp) => botaoFunil(nome).closest('[data-alvo]')
     expect(alvo(/^Vendas/)).toBeNull()
     expect(alvo(/^Pós-venda/)).toHaveAttribute('data-alvo', 'elegivel')

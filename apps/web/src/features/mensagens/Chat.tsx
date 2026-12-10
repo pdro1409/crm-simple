@@ -65,6 +65,7 @@ import { caminhoFavoritaDe, useAlternarFavorita, useFavoritasFigurinhas } from '
 import { SeletorNumero } from './SeletorNumero'
 import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
 import { SeloAniversario } from '../ficha/SeloAniversario'
+import { useSalvarNoNegocio } from '../negocios/SalvarNoNegocio'
 import { TagsCabecalho } from './TagsCabecalho'
 import {
   achatarMensagens,
@@ -224,6 +225,7 @@ export function Chat({
             conversaId={conversa.id}
             bloqueada={bloqueada}
             podeEnviar={pode(eu, 'mensagens.enviar')}
+            podeSalvarNoNegocio={pode(eu, 'negocios.editar')}
             leadId={conversa.lead_id}
             nomeLead={nome}
             euId={eu.usuarioId}
@@ -346,6 +348,7 @@ export function Historico({
   naoLidas,
   figurinhas,
   aoAbrirContato,
+  podeSalvarNoNegocio = false,
 }: {
   conversaId: string
   bloqueada: boolean
@@ -365,8 +368,12 @@ export function Historico({
   figurinhas?: FigurinhasHistorico
   /** "Abrir conversa" no cartão de contato (cargo com `conversas.iniciar`). */
   aoAbrirContato?: (numero: string, nome: string) => void
+  /** `negocios.editar`: "Salvar no negócio" nas mensagens com documento ou imagem. */
+  podeSalvarNoNegocio?: boolean
 }) {
   const consulta = useMensagens(conversaId)
+  // Telefone vazio: o título do negócio sem título cai no nome (já formatado) do lead.
+  const salvarNoNegocio = useSalvarNoNegocio({ id: leadId, nome: nomeLead, telefone: '' })
   useMensagensTempoReal(conversaId)
   const { enviar } = useEnviarMensagem(conversaId)
   const reenviar = useReenviar(conversaId)
@@ -603,6 +610,7 @@ export function Historico({
                     favorita={m.tipo === 'figurinha' && Boolean(figurinhas?.favoritas.has(caminhoFavoritaDe(m) ?? ''))}
                     aoFavoritar={podeEnviar && figurinhas && m.tipo === 'figurinha' ? () => figurinhas.alternar(m) : undefined}
                     aoAbrirContato={m.tipo === 'contato' ? aoAbrirContato : undefined}
+                    aoSalvarNoNegocio={podeSalvarNoNegocio ? () => salvarNoNegocio.iniciar(m.id) : undefined}
                   />
                 </Fragment>
               )
@@ -651,6 +659,7 @@ export function Historico({
           },
         }}
       />
+      {podeSalvarNoNegocio ? salvarNoNegocio.dialogos : null}
     </ProvedorCitacao>
   )
 }

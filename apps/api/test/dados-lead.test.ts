@@ -180,9 +180,8 @@ describe('dados do lead (ficha)', () => {
     const tabela = await cliente.from('lead_documentos').select('*');
     expect(tabela.error?.code).toBe('42501');
 
-    const mover = await amb.api(admin).post(`/api/leads/${lead1}/mover`).send({
-      etapaId: (await amb.admin.from('leads').select('etapa_id').eq('id', lead1).single()).data!.etapa_id,
-    });
+    const negocio = await amb.negocioDoLead(lead1);
+    const mover = await amb.api(admin).post(`/api/negocios/${negocio.id}/mover`).send({ etapaId: negocio.etapa_id });
     expect(JSON.stringify(mover.body)).not.toContain(CPF);
   });
 

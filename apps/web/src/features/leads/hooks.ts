@@ -12,16 +12,28 @@ export type ConversaDoLead = {
   ultima_mensagem_em: string | null
 }
 
-export type LinhaLeadDados = Pick<
-  Lead,
-  'id' | 'nome' | 'telefone' | 'funil_id' | 'etapa_id' | 'ultima_mensagem_em' | 'criado_em'
-> & {
+export type TotaisLinha = { ganho: number; em_aberto: number }
+
+export type LinhaLeadDados = Pick<Lead, 'id' | 'nome' | 'telefone' | 'ultima_mensagem_em' | 'criado_em'> & {
   /** Opcional nos testes; a consulta sempre traz. */
   foto_path?: string | null
   aniversario_dia?: number | null
   aniversario_mes?: number | null
   lead_tags: { tag_id: string }[]
   conversas: ConversaDoLead[]
+  /** Soma dos negócios ganhos e abertos (embed `lead_totais`; lead sem negócio vem com zeros). */
+  totais: TotaisLinha
+}
+
+type TotaisBrutos = { ganho: number | null; em_aberto: number | null }
+type LeadBruto = Omit<LinhaLeadDados, 'totais'> & { filtro?: unknown; filtro_negocio?: unknown }
+
+const totaisDe = (t: TotaisBrutos | null | undefined): TotaisLinha => ({ ganho: t?.ganho ?? 0, em_aberto: t?.em_aberto ?? 0 })
+
+/** Linha crua do PostgREST (`leads` com o embed para-um `totais`) → linha da lista. */
+export function linhaDaConsulta(bruta: unknown): LinhaLeadDados {
+  const { filtro: _f, filtro_negocio: _n, totais, ...l } = bruta as LeadBruto & { totais?: TotaisBrutos | null }
+  return { ...l, totais: totaisDe(totais) }
 }
 
 export type PaginaLeads = {
@@ -37,10 +49,7 @@ export function useLeads(filtros: FiltrosLeads, pagina: number) {
     queryKey: ['leads', filtros, pagina],
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<PaginaLeads> => {
-      const base = supabase
-        .from('leads')
-        .select(selectLeads(Boolean(filtros.tagId)), { count: 'exact' })
-        .abortSignal(signal)
+      const base = supabase.from('leads').select(selectLeads(filtros), { count: 'exact' }).abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
       const q = aplicarFiltrosLeads(base, filtros, new Date(), documentoLeadId)
       const { de, ate } = intervaloPagina(pagina)
@@ -50,7 +59,7 @@ export function useLeads(filtros: FiltrosLeads, pagina: number) {
         if (error.code === 'PGRST103') return { itens: [], total: 0, foraDoFim: true }
         throw error
       }
-      const itens = (data as unknown as (LinhaLeadDados & { filtro?: unknown })[]).map(({ filtro: _f, ...l }) => l)
+      const itens = (data as unknown[]).map((l) => linhaDaConsulta(l))
       const total = count ?? itens.length
       return { itens, total, foraDoFim: pagina > 1 && itens.length === 0 && total > 0 }
     },
@@ -67,7 +76,11 @@ const AFETADAS_POR_EXCLUSAO = [
   'conversas-lead',
   'nao-lidas',
   'funil-leads',
+  'funil-somas',
   'funil-contagens',
+  'negocio',
+  'negocios-lead',
+  'lead-totais',
 ] as const
 
 /** Exclui o lead de vez (conversas, mensagens, tags e mídias vão junto). Exige `leads.excluir`. */

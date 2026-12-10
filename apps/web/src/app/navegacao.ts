@@ -1,4 +1,4 @@
-import { KanbanSquare, MessageSquare, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { KanbanSquare, LayoutDashboard, MessageSquare, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
 import { secoesDoCargo, secoesPermitidas } from '@/features/config/secoes'
 
@@ -6,6 +6,8 @@ export type ItemNavegacao = { to: string; rotulo: string; icone: LucideIcon }
 
 /** `chave: null` = Configurações, que aparece se alguma seção dela é permitida ("Meu perfil" é de todos). */
 const ITENS: (ItemNavegacao & { chave: Chave | null })[] = [
+  // Primeiro: quem tem `dashboard.ver` (o Administrador, por acesso total) começa no Dashboard.
+  { to: '/dashboard', rotulo: 'Dashboard', icone: LayoutDashboard, chave: 'dashboard.ver' },
   { to: '/mensagens', rotulo: 'Mensagens', icone: MessageSquare, chave: 'mensagens.ver' },
   { to: '/funil', rotulo: 'Funil', icone: KanbanSquare, chave: 'funil.ver' },
   { to: '/leads', rotulo: 'Leads', icone: Users, chave: 'leads.ver' },

@@ -1,26 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { EstadoErro } from '@/components/estado'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { dataHora, descreverMovimento } from '@/lib/formato'
-import type { Etapa, Tag } from '@/lib/tipos'
+import type { Tag } from '@/lib/tipos'
 import { usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
-import { corDaEtapa, estilosDaEtapa } from '../funil/cores-etapa'
-import { useFunis } from '../funil/hooks-funis'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
 import { CabecalhoLead } from '../mensagens/CabecalhoLead'
-import { useAplicarTag, useLead, useMoverLead, useMovimentos, useRemoverTag } from '../mensagens/hooks-lead'
+import { useAplicarTag, useLead, useMovimentos, useRemoverTag } from '../mensagens/hooks-lead'
+import { BlocoNegocios } from '../negocios/BlocoNegocios'
 import { TagChip, TagCombobox } from '../tags/componentes'
 import { useMapaTags } from '../tags/hooks'
 import { BlocoAnotacoes } from './BlocoAnotacoes'
@@ -28,7 +17,7 @@ import { BlocoContato, BlocoEmpresa, BlocoPessoal } from './BlocosDados'
 import { SecaoAtendentePrincipal } from './SecaoAtendentePrincipal'
 
 /**
- * Ficha do lead: a mesma na coluna de Mensagens e na tela de Leads. Cabeçalho, funil, os blocos da
+ * Ficha do lead: a mesma na coluna de Mensagens e na tela de Leads. Cabeçalho, negócios, os blocos da
  * conversa (quando há), dados de contato, dados pessoais, empresa e endereço, tags, anotações e histórico.
  * Tudo se atualiza pelo Realtime quando outra pessoa edita.
  */
@@ -53,7 +42,7 @@ export function FichaLead({
     <div className="min-w-0">
       <CabecalhoLead lead={l} />
       {acoes ? <div className="flex flex-wrap gap-2 border-b border-borda px-5 py-3">{acoes}</div> : null}
-      <SecaoFunil leadId={l.id} etapaId={l.etapa_id} />
+      <BlocoNegocios lead={l} />
       <SecaoAtendentePrincipal leadId={l.id} responsavelId={l.responsavel_id ?? null} />
       {blocosConversa}
       <BlocoContato lead={l} />
@@ -84,52 +73,6 @@ function PainelCarregando() {
         </div>
       ))}
     </div>
-  )
-}
-
-/** Bolinha na cor da etapa (mesma regra do quadro do funil). */
-function BolinhaEtapa({ etapa }: { etapa: Pick<Etapa, 'tipo' | 'cor'> }) {
-  return (
-    <span aria-hidden className="size-2 shrink-0 rounded-full" style={estilosDaEtapa(corDaEtapa(etapa.cor, etapa.tipo)).bolinha} />
-  )
-}
-
-function SecaoFunil({ leadId, etapaId }: { leadId: string; etapaId: string }) {
-  const { data: funis = [] } = useFunis()
-  const mover = useMoverLead()
-  const podeMover = usePode('funil.mover')
-  const funil = funis.find((f) => f.etapas.some((e) => e.id === etapaId))
-  return (
-    <BlocoRecolhivel titulo="Funil" extra={funil?.nome}>
-      <Select
-        value={etapaId}
-        disabled={!podeMover}
-        onValueChange={(v) => {
-          const destino = funis.find((f) => f.etapas.some((e) => e.id === v))
-          mover.mutate({ leadId, etapaId: v, funilId: destino?.id })
-        }}
-      >
-        <SelectTrigger aria-label="Etapa do funil">
-          <SelectValue placeholder="—" />
-        </SelectTrigger>
-        <SelectContent>
-          {funis.map((f, i) => (
-            <SelectGroup key={f.id}>
-              {i > 0 ? <SelectSeparator /> : null}
-              <SelectLabel>{f.nome}</SelectLabel>
-              {f.etapas.map((e) => (
-                <SelectItem key={e.id} value={e.id}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <BolinhaEtapa etapa={e} />
-                    <span className="truncate">{e.nome}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          ))}
-        </SelectContent>
-      </Select>
-    </BlocoRecolhivel>
   )
 }
 
