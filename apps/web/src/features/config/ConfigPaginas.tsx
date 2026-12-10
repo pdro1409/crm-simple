@@ -11,6 +11,7 @@ import { SECOES, secaoInicial, secoesPermitidas, type SecaoConfig } from './seco
 
 export { UsuariosPagina } from './UsuariosPagina'
 export { TagsPagina } from './TagsPagina'
+export { ProdutosPagina } from './ProdutosPagina'
 export { FunisPagina } from './FunisPagina'
 export { CargosPagina } from '../cargos/CargosPagina'
 export { HorarioPagina } from './HorarioPagina'

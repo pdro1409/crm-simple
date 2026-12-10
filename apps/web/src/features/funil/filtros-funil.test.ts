@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  aplicarEmbedsCard,
   aplicarFiltrosQuadro,
+  numeroDaBusca,
   aplicarOrdem,
   chipsAtivos,
   contarFiltros,
@@ -247,7 +249,9 @@ describe('consulta', () => {
     expect(aplicarFiltrosQuadro(new Gravador(), SEM_FILTROS, agora).chamadas).toEqual([])
     // Só o lead do negócio é `!inner` (os filtros sobre ele cortam o negócio).
     expect(selectCards(SEM_FILTROS).match(/!inner/g)).toHaveLength(1)
-    expect(selectCards(SEM_FILTROS)).toMatch(/^id, lead_id, funil_id, etapa_id, titulo, valor, ultima_mensagem_em, criado_em, lead:leads!inner\(/)
+    expect(selectCards(SEM_FILTROS)).toMatch(
+      /^id, numero, lead_id, funil_id, etapa_id, titulo, valor, valor_manual, ultima_mensagem_em, criado_em, itens:negocio_itens\(/,
+    )
   })
 
   it('cada filtro vira o filtro certo do PostgREST', () => {
@@ -284,7 +288,9 @@ describe('consulta', () => {
   })
 
   it('select da tabela traz negócios (valor, fechamento) com o lead e os embeds de filtro', () => {
-    expect(selectTabela(SEM_FILTROS)).toMatch(/^id, lead_id, funil_id, etapa_id, titulo, valor, .*fechado_em, lead:leads!inner\(/)
+    expect(selectTabela(SEM_FILTROS)).toMatch(/^id, numero, lead_id, funil_id, etapa_id, titulo, valor, .*fechado_em, lead:leads!inner\(/)
+    // A tabela não precisa dos itens, atividades e campos do card.
+    expect(selectTabela(SEM_FILTROS)).not.toContain('negocio_itens')
     expect(selectTabela(SEM_FILTROS)).not.toContain('conversa_previas')
     expect(selectTabela({ ...SEM_FILTROS, tagId: 't' })).toContain('filtro_tag:lead_tags!inner(tag_id)')
   })
@@ -310,7 +316,7 @@ describe('consulta', () => {
   it('o select traz conexão, foto, não lidas e a prévia da conversa', () => {
     const s = selectCards(SEM_FILTROS)
     expect(s).toContain('foto_path')
-    expect(s).toContain('responsavel_id, lead_tags(tag_id)')
+    expect(s).toContain('responsavel_id, documento_mascarado, lead_tags(tag_id)')
     expect(s).toContain('conversas(id, conexao_id, previas:conversa_previas(previa, tipo), ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))')
   })
 
@@ -337,5 +343,80 @@ describe('filtro de situação', () => {
   it('conta como filtro e não muda a consulta', () => {
     expect(contarFiltros({ ...SEM_FILTROS, situacao: 'ganhos' })).toBe(1)
     expect(temFiltro({ ...SEM_FILTROS, situacao: 'ganhos' })).toBe(true)
+  })
+})
+
+describe('busca pelo número do negócio', () => {
+  const agora = new Date('2026-12-08T12:00:00Z')
+  const L = '11111111-1111-4111-8111-111111111111'
+  const N = '22222222-2222-4222-8222-222222222222'
+
+  it.each([
+    ['#123', { numero: 123, exato: true }],
+    ['# 45', { numero: 45, exato: true }],
+    [' 123 ', { numero: 123, exato: false }],
+    ['Ana', null],
+    ['#abc', null],
+    ['1234567890', null],
+  ])('%s → %o', (busca, esperado) => {
+    expect(numeroDaBusca(busca)).toEqual(esperado)
+  })
+
+  it('"#123" filtra só o número, sem buscar no lead', () => {
+    expect(aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, busca: '#123' }, agora).chamadas).toEqual(['eq numero 123'])
+  })
+
+  it('"123" sem negócio com esse número: só a busca do lead (telefone)', () => {
+    expect(aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, busca: '123' }, agora, null, null).chamadas).toEqual([
+      'or(lead) nome.ilike.*123*,telefone.like.*123*',
+    ])
+  })
+
+  it('"123" com o negócio #123: ele ou negócios cujo lead casa', () => {
+    expect(
+      aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, busca: '123' }, agora, null, { id: N, lead_id: L }).chamadas,
+    ).toEqual([`or id.eq.${N},lead_id.neq.${L}`, `or(lead) id.eq.${L},nome.ilike.*123*,telefone.like.*123*`])
+  })
+
+  it('"123" com o #123 cujo lead também casa (telefone): todos os negócios desse lead entram', () => {
+    expect(
+      aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, busca: '123' }, agora, null, { id: N, lead_id: L, leadCasa: true })
+        .chamadas,
+    ).toEqual([`or(lead) id.eq.${L},nome.ilike.*123*,telefone.like.*123*`])
+  })
+
+  it('id fora do formato uuid não entra no filtro', () => {
+    expect(
+      aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, busca: '123' }, agora, null, { id: 'x),y', lead_id: L }).chamadas,
+    ).toEqual(['or(lead) nome.ilike.*123*,telefone.like.*123*'])
+  })
+})
+
+describe('embeds do card', () => {
+  it('itens por inclusão e só a próxima atividade pendente', () => {
+    const chamadas: string[] = []
+    const q = {
+      is(c: string, v: null) {
+        chamadas.push(`is ${c} ${v}`)
+        return q
+      },
+      order(c: string, o: { ascending?: boolean; referencedTable: string }) {
+        chamadas.push(`order(${o.referencedTable}) ${c} ${o.ascending ? 'asc' : 'desc'}`)
+        return q
+      },
+      limit(n: number, o: { referencedTable: string }) {
+        chamadas.push(`limit(${o.referencedTable}) ${n}`)
+        return q
+      },
+    }
+    aplicarEmbedsCard(q)
+    expect(chamadas).toEqual([
+      'order(itens) criado_em asc',
+      'is proxima.feita_em null',
+      'order(proxima) vence_em asc',
+      'limit(proxima) 1',
+    ])
+    expect(selectCards(SEM_FILTROS)).toContain('itens:negocio_itens(id, quantidade, preco, criado_em, produto:produtos(id, nome))')
+    expect(selectCards(SEM_FILTROS)).toContain('documento_mascarado')
   })
 })

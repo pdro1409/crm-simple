@@ -1,4 +1,4 @@
-import { Building2, CalendarClock, IdCard, KanbanSquare, Smartphone, Tag, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarClock, IdCard, KanbanSquare, Package, Smartphone, Tag, UserRound, Users, type LucideIcon } from 'lucide-react'
 import { pode, type Chave, type ComPermissoes } from '@/lib/permissoes'
 
 /** Endereço da seção Conexões (a antiga `/conexoes` redireciona para cá). */
@@ -26,6 +26,7 @@ export const SECOES: readonly SecaoConfig[] = [
   { caminho: 'cargos', rotulo: 'Cargos', icone: IdCard, exige: 'acessoTotal' },
   { caminho: 'funis', rotulo: 'Funis', icone: KanbanSquare, exige: 'funis.gerenciar' },
   { caminho: 'tags', rotulo: 'Tags', icone: Tag, exige: 'tags.gerenciar' },
+  { caminho: 'produtos', rotulo: 'Produtos', icone: Package, exige: 'produtos.gerenciar' },
   { caminho: 'horario', rotulo: 'Horário comercial', icone: CalendarClock, exige: 'automacoes.editar' },
   { caminho: 'empresa', rotulo: 'Empresa', icone: Building2, exige: 'acessoTotal' },
 ]

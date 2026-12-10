@@ -25,7 +25,7 @@ vi.mock('@/lib/api', async (original) => {
   const real = await original<typeof import('@/lib/api')>()
   return { ...real, api: { ...real.api, put: h.put, patch: h.patch, post: h.post } }
 })
-vi.mock('@/lib/fotos-leads', () => ({ useFotosLeads: () => new Map() }))
+vi.mock('@/lib/fotos-leads', () => ({ useFotosLeads: () => new Map(), useFotoMembro: () => null }))
 vi.mock('../auth/sessao', () => ({ usePode: () => true }))
 vi.mock('./hooks-quadro', async (original) => {
   const real = await original<typeof import('./hooks-quadro')>()
@@ -197,7 +197,9 @@ describe('Quadro com negócios', () => {
     const novo = screen.getByRole('region', { name: 'Novo' })
     expect(within(novo).getByText('2 negócios')).toBeInTheDocument()
     expect(semEspaco(within(novo).getByTestId('soma-coluna').textContent)).toBe('R$ 12.500,50')
-    expect(within(novo).getByRole('article', { name: 'Plano anual' })).toHaveTextContent('Lead n1')
+    // Com título, o lead aparece na dica do título (o card segue o print: sem 2ª linha com o lead).
+    const plano = within(novo).getByRole('article', { name: 'Plano anual' })
+    expect(within(plano).getByRole('heading', { name: 'Plano anual' })).toHaveAttribute('title', 'Plano anual · Lead n1')
     expect(semEspaco(within(novo).getByRole('article', { name: 'Bruno' }).textContent)).toContain('R$ 500,50')
 
     const proposta = screen.getByRole('region', { name: 'Proposta enviada' })

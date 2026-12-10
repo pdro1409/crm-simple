@@ -1,7 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { DefinirSenhaPagina, EntrarPagina, EsqueciSenhaPagina } from '@/features/auth/paginas'
 import { RotaProtegida, RotaPublica } from '@/features/auth/rotas'
-import { CargosPagina, ConfigIndice, ConfigLayout, FunisPagina, HorarioPagina, TagsPagina, UsuariosPagina } from '@/features/config/ConfigPaginas'
+import { CargosPagina, ConfigIndice, ConfigLayout, FunisPagina, HorarioPagina, ProdutosPagina, TagsPagina, UsuariosPagina } from '@/features/config/ConfigPaginas'
 import { EmpresaPagina, PerfilPagina } from '@/features/perfil/PerfilPagina'
 import { CAMINHO_CONEXOES } from '@/features/config/secoes'
 import { ConexoesPagina } from '@/features/conexoes/ConexoesPagina'
@@ -102,6 +102,7 @@ export const rotas: RouteObject[] = [
               { path: 'cargos', element: <CargosPagina /> },
               { path: 'funis', element: <FunisPagina /> },
               { path: 'tags', element: <TagsPagina /> },
+              { path: 'produtos', element: <ProdutosPagina /> },
               { path: 'horario', element: <HorarioPagina /> },
               { path: 'empresa', element: <EmpresaPagina /> },
               { path: '*', element: <Navigate to="/configuracoes" replace /> },

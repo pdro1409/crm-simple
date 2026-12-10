@@ -1,6 +1,6 @@
 import { EMBED_PREVIA } from '@/lib/previas'
 import type { CorTag, EtapaTipo } from '@/lib/tipos'
-import { partesBuscaLead, sanitizarBusca } from '../mensagens/filtros'
+import { idValido, partesBuscaLead, sanitizarBusca } from '../mensagens/filtros'
 
 /** Valor de `responsavel` que pede só leads cuja conversa não tem responsável. */
 export const SEM_RESPONSAVEL = 'nenhum'
@@ -371,7 +371,7 @@ export function filtroBuscaLeads(busca: string, documentoLeadId?: string | null)
 }
 
 const camposLead = (comPrevia: boolean) =>
-  `id, nome, telefone, ultima_mensagem_em, foto_path, responsavel_id, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))`
+  `id, nome, telefone, ultima_mensagem_em, foto_path, responsavel_id, documento_mascarado, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))`
 
 /** Embeds `!inner` dos filtros por tag e por conversa, dentro do lead do negócio. */
 function filtrosDoLead(f: FiltrosQuadro): string {
@@ -382,7 +382,30 @@ function filtrosDoLead(f: FiltrosQuadro): string {
 }
 
 /** Campos do negócio no card. */
-export const CAMPOS_NEGOCIO_CARD = 'id, lead_id, funil_id, etapa_id, titulo, valor, ultima_mensagem_em, criado_em'
+export const CAMPOS_NEGOCIO_CARD =
+  'id, numero, lead_id, funil_id, etapa_id, titulo, valor, valor_manual, ultima_mensagem_em, criado_em'
+
+/**
+ * Embeds do card: itens com o produto (link sob o nome), a próxima atividade pendente (filtro, ordem e limite em
+ * `aplicarEmbedsCard`) e o funil dos campos preenchidos (o card conta só os do funil atual).
+ */
+export const EMBEDS_CARD =
+  'itens:negocio_itens(id, quantidade, preco, criado_em, produto:produtos(id, nome)), proxima:negocio_atividades(id, titulo, vence_em), campos:negocio_campo_valores(campo:funil_campos(funil_id))'
+
+export interface ConsultaEmbedsCard<Q> {
+  is(coluna: string, valor: null): Q
+  order(coluna: string, opcoes: { ascending?: boolean; referencedTable: string }): Q
+  limit(n: number, opcoes: { referencedTable: string }): Q
+}
+
+/** Itens por ordem de inclusão; da atividade, só a pendente que vence primeiro. */
+export function aplicarEmbedsCard<Q extends ConsultaEmbedsCard<Q>>(consulta: Q): Q {
+  return consulta
+    .order('criado_em', { ascending: true, referencedTable: 'itens' })
+    .is('proxima.feita_em', null)
+    .order('vence_em', { ascending: true, referencedTable: 'proxima' })
+    .limit(1, { referencedTable: 'proxima' })
+}
 
 /**
  * `select` dos cards (negócios). O lead vem em `lead` (`!inner`, para os filtros sobre ele cortarem o negócio).
@@ -390,7 +413,7 @@ export const CAMPOS_NEGOCIO_CARD = 'id, lead_id, funil_id, etapa_id, titulo, val
  * A prévia (`conversa_previas`) só entra com `mensagens.ver`: sem ela, a tabela nem é consultada.
  */
 export function selectCards(f: FiltrosQuadro, comPrevia = true): string {
-  return `${CAMPOS_NEGOCIO_CARD}, lead:leads!inner(${camposLead(comPrevia)}${filtrosDoLead(f)})`
+  return `${CAMPOS_NEGOCIO_CARD}, ${EMBEDS_CARD}, lead:leads!inner(${camposLead(comPrevia)}${filtrosDoLead(f)})`
 }
 
 /** `select` da soma da coluna: só o valor, com os mesmos filtros. */
@@ -417,11 +440,25 @@ export interface ConsultaQuadro<Q> {
   or(filtro: string, opcoes?: { referencedTable?: string }): Q
 }
 
+/** Número do negócio na busca: "#123" (só o número) ou "123" (número, nome ou telefone). */
+export function numeroDaBusca(busca: string): { numero: number; exato: boolean } | null {
+  const t = busca.trim()
+  const comCerquilha = /^#\s*(\d{1,9})$/.exec(t)
+  if (comCerquilha) return { numero: Number(comCerquilha[1]), exato: true }
+  if (/^\d{1,9}$/.test(t)) return { numero: Number(t), exato: false }
+  return null
+}
+
+/** Negócio achado pelo número digitado na busca (consulta prévia, como o documento). */
+/** `leadCasa`: o lead do negócio casa sozinho com a busca (nome/telefone); aí todos os negócios dele entram. */
+export type NegocioDoNumero = { id: string; lead_id: string; leadCasa?: boolean }
+
 export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
   consulta: Q,
   f: FiltrosQuadro,
   agora: Date,
   documentoLeadId?: string | null,
+  doNumero?: NegocioDoNumero | null,
 ): Q {
   let q = consulta
   if (f.tagId) q = q.eq('lead.filtro_tag.tag_id', f.tagId)
@@ -436,7 +473,15 @@ export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
   const { desde, antes } = limitesIntervalo(f.intervalo, agora)
   if (desde) q = q.gte('criado_em', desde.toISOString())
   if (antes) q = q.lt('criado_em', antes.toISOString())
-  const busca = filtroBuscaLeads(f.busca, documentoLeadId)
-  if (busca) q = q.or(busca, { referencedTable: 'lead' })
+  const numero = numeroDaBusca(f.busca)
+  if (numero?.exato) return q.eq('numero', String(numero.numero))
+  const partes = partesBuscaLead(f.busca, documentoLeadId)
+  if (partes.length && doNumero && idValido(doNumero.id) && idValido(doNumero.lead_id)) {
+    // "123": o negócio #123 ou negócios cujo lead casa com a busca. O PostgREST não junta num só `or` a coluna do
+    // negócio e a do lead: o lead do #123 entra na busca do lead e, desse lead, só o #123 passa.
+    if (!doNumero.leadCasa) q = q.or(`id.eq.${doNumero.id},lead_id.neq.${doNumero.lead_id}`)
+    partes.unshift(`id.eq.${doNumero.lead_id}`)
+  }
+  if (partes.length) q = q.or(partes.join(','), { referencedTable: 'lead' })
   return q
 }

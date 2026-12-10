@@ -42,7 +42,8 @@ export type NegocioResumo = Pick<
 
 export type LeadDoNegocio = { id: string; nome: string | null; telefone: string; foto_path: string | null }
 
-export type NegocioDetalhe = NegocioResumo & Pick<Negocio, 'atualizado_em' | 'criado_por' | 'ganho_por'> & {
+export type NegocioDetalhe = NegocioResumo &
+  Pick<Negocio, 'atualizado_em' | 'criado_por' | 'ganho_por' | 'numero' | 'valor_manual'> & {
   lead: LeadDoNegocio | null
 }
 
@@ -77,7 +78,9 @@ export function useNegocio(negocioId: string | null) {
     queryFn: async (): Promise<NegocioDetalhe | null> => {
       const { data, error } = await supabase
         .from('negocios')
-        .select(`${CAMPOS_RESUMO}, atualizado_em, criado_por, ganho_por, lead:leads(id, nome, telefone, foto_path)`)
+        .select(
+          `${CAMPOS_RESUMO}, numero, valor_manual, atualizado_em, criado_por, ganho_por, lead:leads(id, nome, telefone, foto_path)`,
+        )
         .eq('id', negocioId!)
         .maybeSingle()
       if (error) throw error
@@ -269,7 +272,7 @@ export function useEditarNegocio() {
       api.patch<Negocio>(`/api/negocios/${id}`, corpo),
     onSuccess: (linha, v) => {
       qc.setQueryData<NegocioDetalhe | null>(['negocio', v.id], (n) =>
-        n && linha ? { ...n, titulo: linha.titulo, valor: linha.valor } : n,
+        n && linha ? { ...n, titulo: linha.titulo, valor: linha.valor, valor_manual: linha.valor_manual ?? n.valor_manual } : n,
       )
       invalidarNegocios(qc)
     },

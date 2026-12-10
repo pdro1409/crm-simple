@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rotas } from './rotas'
@@ -37,6 +37,7 @@ vi.mock('@/features/conexoes/ConexoesPagina', () => ({ ConexoesPagina: () => <p>
 vi.mock('@/features/config/UsuariosPagina', () => ({ UsuariosPagina: () => <p>Página Usuários</p> }))
 vi.mock('@/features/config/FunisPagina', () => ({ FunisPagina: () => <p>Página Funis</p> }))
 vi.mock('@/features/config/TagsPagina', () => ({ TagsPagina: () => <p>Página Tags</p> }))
+vi.mock('@/features/config/ProdutosPagina', () => ({ ProdutosPagina: () => <p>Página Produtos</p> }))
 vi.mock('@/features/perfil/PerfilPagina', () => ({
   PerfilPagina: () => <p>Página Meu perfil</p>,
   EmpresaPagina: () => <p>Página Empresa</p>,
@@ -86,11 +87,11 @@ describe('rotas de Configurações', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
-  it('coluna na ordem Meu perfil, Conexões, Usuários, Cargos, Funis, Tags, Horário comercial, Empresa, com o item ativo marcado', async () => {
+  it('coluna na ordem Meu perfil, Conexões, Usuários, Cargos, Funis, Tags, Produtos, Horário comercial, Empresa, com o item ativo marcado', async () => {
     montar('/configuracoes/funis')
     expect(await screen.findByText('Página Funis')).toBeInTheDocument()
     const links = within(colunaConfig()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Meu perfil', 'Conexões', 'Usuários', 'Cargos', 'Funis', 'Tags', 'Horário comercial', 'Empresa'])
+    expect(links.map((l) => l.textContent)).toEqual(['Meu perfil', 'Conexões', 'Usuários', 'Cargos', 'Funis', 'Tags', 'Produtos', 'Horário comercial', 'Empresa'])
     expect(within(colunaConfig()).getByRole('link', { name: 'Funis' })).toHaveAttribute('aria-current', 'page')
     expect(within(colunaConfig()).getByRole('link', { name: 'Usuários' })).not.toHaveAttribute('aria-current')
   })
@@ -106,7 +107,7 @@ describe('rotas de Configurações', () => {
     tela(false)
     const router = montar('/configuracoes')
     expect(await screen.findByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
-    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(8)
+    expect(within(colunaConfig()).getAllByRole('link')).toHaveLength(9)
     expect(router.state.location.pathname).toBe('/configuracoes')
     expect(screen.queryByText('Página Conexões')).not.toBeInTheDocument()
   })
@@ -165,6 +166,19 @@ describe('rotas de Configurações', () => {
     expect(router.state.location.pathname).toBe('/configuracoes/tags')
     expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Meu perfil', 'Tags'])
     expect(h.aviso).toHaveBeenCalled()
+  })
+
+  it('Produtos com produtos.gerenciar; sem a chave volta com aviso', async () => {
+    cargo('produtos.gerenciar')
+    montar('/configuracoes/produtos')
+    expect(await screen.findByText('Página Produtos')).toBeInTheDocument()
+    expect(within(colunaConfig()).getAllByRole('link').map((l) => l.textContent)).toEqual(['Meu perfil', 'Produtos'])
+    cleanup()
+    cargo('tags.gerenciar')
+    const router = montar('/configuracoes/produtos')
+    expect(await screen.findByText('Página Tags')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/configuracoes/tags')
+    expect(h.aviso).toHaveBeenCalledWith('Seu cargo não dá acesso a essa tela.', expect.anything())
   })
 
   it('Horário comercial com automacoes.editar; só automacoes.ver não abre', async () => {

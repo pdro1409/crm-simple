@@ -191,9 +191,13 @@ export function rotasNegocios(deps: Deps): Router {
     const membro = membroDe(res);
     const negocio = await negocioVisivel(deps, membro, idDe(req));
     const corpo = validar(corpoEditar, req.body);
-    const mudancas: { titulo?: string | null; valor?: number | null } = {};
+    const mudancas: { titulo?: string | null; valor?: number | null; valor_manual?: boolean } = {};
     if (corpo.titulo !== undefined) mudancas.titulo = corpo.titulo;
-    if (corpo.valor !== undefined) mudancas.valor = corpo.valor;
+    // Valor editado à mão: a soma dos produtos deixa de sobrescrever (volta com POST /negocios/:id/usar-soma).
+    if (corpo.valor !== undefined) {
+      mudancas.valor = corpo.valor;
+      mudancas.valor_manual = true;
+    }
     const linhas = ok(
       await deps.supabase
         .from('negocios')

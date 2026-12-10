@@ -225,8 +225,13 @@ function LinhaNegocio({
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar nome={d.nomeLead} semente={n.lead.id} src={d.foto} className="size-8 text-[11px]" />
           <div className="min-w-0">
-            <span className="block truncate font-medium text-texto" title={d.titulo}>
-              {d.titulo}
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate font-medium text-texto" title={d.titulo}>
+                {d.titulo}
+              </span>
+              {n.numero !== undefined ? (
+                <span className="shrink-0 text-xs tabular-nums text-texto-3">#{n.numero}</span>
+              ) : null}
             </span>
             {d.subtitulo ? (
               <span className="block truncate text-xs text-texto-3" title={d.subtitulo}>

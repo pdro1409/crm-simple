@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router'
 import { useDraggable } from '@dnd-kit/core'
 import {
   ArrowRightLeft,
+  Banknote,
   Calendar,
   CalendarClock,
-  Headset,
+  ListPlus,
   MessageCircle,
   MoreHorizontal,
   ThumbsDown,
@@ -24,13 +25,14 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { dataCompleta, dataHora, formatarTelefone, nomeOuTelefone } from '@/lib/formato'
+import { dataCompleta, nomeOuTelefone } from '@/lib/formato'
 import type { Etapa, EtapaTipo, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { ListaTags } from '../tags/componentes'
-import { formatarBRL, tituloDoNegocio } from '../negocios/formato'
-import { bloquear, ESTILO_ICONE_CARD, rotuloUltimoContato } from './card-util'
+import { tituloDoNegocio } from '../negocios/formato'
+import { bloquear, ESTILO_ICONE_CARD } from './card-util'
 import { EditorTagsCard, LinkSemAtendente } from './CardFunilAcoes'
+import { BotaoNovaAtividade, LinkAtividades, LinkCampos, LinkProdutos, SeloTipo, ValorNoCard } from './CardFunilNegocio'
 import { conversaMaisRecente, type CardNegocio, type ConversaCard } from './hooks-quadro'
 import { textoAtendentes } from './texto-atendentes'
 
@@ -54,6 +56,8 @@ export type AcoesCard = {
   podeTransferir?: (conversa: ConversaCard) => boolean
   /** `leads.editar`: ícone de tags abre o editor (tags do lead do negócio). */
   podeEditarTags?: boolean
+  /** `negocios.editar`: valor no próprio card, produtos, atividades e campos editáveis; sem ela, só leitura. */
+  podeEditarNegocio?: boolean
 }
 
 type Comum = {
@@ -144,8 +148,6 @@ function CorpoCard({
   const nomeLead = nomeOuTelefone(lead.nome, lead.telefone)
   const nome = tituloDoNegocio(card.titulo, lead)
   const temTitulo = Boolean(card.titulo?.trim())
-  // Com título: o lead na 2ª linha. Sem título (o nome do lead já é o título): o telefone, se o lead tem nome.
-  const subtitulo = temTitulo ? nomeLead : lead.nome?.trim() ? formatarTelefone(lead.telefone) : null
   // Linha do atendente: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
   const principalId = lead.responsavel_id ?? null
   const principal = principalId ? membros.get(principalId) : undefined
@@ -155,11 +157,13 @@ function CorpoCard({
     principalId ? (principal?.nome ?? 'Ex-membro') : null,
     responsavelId && responsavelId !== principalId ? (responsavel?.nome ?? 'Ex-membro') : null,
   )
-  const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em ?? lead.ultima_mensagem_em
   const naoLidas = (conversa?.nao_lidas ?? 0) > 0
   const comBandeira = Boolean(tipoEtapa && BANDEIRA[tipoEtapa])
   const podeTransferir = Boolean(acoes && conversa && !responsavelId && acoes.podeTransferir?.(conversa))
   const editaTags = Boolean(acoes?.podeEditarTags)
+  const interativo = Boolean(acoes)
+  const podeEditar = Boolean(acoes?.podeEditarNegocio)
+  const linha = { card, nome, podeEditar, interativo }
 
   return (
     <article
@@ -177,41 +181,30 @@ function CorpoCard({
       <div className={cn('flex min-w-0 items-start gap-2.5', comBandeira && 'pr-5')}>
         <Avatar nome={nomeLead} semente={lead.id} src={fotoUrl} className="size-8 text-[11px]" />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-semibold leading-5" title={nome}>
-            {nome}
-          </h3>
-          {subtitulo ? (
-            <p
-              className={cn('mt-0.5 truncate text-xs leading-4 text-texto-3', !temTitulo && 'tabular-nums')}
-              title={subtitulo}
+          <div className="flex min-w-0 items-center gap-2">
+            <h3
+              className="min-w-0 truncate text-base font-semibold leading-6"
+              title={temTitulo ? `${nome} · ${nomeLead}` : nome}
             >
-              {subtitulo}
-            </p>
-          ) : null}
+              {nome}
+            </h3>
+            <SeloTipo documento={lead.documento_mascarado} />
+            {card.numero !== undefined ? (
+              <span className="ml-auto shrink-0 text-[13px] tabular-nums text-texto-3" data-numero>
+                #{card.numero}
+              </span>
+            ) : null}
+          </div>
+          <LinkProdutos {...linha} />
         </div>
-        {acoes ? (
-          <MenuCard
-            card={card}
-            nome={nome}
-            acoes={acoes}
-            conversaId={conversaId}
-            aoAbrir={aoAbrir}
-            className="-mr-2 -mt-1.5"
-          />
-        ) : null}
       </div>
 
-      {card.valor !== null ? (
-        <p className="-mt-1 text-base font-semibold leading-5 tabular-nums text-texto" data-valor>
-          {formatarBRL(card.valor)}
-        </p>
-      ) : null}
-
       <div className="flex flex-col gap-2 text-[13px] leading-5 text-texto-2">
-        <Linha icone={<Headset />} rotulo="Atendente principal">
+        <div className="flex min-w-0 items-center gap-2">
+          <AvatarMembro membro={principal} className="size-4 shrink-0 text-[7px]" />
+          <span className="sr-only">Atendente principal: </span>
           {principalId ? (
-            <span className="flex min-w-0 items-center gap-1.5" title={dicaAtendente} data-testid="atendente-principal-card">
-              <AvatarMembro membro={principal} className="size-5 text-[9px]" />
+            <span className="flex min-w-0 items-center" title={dicaAtendente} data-testid="atendente-principal-card">
               <span className="truncate">{principal?.nome ?? 'Ex-membro'}</span>
             </span>
           ) : podeTransferir && conversa ? (
@@ -221,6 +214,10 @@ function CorpoCard({
               Sem atendente
             </span>
           )}
+        </div>
+
+        <Linha icone={<Banknote />} rotulo="Valor">
+          <ValorNoCard {...linha} />
         </Linha>
 
         {card.criado_em ? (
@@ -232,22 +229,26 @@ function CorpoCard({
         ) : null}
 
         <div className="flex min-w-0 items-center gap-2">
-          <Linha icone={<CalendarClock />} rotulo="Último contato" className="flex-1">
-            {ultimo ? (
-              <time dateTime={ultimo} title={dataHora(ultimo)} className="truncate">
-                {rotuloUltimoContato(ultimo, agora)}
-              </time>
-            ) : (
-              <span className="truncate text-texto-3">Sem contato</span>
-            )}
+          <Linha icone={<CalendarClock />} rotulo="Atividades" className="flex-1">
+            <LinkAtividades {...linha} agora={agora} />
           </Linha>
-          <BotaoConversa nome={nome} conversaId={conversaId} naoLidas={naoLidas} aoAbrir={aoAbrir} interativo={Boolean(acoes)} />
+          <BotaoConversa nome={nome} conversaId={conversaId} naoLidas={naoLidas} aoAbrir={aoAbrir} interativo={interativo} />
+        </div>
+
+        <div className="flex min-w-0 items-center gap-2">
+          <Linha icone={<ListPlus />} rotulo="Campos adicionais" className="flex-1">
+            <LinkCampos {...linha} />
+          </Linha>
+          {interativo && podeEditar ? <BotaoNovaAtividade card={card} nome={nome} agora={agora} /> : null}
         </div>
       </div>
 
-      {tags.length > 0 || editaTags ? (
-        <div className="-mb-1 flex min-w-0 items-center gap-2 border-t border-borda pt-3">
+      {tags.length > 0 || interativo ? (
+        <div className="-mb-1 flex min-w-0 items-center gap-1 border-t border-borda pt-3">
           <div className="min-w-0 flex-1">{tags.length > 0 ? <ListaTags tags={tags} max={3} /> : null}</div>
+          {acoes ? (
+            <MenuCard card={card} nome={nome} acoes={acoes} conversaId={conversaId} aoAbrir={aoAbrir} className="-my-1.5" />
+          ) : null}
           {editaTags ? (
             <EditorTagsCard leadId={lead.id} nome={nomeLead} aplicadas={lead.lead_tags.map((t) => t.tag_id)} />
           ) : null}

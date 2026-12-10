@@ -4,6 +4,7 @@ import {
   conversaMaisRecente,
   estadoDoQuadro,
   filtroBuscaLeads,
+  linhaParaCard,
   moverNoCache,
   porNoLugar,
   SEM_FILTROS,
@@ -210,5 +211,29 @@ describe('estadoDoQuadro', () => {
   it('busca só com espaços não conta como filtro', () => {
     expect(temFiltro({ ...SEM_FILTROS, busca: '   ' })).toBe(false)
     expect(estadoDoQuadro([0, 0], { ...SEM_FILTROS, busca: '   ' })).toBe('funil-vazio')
+  })
+})
+
+describe('linhaParaCard', () => {
+  it('próxima atividade do embed e só os campos preenchidos do funil atual', () => {
+    const linha = {
+      ...card('n1', 'e1'),
+      proxima: [{ id: 'a1', titulo: 'Ligar', vence_em: '2026-12-10T14:00:00Z' }],
+      campos: [{ campo: { funil_id: 'f' } }, { campo: { funil_id: 'f' } }, { campo: { funil_id: 'outro' } }, { campo: null }],
+      lead: { ...card('n1', 'e1').lead, conversas: [] },
+    }
+    const c = linhaParaCard(linha as Parameters<typeof linhaParaCard>[0])
+    expect(c.proxima_atividade).toEqual({ id: 'a1', titulo: 'Ligar', vence_em: '2026-12-10T14:00:00Z' })
+    expect(c.campos_preenchidos).toBe(2)
+    expect(c).not.toHaveProperty('proxima')
+    expect(c).not.toHaveProperty('campos')
+  })
+
+  it('sem atividade pendente: null; linha sem embeds (tabela) fica sem os campos', () => {
+    const base = { ...card('n1', 'e1'), lead: { ...card('n1', 'e1').lead, conversas: [] } }
+    expect(linhaParaCard({ ...base, proxima: [] } as Parameters<typeof linhaParaCard>[0]).proxima_atividade).toBeNull()
+    const tabela = linhaParaCard(base as Parameters<typeof linhaParaCard>[0])
+    expect(tabela).not.toHaveProperty('proxima_atividade')
+    expect(tabela).not.toHaveProperty('campos_preenchidos')
   })
 })

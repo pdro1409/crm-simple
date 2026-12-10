@@ -62,6 +62,7 @@ describe('secoesPermitidas', () => {
       'Cargos',
       'Funis',
       'Tags',
+      'Produtos',
       'Horário comercial',
       'Empresa',
     ])

@@ -6,6 +6,7 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -16,12 +17,15 @@ import { supabase } from '@/lib/supabase'
 import type { Etapa, Lead, Negocio } from '@/lib/tipos'
 import { somarValores } from '../negocios/formato'
 import { leadIdPorDocumento } from '../ficha/hooks'
+import { partesBuscaLead } from '../mensagens/filtros'
 import {
+  aplicarEmbedsCard,
   aplicarFiltrosQuadro,
   aplicarOrdem,
   chaveFiltros,
   compararLeads,
   etapasDaSituacao,
+  numeroDaBusca,
   ORDEM_PADRAO,
   selectCards,
   selectContagem,
@@ -30,6 +34,7 @@ import {
   SEM_FILTROS,
   temFiltro,
   type FiltrosQuadro,
+  type NegocioDoNumero,
   type OrdemQuadro,
 } from './filtros-funil'
 
@@ -55,9 +60,23 @@ export type LeadDoCard = Pick<Lead, 'id' | 'nome' | 'telefone' | 'ultima_mensage
   foto_path?: string | null
   /** Atendente principal do lead (`leads.responsavel_id`); opcional em selects antigos. */
   responsavel_id?: string | null
+  /** CPF ou CNPJ mascarado: com "/" é CNPJ (selo Empresa). Opcional nos testes; a consulta sempre traz. */
+  documento_mascarado?: string | null
   lead_tags: { tag_id: string }[]
   conversas: ConversaCard[]
 }
+
+/** Item do negócio no card (o link sob o nome mostra o primeiro). */
+export type ItemCard = {
+  id: string
+  quantidade: number
+  preco: number
+  criado_em: string
+  produto: { id: string; nome: string } | null
+}
+
+/** Próxima atividade pendente (menor `vence_em` sem `feita_em`). */
+export type AtividadeCard = { id: string; titulo: string; vence_em: string }
 
 /** Card do quadro: um negócio, com o lead embutido. */
 export type CardNegocio = Pick<
@@ -66,6 +85,15 @@ export type CardNegocio = Pick<
 > & {
   /** Criação do negócio (ordenação e intervalo). Opcional nos testes; a consulta sempre traz. */
   criado_em?: string
+  /** Número do negócio na conta (#12). Os campos opcionais abaixo vêm sempre na consulta do quadro. */
+  numero?: number
+  /** `true`: o valor foi digitado e a soma dos itens não o sobrescreve. */
+  valor_manual?: boolean
+  /** Itens por ordem de inclusão. */
+  itens?: ItemCard[]
+  proxima_atividade?: AtividadeCard | null
+  /** Valores preenchidos de campos adicionais do funil atual. */
+  campos_preenchidos?: number
   lead: LeadDoCard
 }
 
@@ -123,6 +151,9 @@ export function conversaMaisRecente<C extends Pick<ConversaCard, 'ultima_mensage
 
 /** Linha crua do PostgREST (negócio com o lead embutido, embeds de filtro e prévia crua). */
 type LinhaBruta<C extends CardNegocio> = Omit<C, 'lead'> & {
+  /** Embed com `limit 1`: a próxima pendente ou nada. */
+  proxima?: AtividadeCard[]
+  campos?: { campo: { funil_id: string } | null }[]
   lead: Omit<LeadDoCard, 'conversas'> & {
     filtro_tag?: unknown
     filtro_conversa?: unknown
@@ -130,13 +161,53 @@ type LinhaBruta<C extends CardNegocio> = Omit<C, 'lead'> & {
   }
 }
 
-/** Tira os embeds de filtro e converte a prévia. */
-function linhaParaCard<C extends CardNegocio>({ lead, ...n }: LinhaBruta<C>): C {
+/** Tira os embeds de filtro, converte a prévia, a próxima atividade e a contagem dos campos do funil atual. */
+export function linhaParaCard<C extends CardNegocio>({ lead, proxima, campos, ...n }: LinhaBruta<C>): C {
   const { filtro_tag: _t, filtro_conversa: _c, conversas, ...l } = lead
-  return {
+  const card = {
     ...n,
     lead: { ...l, conversas: conversas.map(({ previas, ...c }) => ({ ...c, previa: previaDoEmbed(previas) })) },
   } as C
+  if (proxima) card.proxima_atividade = proxima[0] ?? null
+  if (campos) card.campos_preenchidos = campos.filter((v) => v.campo?.funil_id === n.funil_id).length
+  return card
+}
+
+/**
+ * "123" na busca pode ser o número de um negócio: acha qual (RLS: só da conta e visível). Fica em cache por
+ * 30 s por número. "#123" não precisa (filtra direto) e erro vira null (a busca por nome e telefone continua).
+ */
+export async function negocioPorNumero(qc: QueryClient, busca: string): Promise<NegocioDoNumero | null> {
+  const n = numeroDaBusca(busca)
+  if (!n || n.exato) return null
+  try {
+    return await qc.fetchQuery({
+      queryKey: ['busca-numero', busca.trim()],
+      staleTime: 30_000,
+      queryFn: async (): Promise<NegocioDoNumero | null> => {
+        const { data, error } = await supabase.from('negocios').select('id, lead_id').eq('numero', n.numero).maybeSingle()
+        if (error) throw error
+        if (!data) return null
+        // O lead do #123 casa sozinho com a busca (ex.: "123" no telefone)? Então todos os negócios dele entram.
+        const partes = partesBuscaLead(busca)
+        let leadCasa = false
+        if (partes.length) {
+          const r = await supabase.from('leads').select('id').eq('id', data.lead_id).or(partes.join(',')).maybeSingle()
+          if (r.error) throw r.error
+          leadCasa = Boolean(r.data)
+        }
+        return { ...data, leadCasa }
+      },
+    })
+  } catch {
+    return null
+  }
+}
+
+/** Consultas prévias da busca: lead pelo CPF/CNPJ e negócio pelo número. */
+async function resolverBusca(qc: QueryClient, busca: string) {
+  const [documentoLeadId, doNumero] = await Promise.all([leadIdPorDocumento(qc, busca), negocioPorNumero(qc, busca)])
+  return { documentoLeadId, doNumero }
 }
 
 export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQuadro = ORDEM_PADRAO, comPrevia = true) {
@@ -146,14 +217,16 @@ export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQ
     placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaColuna> => {
-      const base = supabase
-        .from('negocios')
-        .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
-        .eq('etapa_id', etapaId)
-        .abortSignal(signal)
-      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const base = aplicarEmbedsCard(
+        supabase
+          .from('negocios')
+          .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
+          .eq('etapa_id', etapaId)
+          .abortSignal(signal),
+      )
+      const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const { data, error, count } = await aplicarOrdem(
-        aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId),
+        aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId, doNumero),
         ordem,
       ).range(pageParam, pageParam + TAMANHO_COLUNA - 1)
       if (error) throw error
@@ -183,7 +256,7 @@ export function useSomaColuna(etapaId: string, filtros: FiltrosQuadro) {
     queryKey: chaveSoma(etapaId, filtros),
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<number> => {
-      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const valores: number[] = []
       for (let de = 0; ; de += PAGINA_SOMA) {
         const base = supabase
@@ -192,7 +265,7 @@ export function useSomaColuna(etapaId: string, filtros: FiltrosQuadro) {
           .eq('etapa_id', etapaId)
           .not('valor', 'is', null)
           .abortSignal(signal)
-        const { data, error } = await aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId)
+        const { data, error } = await aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId, doNumero)
           .order('id')
           .range(de, de + PAGINA_SOMA - 1)
         if (error) throw error
@@ -239,7 +312,7 @@ export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
     enabled: etapaIds.length > 0,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<Record<string, number>> => {
-      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const agora = new Date()
       const pares = await Promise.all(
         etapaIds.map(async (id) => {
@@ -248,7 +321,7 @@ export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
             .select(selectContagem(filtros), { count: 'exact', head: true })
             .eq('etapa_id', id)
             .abortSignal(signal)
-          const { count, error } = await aplicarFiltrosQuadro(base, filtros, agora, documentoLeadId)
+          const { count, error } = await aplicarFiltrosQuadro(base, filtros, agora, documentoLeadId, doNumero)
           if (error) throw error
           return [id, count ?? 0] as const
         }),
@@ -300,9 +373,9 @@ export function useNegociosTabela(
         .abortSignal(signal)
       if (filtros.etapaId) base = base.eq('etapa_id', filtros.etapaId)
       if (etapasSituacao) base = base.in('etapa_id', etapasSituacao)
-      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const { data, error, count } = await aplicarOrdem(
-        aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId),
+        aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId, doNumero),
         ordem,
       ).range(pageParam, pageParam + TAMANHO_TABELA - 1)
       if (error) throw error

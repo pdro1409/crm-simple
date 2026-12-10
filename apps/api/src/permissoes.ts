@@ -24,6 +24,7 @@ export const CHAVES = [
   'conexoes.gerenciar',
   'funis.gerenciar',
   'tags.gerenciar',
+  'produtos.gerenciar',
 ] as const;
 
 export type Chave = (typeof CHAVES)[number];
@@ -45,7 +46,7 @@ export const GRUPOS: readonly GrupoPermissoes[] = [
   { nome: 'Leads', ver: 'leads.ver', chaves: ['leads.ver', 'leads.editar', 'leads.excluir'] },
   { nome: 'Automações', ver: 'automacoes.ver', chaves: ['automacoes.ver', 'automacoes.editar'] },
   { nome: 'Dashboard', ver: 'dashboard.ver', chaves: ['dashboard.ver'] },
-  { nome: 'Configurações', ver: null, chaves: ['conexoes.gerenciar', 'funis.gerenciar', 'tags.gerenciar'] },
+  { nome: 'Configurações', ver: null, chaves: ['conexoes.gerenciar', 'funis.gerenciar', 'tags.gerenciar', 'produtos.gerenciar'] },
 ];
 
 const CONJUNTO: ReadonlySet<string> = new Set(CHAVES);

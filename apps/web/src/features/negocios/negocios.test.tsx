@@ -223,6 +223,8 @@ const DETALHE: NegocioDetalhe = {
   atualizado_em: '2026-12-01T10:00:00Z',
   criado_por: 'u1',
   ganho_por: null,
+  numero: 12,
+  valor_manual: true,
   lead: { id: 'l1', nome: 'Ana Souza', telefone: '5511987650001', foto_path: null },
 }
 
