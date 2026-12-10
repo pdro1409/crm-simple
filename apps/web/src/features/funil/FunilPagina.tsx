@@ -73,6 +73,7 @@ import { PainelFiltros } from './PainelFiltros'
 import { TIPO_PIPELINE } from './pipelines'
 import { Quadro, QuadroEsqueleto, type ContextoCards, type EtapaComCor } from './Quadro'
 import { TabelaFunil, type AcoesLinhaNegocio } from './TabelaFunil'
+import { useCardNegocioTempoReal } from './tempo-real-card'
 
 /** Quanto tempo o card recém-movido fica realçado. */
 const REALCE_MS = 3000
@@ -165,6 +166,7 @@ export function FunilPagina() {
   const [pipelinesAbertos, setPipelinesAbertos] = useState(false)
   const [recolhida, setRecolhida] = usePipelinesRecolhida()
   useQuadroTempoReal(podeAbrir)
+  useCardNegocioTempoReal()
   useFunisTempoReal()
 
   const lista = useMemo(() => funis.data ?? [], [funis.data])
@@ -301,8 +303,9 @@ export function FunilPagina() {
               .podeTransferir
         : undefined,
       podeEditarTags,
+      podeEditarNegocio: podeCriar,
     }),
-    [etapas, ganho, perdido, funil, moverPara, podeMover, podeAbrir, podeExcluir, abrirNegocio, eu, permissoes, podeEditarTags],
+    [etapas, ganho, perdido, funil, moverPara, podeMover, podeAbrir, podeExcluir, abrirNegocio, eu, permissoes, podeEditarTags, podeCriar],
   )
   const agora = useAgora()
   const contexto = useMemo<ContextoCards>(

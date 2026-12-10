@@ -68,6 +68,10 @@ const MENSAGENS: Record<string, string> = {
   lead_conversas_mudaram: 'O lead recebeu uma conversa nova. Confira e tente de novo.',
   conta_sem_administrador: 'A conta precisa de ao menos um usuário no cargo Administrador.',
   rascunho_alterado: 'Este fluxo foi alterado por outra pessoa depois que você o abriu.',
+  sem_itens: 'O negócio não tem produtos para somar.',
+  produto_em_uso: 'O produto está em negócios. Arquive-o em vez de excluir.',
+  nome_repetido: 'Já existe um registro com esse nome.',
+  valor_grande: 'O valor passa do limite de R$ 999.999.999.999,99.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {
@@ -79,6 +83,8 @@ const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: str
   '23514': { status: 409, codigo: 'regra_violada', mensagem: 'A operação viola uma regra do funil.' },
   '23503': { status: 409, codigo: 'em_uso', mensagem: 'O registro está em uso por outros dados.' },
   '23505': { status: 409, codigo: 'duplicado', mensagem: 'Já existe um registro com esses dados.' },
+  // numeric fora do tipo (ex.: soma dos itens além de numeric(14,2)).
+  '22003': { status: 422, codigo: 'valor_grande', mensagem: 'O valor passa do limite de R$ 999.999.999.999,99.' },
 };
 
 /** Converte erro do PostgREST/RPC em ErroApi. Desconhecido vira 500. O original fica em `cause`, para o log. */

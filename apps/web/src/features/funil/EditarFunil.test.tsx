@@ -9,7 +9,13 @@ import type { FunilComEtapas } from './hooks-funis'
 
 const h = vi.hoisted(() => ({ del: vi.fn() }))
 
-vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/lib/supabase', () => {
+  const cadeia: Record<string, unknown> = {}
+  for (const m of ['select', 'eq', 'order']) cadeia[m] = () => cadeia
+  cadeia.then = (ok: (r: unknown) => unknown) => ok({ data: [], error: null })
+  return { supabase: { from: () => cadeia } }
+})
+vi.mock('@/lib/realtime', () => ({ useRealtime: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/api', async (original) => {
   const real = await original<typeof import('@/lib/api')>()
@@ -56,6 +62,13 @@ describe('EditarFunilDialog (painel lateral)', () => {
       'Fechado',
       'Desistiu',
     ])
+  })
+
+  it('tem a seção Campos adicionais', async () => {
+    abrir()
+    expect(screen.getByRole('region', { name: 'Campos adicionais' })).toBeInTheDocument()
+    expect(await screen.findByText(/Nenhum campo ainda/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Nome do novo campo' })).toBeInTheDocument()
   })
 
   it('409 ao excluir o funil aparece dentro da confirmação', async () => {

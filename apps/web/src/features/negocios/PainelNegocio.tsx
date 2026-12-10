@@ -20,12 +20,16 @@ import { usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { CampoEditavel } from '../ficha/CampoEditavel'
 import { useFunis } from '../funil/hooks-funis'
+import { useCardNegocioTempoReal } from '../funil/tempo-real-card'
 import { conversaMaisRecente } from '../leads/filtros'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
 import { useConversasDoLead } from '../mensagens/hooks-iniciar'
+import { AtividadesNegocio } from './AtividadesNegocio'
+import { CamposNegocio } from './CamposNegocio'
 import { BolinhaEtapa, PilulaSituacao, SeletorEtapa } from './componentes'
 import { useLocalizarEtapa } from './etapas'
 import { ExcluirNegocioDialog } from './ExcluirNegocioDialog'
+import { ProdutosNegocio } from './ProdutosNegocio'
 import { ERRO_VALOR, formatarBRL, lerValor, tituloDoNegocio, valorParaEdicao } from './formato'
 import {
   ACCEPT_ARQUIVOS,
@@ -71,6 +75,8 @@ export function PainelNegocio({ negocioId, aoFechar }: { negocioId: string | nul
 
 function ConteudoNegocio({ negocioId, aoFechar }: { negocioId: string; aoFechar: () => void }) {
   const consulta = useNegocio(negocioId)
+  // Itens, atividades e campos mudados por outras pessoas (as colunas do quadro ficam com o Funil).
+  useCardNegocioTempoReal({ quadro: false })
   const podeExcluir = usePode('negocios.excluir')
   const [excluindo, setExcluindo] = useState(false)
   if (consulta.isPending) return <PainelCarregando />
@@ -96,6 +102,7 @@ function ConteudoNegocio({ negocioId, aoFechar }: { negocioId: string; aoFechar:
     <div className="min-w-0">
       <CabecalhoNegocio negocio={n} />
       <BlocoLead negocio={n} />
+      <BlocosDoCard negocio={n} />
       <BlocoArquivos negocioId={n.id} />
       <BlocoHistorico negocioId={n.id} />
       {podeExcluir ? (
@@ -150,6 +157,11 @@ function CabecalhoNegocio({ negocio: n }: { negocio: NegocioDetalhe }) {
         <h2 className="min-w-0 flex-1 break-words text-lg font-semibold leading-7 tracking-tight">
           {tituloDoNegocio(n.titulo, n.lead)}
         </h2>
+        {typeof n.numero === 'number' ? (
+          <span className="mt-1 shrink-0 text-sm tabular-nums text-texto-3" data-numero>
+            #{n.numero}
+          </span>
+        ) : null}
         {etapa ? <PilulaSituacao tipo={etapa.tipo} className="mt-1.5" /> : null}
       </div>
       <Linha rotulo="Título">
@@ -242,6 +254,25 @@ function BlocoLead({ negocio: n }: { negocio: NegocioDetalhe }) {
         </Button>
       ) : null}
     </BlocoRecolhivel>
+  )
+}
+
+/* ---------- Produtos, atividades e campos (mesmos componentes dos popovers do card) ---------- */
+
+function BlocosDoCard({ negocio: n }: { negocio: NegocioDetalhe }) {
+  const podeEditar = usePode('negocios.editar')
+  return (
+    <>
+      <BlocoRecolhivel titulo="Produtos">
+        <ProdutosNegocio negocioId={n.id} valorManual={n.valor_manual ?? true} podeEditar={podeEditar} />
+      </BlocoRecolhivel>
+      <BlocoRecolhivel titulo="Atividades">
+        <AtividadesNegocio negocioId={n.id} podeEditar={podeEditar} />
+      </BlocoRecolhivel>
+      <BlocoRecolhivel titulo="Campos adicionais">
+        <CamposNegocio negocioId={n.id} funilId={n.funil_id} podeEditar={podeEditar} />
+      </BlocoRecolhivel>
+    </>
   )
 }
 

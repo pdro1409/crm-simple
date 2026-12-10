@@ -7,12 +7,32 @@ import { Tooltip } from 'radix-ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EtapaTipo, Membro } from '@/lib/tipos'
 import { CardFunil, type AcoesCard } from './CardFunil'
-import { rotuloUltimoContato } from './card-util'
 import type { CardNegocio, ConversaCard } from './hooks-quadro'
 
-const h = vi.hoisted(() => ({ transferir: vi.fn() }))
+const h = vi.hoisted(() => ({ transferir: vi.fn(), patch: vi.fn() }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  api: { patch: h.patch, post: vi.fn(), put: vi.fn(), delete: vi.fn(), get: vi.fn() },
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../negocios/hooks-card', () => {
+  const mut = () => ({ mutate: vi.fn(), isPending: false })
+  return {
+    useItensNegocio: () => ({ isPending: false, isError: false, data: [] }),
+    useAtividadesNegocio: () => ({ isPending: false, isError: false, data: [] }),
+    useValoresCampos: () => ({ isPending: false, isError: false, data: [] }),
+    useAdicionarItem: mut,
+    useEditarItem: mut,
+    useRemoverItem: mut,
+    useUsarSoma: mut,
+    useCriarAtividade: mut,
+    useEditarAtividade: mut,
+    useApagarAtividade: mut,
+    useSalvarCampo: mut,
+  }
+})
 vi.mock('../config/hooks', () => ({
   useMembros: () => ({
     isPending: false,
@@ -112,22 +132,25 @@ function montar(acoes: Partial<AcoesCard> = {}, card: CardNegocio = base, tipoEt
 
 beforeEach(() => {
   h.transferir.mockReset()
+  h.patch.mockReset()
   navegar.mockReset()
 })
 
 describe('CardFunil (negócio)', () => {
-  it('com título: título no topo, lead embaixo e valor em R$', () => {
+  it('com título: título no topo (lead na dica) e valor em R$', () => {
     montar({}, { ...base, titulo: 'Plano anual', valor: 12500.5 })
     const artigo = screen.getByRole('article', { name: 'Plano anual' })
-    expect(artigo).toHaveTextContent('Ana Souza')
+    expect(within(artigo).getByRole('heading', { name: 'Plano anual' })).toHaveAttribute('title', 'Plano anual · Ana Souza')
     expect(artigo.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s12\.500,50/)
   })
 
-  it('sem título: nome do lead e telefone; sem valor, sem linha de valor', () => {
+  it('sem título: nome do lead; valor vazio vira "R$ 0,00"', () => {
     montar()
     const artigo = screen.getByRole('article', { name: 'Ana Souza' })
-    expect(artigo).toHaveTextContent('(11) 98765-0001')
-    expect(artigo.querySelector('[data-valor]')).toBeNull()
+    expect(artigo.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s0,00/)
+    // O print não tem telefone nem último contato.
+    expect(artigo).not.toHaveTextContent('(11) 98765-0001')
+    expect(artigo).not.toHaveTextContent(/Último contato/)
   })
 
   it('clique no card abre o painel do negócio; o ícone do WhatsApp abre a conversa', async () => {
@@ -181,12 +204,11 @@ describe('CardFunil por permissão', () => {
 })
 
 describe('CardFunil · conteúdo', () => {
-  it('mostra telefone, data de entrada e último contato; sem prévia', () => {
+  it('mostra data de entrada e "Sem atividades"; sem prévia', () => {
     montar()
     const card = screen.getByRole('article', { name: 'Ana Souza' })
-    expect(within(card).getByText('(11) 98765-0001')).toBeInTheDocument()
     expect(within(card).getByText('03/11/2026')).toBeInTheDocument()
-    expect(within(card).getByText('Último contato há 3h')).toBeInTheDocument()
+    expect(within(card).getByText('Sem atividades')).toBeInTheDocument()
     expect(within(card).queryByText('Oi')).not.toBeInTheDocument()
   })
 
@@ -257,14 +279,122 @@ describe('CardFunil · Sem atendente', () => {
   })
 })
 
-describe('rotuloUltimoContato', () => {
+const item = (id: string, nome: string) => ({
+  id,
+  quantidade: 1,
+  preco: 100,
+  criado_em: '2026-11-03T10:00:00',
+  produto: { id: `p-${id}`, nome },
+})
+
+describe('CardFunil · cabeçalho', () => {
+  it('número do negócio em cinza', () => {
+    montar({}, { ...base, numero: 10274 })
+    expect(document.querySelector('[data-numero]')).toHaveTextContent('#10274')
+  })
+
   it.each([
-    [null, 'Sem contato'],
-    ['2026-12-09T14:59:50', 'Último contato agora'],
-    ['2026-12-09T14:30:00', 'Último contato há 30m'],
-    ['2026-12-06T10:00:00', 'Último contato há 3d'],
-    ['2026-10-01T10:00:00', 'Último contato em 1 out'],
-  ])('%s → %s', (data, esperado) => {
-    expect(rotuloUltimoContato(data, AGORA)).toBe(esperado)
+    [undefined, 'pessoa', 'Pessoa'],
+    ['***.***.***-55', 'pessoa', 'Pessoa'],
+    ['**.***.***/****-81', 'empresa', 'Empresa'],
+  ])('documento %s → selo %s', (documento, selo, texto) => {
+    montar({}, comLead({ documento_mascarado: documento }))
+    expect(document.querySelector('[data-selo]')).toHaveAttribute('data-selo', selo)
+    expect(document.querySelector('[data-selo]')).toHaveTextContent(texto)
+  })
+
+  it.each([
+    [[], 'Sem produto'],
+    [[item('i1', 'Plano anual')], 'Plano anual'],
+    [[item('i1', 'Plano anual'), item('i2', 'Setup'), item('i3', 'Suporte')], 'Plano anual +2'],
+  ])('produtos %# → "%s"', (itens, rotulo) => {
+    montar({}, { ...base, itens })
+    expect(document.querySelector('[data-link-produtos]')).toHaveTextContent(rotulo as string)
+  })
+
+  it('clicar nos produtos abre o popover, não o painel', async () => {
+    const aoAbrirNegocio = vi.fn()
+    montar({ aoAbrirNegocio, podeMover: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Produtos: Sem produto' }))
+    expect(await screen.findByText('Produtos de Ana Souza')).toBeInTheDocument()
+    expect(screen.getByText('Sem produtos')).toBeInTheDocument()
+    expect(aoAbrirNegocio).not.toHaveBeenCalled()
+  })
+})
+
+describe('CardFunil · valor no card', () => {
+  it('Enter salva pela API e mostra o novo valor', async () => {
+    h.patch.mockResolvedValue({ id: 'n1', titulo: null, valor: 1500, valor_manual: true })
+    const aoAbrirNegocio = vi.fn()
+    montar({ podeEditarNegocio: true, podeMover: false, aoAbrirNegocio })
+    await userEvent.click(screen.getByRole('button', { name: /Valor: R\$\s0,00\. Editar/ }))
+    const campo = screen.getByRole('textbox', { name: 'Valor do negócio' })
+    await userEvent.type(campo, '1.500,00{Enter}')
+    expect(h.patch).toHaveBeenCalledWith('/api/negocios/n1', { valor: 1500 })
+    expect(screen.queryByRole('textbox', { name: 'Valor do negócio' })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s1\.500,00/)
+    expect(aoAbrirNegocio).not.toHaveBeenCalled()
+  })
+
+  it('Esc cancela sem salvar', async () => {
+    montar({ podeEditarNegocio: true, podeMover: false })
+    await userEvent.click(screen.getByRole('button', { name: /Valor: .* Editar/ }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Valor do negócio' }), '99{Escape}')
+    expect(h.patch).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s0,00/)
+  })
+
+  it('erro da API volta o valor e avisa', async () => {
+    const { toast } = await import('sonner')
+    h.patch.mockRejectedValue(new Error('Sem conexão com o servidor.'))
+    montar({ podeEditarNegocio: true, podeMover: false }, { ...base, valor: 200 })
+    await userEvent.click(screen.getByRole('button', { name: /Valor: .* Editar/ }))
+    const campo = screen.getByRole('textbox', { name: 'Valor do negócio' })
+    await userEvent.clear(campo)
+    await userEvent.type(campo, '300{Enter}')
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Valor não salvo. Sem conexão com o servidor.'))
+    expect(document.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s200,00/)
+  })
+
+  it('valor inválido não salva e avisa', async () => {
+    const { toast } = await import('sonner')
+    montar({ podeEditarNegocio: true, podeMover: false })
+    await userEvent.click(screen.getByRole('button', { name: /Valor: .* Editar/ }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Valor do negócio' }), 'abc{Enter}')
+    expect(h.patch).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Valor inválido. Ex.: 1.500,00')
+  })
+
+  it('sem negocios.editar: valor é texto, sem "+" de nova atividade', () => {
+    montar({ podeEditarNegocio: false }, { ...base, valor: 50 })
+    expect(screen.queryByRole('button', { name: /Valor:/ })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s50,00/)
+    expect(screen.queryByRole('button', { name: 'Nova atividade para Ana Souza' })).not.toBeInTheDocument()
+  })
+
+  it('com negocios.editar: "+" abre a nova atividade', async () => {
+    montar({ podeEditarNegocio: true, podeMover: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Nova atividade para Ana Souza' }))
+    expect(await screen.findByRole('form', { name: 'Nova atividade' })).toBeInTheDocument()
+  })
+})
+
+describe('CardFunil · atividades e campos', () => {
+  it('atividade atrasada em vermelho', () => {
+    montar({}, { ...base, proxima_atividade: { id: 'a1', titulo: 'Ligar', vence_em: '2026-12-09T10:00:00' } })
+    const botao = screen.getByRole('button', { name: 'Próxima atividade: Ligar · hoje 10:00 (atrasada)' })
+    expect(botao).toHaveAttribute('data-atividade', 'atrasada')
+    expect(botao).toHaveClass('text-perigo')
+  })
+
+  it('atividade no prazo, sem vermelho', () => {
+    montar({}, { ...base, proxima_atividade: { id: 'a1', titulo: 'Enviar proposta', vence_em: '2026-12-10T14:00:00' } })
+    const botao = screen.getByRole('button', { name: 'Próxima atividade: Enviar proposta · amanhã 14:00' })
+    expect(botao).not.toHaveClass('text-perigo')
+  })
+
+  it('campos adicionais com a contagem dos preenchidos', () => {
+    montar({}, { ...base, campos_preenchidos: 3 })
+    expect(screen.getByRole('button', { name: 'Campos adicionais (3)' })).toBeInTheDocument()
   })
 })

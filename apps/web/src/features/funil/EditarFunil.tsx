@@ -28,6 +28,7 @@ import {
   useReordenarEtapas,
   type FunilComEtapas,
 } from './hooks-funis'
+import { CamposFunil } from './CamposFunil'
 import { ExcluirFunilDialog, GrupoDialog } from './DialogsFunil'
 import { useExclusaoEtapa } from './exclusao-etapa'
 import { corDaEtapa, corTransparente } from './cores-etapa'
@@ -55,7 +56,7 @@ export function EditarFunilPainel({
         <SheetContent side="right" className="w-full gap-0 sm:max-w-[440px]">
           <SheetHeader className="border-b border-borda px-5 py-4 pr-14">
             <SheetTitle className="text-base">Editar funil</SheetTitle>
-            <SheetDescription className="text-[13px] text-texto-2">Nome, descrição, grupo e etapas.</SheetDescription>
+            <SheetDescription className="text-[13px] text-texto-2">Nome, descrição, grupo, etapas e campos.</SheetDescription>
           </SheetHeader>
           <EditorFunil
             key={funil.id}
@@ -212,6 +213,8 @@ function EditorFunil({ funil, aoExcluido }: { funil: FunilComEtapas; aoExcluido:
             </Button>
           </form>
         </section>
+
+        <CamposFunil funilId={funil.id} />
       </div>
 
       <div className="flex shrink-0 flex-col gap-1 border-t border-borda px-5 py-4">

@@ -1,5 +1,4 @@
 import type { SyntheticEvent } from 'react'
-import { tempoCurto } from '@/lib/formato'
 import { cn } from '@/lib/utils'
 
 /** Botões dentro do card: não abrem a conversa (clique) nem começam o arrasto (ponteiro). */
@@ -14,11 +13,9 @@ export const ESTILO_ICONE_CARD = cn(
   'disabled:pointer-events-none disabled:opacity-40',
 )
 
-/** "Último contato há 3h", "Último contato ontem", "Último contato em 8 dez" ou "Sem contato". */
-export function rotuloUltimoContato(ultimo: string | null | undefined, agora: Date): string {
-  const t = tempoCurto(ultimo, agora)
-  if (!t) return 'Sem contato'
-  if (t === 'agora' || t === 'ontem') return `Último contato ${t}`
-  if (/^\d+[mhd]$/.test(t)) return `Último contato há ${t}`
-  return `Último contato em ${t}`
-}
+/** Link azul sublinhado do card (exceção visual do funil), com área de toque ampliada e foco visível. */
+export const ESTILO_LINK_CARD = cn(
+  'relative min-w-0 truncate rounded-sm text-left text-primaria underline underline-offset-2 hover:text-primaria-hover',
+  'after:absolute after:-inset-x-1 after:-inset-y-1.5 pointer-coarse:after:-inset-y-3',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
+)

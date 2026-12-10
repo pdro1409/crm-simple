@@ -232,7 +232,7 @@ describe('guarda de seções', () => {
   const admin = { cargo: { acessoTotal: true }, permissoes: [] }
   it('sem permissão de configuração vê só Meu perfil; admin vê tudo com Meu perfil primeiro', () => {
     expect(secoesPermitidas(atendente).map((s) => s.caminho)).toEqual(['perfil'])
-    expect(secoesPermitidas(admin).map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'cargos', 'funis', 'tags', 'horario', 'empresa'])
+    expect(secoesPermitidas(admin).map((s) => s.caminho)).toEqual(['perfil', 'conexoes', 'usuarios', 'cargos', 'funis', 'tags', 'produtos', 'horario', 'empresa'])
   })
   it('seção inicial: Conexões para o admin, Meu perfil para quem não tem outra', () => {
     expect(secaoInicial(admin)?.caminho).toBe('conexoes')

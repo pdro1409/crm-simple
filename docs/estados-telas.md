@@ -140,7 +140,7 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Excluir com conversas**: aplica (explica por que está bloqueado).
 
 ## 9. Configurações
-- **Layout**: coluna de seções à esquerda (Meu perfil · Conexões · Usuários · Cargos · Funis · Tags · Horário comercial · Empresa), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` (desktop) abre em Conexões para o admin e em Meu perfil para o atendente. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: o atendente vê só "Meu perfil"; qualquer outra seção leva a ela.
+- **Layout**: coluna de seções à esquerda (Meu perfil · Conexões · Usuários · Cargos · Funis · Tags · Produtos · Horário comercial · Empresa), item ativo em azul suave com `aria-current`, seção à direita com título, descrição e ação. `/configuracoes` (desktop) abre em Conexões para o admin e em Meu perfil para o atendente. **Celular**: lista de seções; a seção abre na tela inteira com "‹ Configurações". **Papel**: o atendente vê só "Meu perfil"; qualquer outra seção leva a ela.
 - **Meu perfil** (todos): foto (PNG, JPG ou WebP até 5 MB; outro formato ou maior: toast) com recorte redondo (arrastar e zoom; "Salvar foto" desabilitado até o quadro assentar), "Trocar foto" e "Remover" (confirmação; volta às iniciais); nome editável ("Informe o seu nome.", até 120; toast "Nome salvo"); cargo só leitura. E-mail de acesso: "Trocar e-mail" → "Novo e-mail" + "Enviar link" (inválido, igual ao atual, já em uso, limite de envio: mensagem em português); pendente: faixa "Aguardando confirmação em novo@…" com "Reenviar" e "Cancelar troca"; o login segue com o e-mail atual até o clique no link. "Nome da assinatura" (vazio = o nome; até 60, sem asterisco, erro inline e "Salvar" desabilitado), prévia em bolha e o texto `*Nome:*`; salvo com toast "Assinatura salva". Toggle "Som de novas mensagens". Carregando (skeleton) e erro ("Não foi possível carregar o perfil." + "Tentar de novo").
 - **Empresa** (só acesso total; a API confere): toggle "Assinar mensagens com o nome do atendente", com toast ao salvar; erro volta o toggle e mostra toast.
 - **Usuários**: lista com nome, e-mail, papel e status (convite pendente / ativo). Convidar abre um dialog. Estados: convidando, convite recusado (409), lista com um usuário só ("Você é o único usuário. Convide sua equipe.").
@@ -249,6 +249,50 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
 - **Carregando**: aplica (skeleton no tamanho dos blocos). **Erro**: aplica ("Não foi possível carregar o Dashboard." + "Tentar de novo"). **Erro ao atualizar com dados na tela**: aplica ("Não foi possível atualizar." acima dos blocos, que continuam). Muitas requisições seguidas (limite de 10 por minuto) caem no mesmo erro.
 - **Cargo**: aplica. Sem `dashboard.ver`, Dashboard some do menu e `/dashboard` volta para a primeira tela permitida, com o aviso "Seu cargo não dá acesso a essa tela.". Se a API recusar (403, cargo mudou com a tela aberta): "Seu cargo não dá acesso ao Dashboard." + "Fale com o administrador.", sem filtros.
 - **Celular**: aplica (blocos empilham numa coluna; números em 2 colunas; a tabela de atendentes rola na horizontal).
+
+## 18. Configurações → Produtos (`/configuracoes/produtos`, `produtos.gerenciar`)
+- **Padrão**: aplica. Título "Produtos" com a quantidade de ativos, descrição "Catálogo usado nos negócios. Mudar o preço não altera negócios já feitos." e "Novo produto". Busca pelo nome (ignora acento e maiúsculas; Esc limpa) e abas Ativos (N) / Arquivados (N). Linha: nome, preço em R$ (`1.234,50`), Editar (só ativos), Arquivar/Desarquivar e Excluir.
+- **Criar / editar**: aplica. Linha vira formulário com "Nome do produto" (até 120) e "Preço em reais" (`R$`, aceita `1.500,00`, `1500,5`, `2.000`); Enter salva, Esc cancela; foco no nome. Preço vazio: "Informe o preço."; inválido: "Valor inválido. Ex.: 1.500,00"; nome repetido entre os ativos (409): "Já existe um produto ativo com esse nome." — tudo no formulário, sem fechar. Editar envia só o que mudou. Toasts "Produto criado" / "Produto salvo".
+- **Arquivar / desarquivar**: aplica. Um clique, com toast ("Produto arquivado" / "Produto desarquivado"). Arquivado sai da escolha nos negócios e continua nos que já o têm. Desarquivar com nome igual a um ativo: toast com a mensagem da API.
+- **Excluir**: aplica. Confirmação "Excluir {nome}?" ("Sai do catálogo. Não dá para desfazer."). **Em uso** (409 `produto_em_uso`): a confirmação explica "Este produto está em negócios e não pode ser excluído. Arquive para tirar da escolha sem mexer nos negócios." e o botão vira "Arquivar". Arquivado em uso: só o aviso, sem ação.
+- **Vazio**: aplica ("Nenhum produto ainda" + "Cadastre o que você vende para somar o valor dos negócios." com "Novo produto"; sem busca nem abas). **Sem arquivados**: "Nenhum produto arquivado". **Busca sem resultado**: "Nenhum produto encontrado" + "Limpar busca".
+- **Carregando**: aplica (skeleton de 4 linhas). **Erro**: aplica ("Não foi possível carregar os produtos." + "Tentar de novo").
+- **Nome longo**: aplica (trunca em 1 linha com `title`; o preço não encolhe). **Celular**: aplica (busca e abas quebram linha; formulário empilha nome, preço e botões).
+- **Sem permissão**: aplica. Sem `produtos.gerenciar`, Produtos some da coluna e o endereço volta para `/configuracoes` com "Seu cargo não dá acesso a essa tela.". A API confere de novo (403).
+- **Tempo real**: aplica (mudança de outra pessoa no catálogo atualiza a lista).
+
+## 19. Editar funil → Campos adicionais (painel "Editar funil", `funis.gerenciar`)
+- **Padrão**: aplica. Seção "Campos adicionais" depois de Etapas, com a quantidade. Cada campo: alça para arrastar, nome editável no lugar (sair do campo ou Enter salva; Esc volta o nome), tipo só leitura com ícone (Texto, Número, Data, Lista, Sim/Não; dica "O tipo não muda depois de criado"), "Opções N" nos campos Lista e Excluir.
+- **Novo campo**: aplica. Nome (até 60) + tipo + "Adicionar"; Lista mostra "Opções (uma por linha)". Validação local: ao menos uma opção, até 50, cada uma até 60, sem repetir. Erro da API (ex.: nome repetido no funil) aparece abaixo do formulário. Toast "Campo criado".
+- **Opções da lista**: aplica. "Opções N" abre o editor inline (uma por linha; Ctrl/⌘+Enter salva; Esc cancela) com a dica "Tirar uma opção não apaga o que já foi preenchido." Toast "Opções salvas".
+- **Reordenar**: aplica (arrastar ou teclado: Espaço pega, setas movem, Espaço solta). A lista muda na hora e volta com toast se a API recusar.
+- **Excluir**: aplica. Confirmação "Excluir o campo {nome}?" com "Os valores preenchidos nos negócios serão apagados. Não dá para desfazer."; erro aparece na confirmação. Toast "Campo excluído".
+- **Vazio**: aplica ("Nenhum campo ainda. Os campos aparecem nos negócios deste funil."). **Carregando**: aplica (2 linhas em skeleton). **Erro**: aplica ("Não foi possível carregar os campos." + "Tentar de novo").
+- **Nome longo**: aplica (o campo de nome rola o texto; no celular tipo, opções e lixeira descem para a linha de baixo).
+- **Sem permissão**: aplica. O painel só abre com `funis.gerenciar`; a API confere (403).
+- **Tempo real**: aplica (campo criado, renomeado, reordenado ou excluído por outra pessoa atualiza a lista; o quadro e o painel do negócio recarregam).
+
+## 20. Card do negócio no quadro (cópia do card do DataCrazy; substitui as linhas do card da seção 14)
+- **Padrão**: aplica. Avatar de 32 px, nome do negócio (título ou nome do lead; com título, o lead vai na dica), selo "Pessoa" (`User`) ou "Empresa" (`Building2`, CNPJ = documento com "/"), `#número` em `texto-3` à direita. Sob o nome, o link de produtos. Linhas: atendente principal (foto de 16 px no lugar do ícone), valor (`Banknote`), entrada (`Calendar`), próxima atividade (`CalendarClock`) com o WhatsApp à direita, "Campos adicionais" (`ListPlus`) com o "+" de nova atividade à direita. Divisor, até 3 tags, ⋯ (no hover e no foco; no toque, sempre) e o ícone de tags. A linha "Último contato" e o telefone saíram.
+- **Produtos**: "Sem produto", "Plano anual" (1 item) ou "Plano anual +2" (primeiro por ordem de inclusão; todos os nomes na dica).
+- **Valor**: vazio mostra "R$ 0,00". Link azul que vira campo no próprio card (`R$` à esquerda, `inputMode=decimal`, texto selecionado). Enter ou sair salva; Esc cancela; valor inválido: toast "Valor inválido. Ex.: 1.500,00" e nada muda; erro da API: o valor volta e toast "Valor não salvo. {mensagem}". Editar o valor deixa o negócio com valor digitado (a soma dos produtos não sobrescreve).
+- **Atividade**: próxima pendente como "Ligar · amanhã 14:00" (`hoje`, `amanhã`, `ontem`, `20/12`, `05/01/27`); atrasada em `perigo` com "(atrasada)" no rótulo acessível; sem pendente, "Sem atividades" em `texto-3`. Clicar abre o popover de atividades.
+- **Campos adicionais**: sempre link; com valores do funil atual preenchidos, "Campos adicionais (3)" (valores de campos de outro funil não contam).
+- **Sem `negocios.editar`**: valor vira texto comum; sem o "+"; os links abrem os popovers só para leitura.
+- **Clique**: links e ícones não abrem o painel nem iniciam o arrasto; o resto do card abre o painel do negócio.
+- **Nomes longos**: nome do negócio e produto truncam com `title`; selo e número não encolhem.
+- **Celular**: alvos de 44 px no toque (links com área ampliada); popovers com 8 px de folga da borda, largura até a tela − 16 px e rolagem interna.
+- **Tempo real**: itens, atividades e valores de outra pessoa recarregam o card (`useCardNegocioTempoReal`).
+- **Busca**: `#123` acha só o negócio 123; `123` acha o negócio 123 e os leads com 123 no telefone.
+
+## 21. Popovers do card e seções do painel do negócio (mesmos componentes)
+- **Produtos**: lista com nome, "qtd × preço" editáveis (Enter ou sair salva; Esc volta; inválido volta e avisa), subtotal e remover (×); "(arquivado)" ao lado do produto arquivado; Total. "Usar soma dos produtos" só com valor digitado e ao menos um item (toast "Valor atualizado para R$ …"). "Adicionar produto" abre a busca no catálogo (só não arquivados, com o preço); catálogo vazio: "Nenhum produto no catálogo. Cadastre em Configurações › Produtos."; busca sem resultado: "Nenhum produto encontrado". Vazio: "Sem produtos".
+- **Atividades**: pendentes primeiro (vence antes, antes), depois as feitas (riscadas). Caixa marca/desmarca feita na hora (volta se a API recusar). Atrasada: "Atrasada · hoje 10:00" em `perigo`. Apagar pela lixeira (toast "Atividade apagada"). Vazio: "Sem atividades". "Nova atividade" abre o formulário.
+- **Nova atividade** (popover do "+" e dentro de Atividades): Título (até 200), Data e Hora (sugere a próxima hora cheia); sem título: "Informe o título."; erro da API no formulário; toast "Atividade criada". Responsável: quem cria.
+- **Campos adicionais**: campos do funil atual na ordem do funil. Texto (até 1000; Enter ou sair salva; vazio apaga), Número (aceita `1.234,5`; inválido: "Número inválido. Ex.: 1.234,5", não salva), Data (seletor nativo), Lista (select com "—" para limpar; valor que saiu das opções aparece como "{valor} (fora da lista)" com borda e aviso `aviso` "Valor fora da lista"), Sim/Não (dois botões; clicar no marcado limpa). Funil sem campos: "Este funil não tem campos adicionais. Crie em Editar funil."
+- **Carregando**: skeleton de 2 linhas. **Erro**: "Não foi possível carregar …" + "Tentar de novo".
+- **Sem `negocios.editar`**: só leitura (valores formatados, "—" quando vazio; sem adicionar, remover, marcar ou criar).
+- **Painel**: `#N` ao lado do título; blocos recolhíveis Produtos, Atividades e Campos adicionais entre Lead e Arquivos. Esc fecha o popover (no painel, o Sheet).
 
 ## Em aberto
 1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.
