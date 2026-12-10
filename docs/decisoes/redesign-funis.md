@@ -19,4 +19,4 @@ Frente `REDESIGN-FUNIS`. Plano de implementação: `docs/plano-redesign-funis.md
 
 ## Ordem das migrations
 
-As migrations desta frente são `20261209172819_redesign_funis.sql` e `20261209172820_redesign_funis_indices.sql` (índices de `leads` à parte, para travar só `leads`; a principal trava `leads` antes de `funis`/`etapas`, na ordem do webhook). As da frente de negócios (`20261209140000_negocios*`) têm timestamp anterior: se esta entrar na `main` primeiro, a de negócios precisa ganhar timestamp posterior antes do merge.
+As migrations desta frente são `20261209172819_redesign_funis.sql` e `20261209172820_redesign_funis_indices.sql` (índices de `leads` à parte, para travar só `leads`; a principal trava `leads` antes de `funis`/`etapas`, na ordem do webhook). As da frente de negócios ficaram com timestamp posterior (e depois das de perfil e conversas) (`20261209230000_negocios.sql`, `20261209230001_negocios_storage.sql`, `20261209230002_negocios_indice_mensagens.sql`) e rodam depois destas.
