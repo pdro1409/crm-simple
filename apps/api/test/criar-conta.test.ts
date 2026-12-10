@@ -37,6 +37,7 @@ describe('comando interno criar-conta', () => {
       nome: 'Dona',
       cargo: { id: expect.any(String), nome: 'Administrador', acessoTotal: true },
       permissoes: [...CHAVES],
+      alcance: { leads: 'todos', funilIds: null },
     });
     // Cargos padrão criados com a conta.
     const { data: cargos } = await amb.admin.from('cargos').select('nome, sistema').eq('conta_id', r.contaId).order('nome');

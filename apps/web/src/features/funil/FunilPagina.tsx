@@ -22,7 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMidiaQuery } from '@/lib/midia-query'
 import type { Etapa } from '@/lib/tipos'
-import { useEu, usePode } from '../auth/sessao'
+import { useAlcance, useEu, usePode } from '../auth/sessao'
 import { useMapaMembros, useMembros } from '../config/hooks'
 import { useConexoes } from '../conexoes/hooks'
 import { ExcluirNegocioDialog } from '../negocios/ExcluirNegocioDialog'
@@ -57,7 +57,7 @@ import {
   type VisaoFunil,
 } from './filtros-funil'
 import { GraficoFunil } from './GraficoFunil'
-import { useFunis, useFunisTempoReal, useGruposFunil, type FunilComEtapas } from './hooks-funis'
+import { useFunisDoAlcance, useFunisTempoReal, useGruposFunil, type FunilComEtapas } from './hooks-funis'
 import {
   estadoDoQuadro,
   PREFIXO_COLUNAS,
@@ -141,9 +141,12 @@ function useAgora(intervaloMs = 60_000): Date {
 }
 
 export function FunilPagina() {
-  const funis = useFunis()
+  const funis = useFunisDoAlcance()
   const grupos = useGruposFunil()
-  const gerenciaFunis = usePode('funis.gerenciar')
+  const restrito = useAlcance().funilIds !== null
+  // Cargo "só os funis em que está" fora de todos: só o aviso, sem criar funil (não o veria).
+  const foraDosFunis = restrito && funis.data?.length === 0
+  const gerenciaFunis = usePode('funis.gerenciar') && !foraDosFunis
   const podeMover = usePode('funil.mover')
   const podeAbrir = usePode('mensagens.ver')
   const podeExcluir = usePode('negocios.excluir')
@@ -170,6 +173,11 @@ export function FunilPagina() {
   useFunisTempoReal()
 
   const lista = useMemo(() => funis.data ?? [], [funis.data])
+  // Cargo restrito: grupos sem nenhum funil do alcance somem da barra.
+  const gruposVisiveis = useMemo(
+    () => (grupos.data ?? []).filter((g) => !restrito || lista.some((f) => f.grupo_id === g.id)),
+    [grupos.data, restrito, lista],
+  )
   const funilId = params.get('funil')
   const funil = lista.find((f) => f.id === funilId) ?? lista[0] ?? null
   const ids = useMemo(() => lista.map((f) => f.id), [lista])
@@ -357,7 +365,7 @@ export function FunilPagina() {
   const barra = (aoRecolher?: () => void) => (
     <BarraPipelines
       funis={lista}
-      grupos={grupos.data ?? []}
+      grupos={gruposVisiveis}
       ativoId={funil?.id ?? null}
       contagens={contagens.data}
       arrastando={arrastando}
@@ -395,7 +403,13 @@ export function FunilPagina() {
       <EstadoVazio
         icone={<KanbanSquare />}
         titulo="Nenhum funil"
-        texto={gerenciaFunis ? undefined : 'Peça ao administrador para criar um funil.'}
+        texto={
+          foraDosFunis
+            ? 'Você ainda não está em nenhum funil. Peça ao administrador para incluir você.'
+            : gerenciaFunis
+              ? undefined
+              : 'Peça ao administrador para criar um funil.'
+        }
         acao={
           gerenciaFunis ? (
             <Button onClick={() => setCriando(true)}>

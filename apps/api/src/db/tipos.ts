@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "automacao_eventos": {
+            "alcance_sinais": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"usuario_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"usuario_id": string
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"usuario_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "alcance_sinais_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"automacao_eventos": {
                   Row: {
                     "conta_id": string,"criado_em": string,"dados": NonNullable<Json>,"erro": string | null,"id": number,"lead_id": string,"negocio_id": string | null,"processado_em": string | null,"tentativas": number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
                   }
@@ -309,14 +329,14 @@ isOneToOne: false
                   ]
                 },"cargos": {
                   Row: {
-                    "acesso_total": boolean,"atualizado_em": string,"conta_id": string,"criado_em": string,"id": string,"nome": string,"sistema": boolean
+                    "acesso_total": boolean,"alcance_funis": string,"alcance_leads": string,"atualizado_em": string,"conta_id": string,"criado_em": string,"id": string,"nome": string,"sistema": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "acesso_total"?: boolean,"atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"id"?: string,"nome": string,"sistema"?: boolean
+                    "acesso_total"?: boolean,"alcance_funis"?: string,"alcance_leads"?: string,"atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"id"?: string,"nome": string,"sistema"?: boolean
                   }
                   Update: {
-                    "acesso_total"?: boolean,"atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string,"sistema"?: boolean
+                    "acesso_total"?: boolean,"alcance_funis"?: string,"alcance_leads"?: string,"atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string,"sistema"?: boolean
                   }
                   Relationships: [
                     {
@@ -581,6 +601,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "contas"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"funil_membros": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"funil_id": string,"usuario_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"funil_id": string,"usuario_id": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"funil_id"?: string,"usuario_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "funil_membros_conta_id_usuario_id_fkey"
+      columns: ["conta_id","usuario_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
+    },{
+      foreignKeyName: "funil_membros_funil_id_conta_id_fkey"
+      columns: ["funil_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "funis"
+      referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"funis": {
@@ -1337,6 +1383,11 @@ isOneToOne: false
 "adicionar_telefone_lead":
 { Args: { "p_conta_id": string,"p_lead_id": string,"p_numero": string,"p_rotulo": string,"p_usuario_id": string }; Returns: string
                            },
+"alcance_do_membro":
+{ Args: { "p_usuario_id": string }; Returns: {
+              "funil_ids": (string)[],"leads": string,"todos_funis": boolean
+            }[]
+                           },
 "alterar_telefone_lead":
 { Args: { "p_conta_id": string,"p_numero": string,"p_rotulo": string,"p_telefone_id": string,"p_usuario_id": string }; Returns: undefined
                            },
@@ -1566,7 +1617,7 @@ isOneToOne: false
 { Args: { "p_conta_id": string,"p_etapa_id": string,"p_lead_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_titulo": string,"p_usuario_id": string,"p_valor": number }; Returns: string
                            },
 "dashboard":
-{ Args: { "p_conta_id": string,"p_fim": string,"p_funil_id": string,"p_inicio": string }; Returns: Json
+{ Args: { "p_conta_id": string,"p_fim": string,"p_funil_id": string,"p_funil_ids"?: (string)[],"p_inicio": string }; Returns: Json
                            },
 "definir_midia":
 { Args: { "p_conta_id": string,"p_mensagem_id": string,"p_mime": string,"p_nome"?: string,"p_path": string }; Returns: undefined
@@ -1640,6 +1691,14 @@ isOneToOne: false
                            },
 "mensagem_do_whatsapp":
 { Args: { "p_conexao_id": string,"p_externo_id": string,"p_from_me"?: boolean,"p_telefone"?: string }; Returns: string
+                           },
+"meu_alcance":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "funil_ids": (string)[],"leads": string,"todos_funis": boolean
+            }[]
+                           },
+"meus_funis":
+{ Args: Record<PropertyKey, never>; Returns: string[]
                            },
 "minha_conta":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -1794,7 +1853,7 @@ isOneToOne: false
 { Args: { "p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },
 "salvar_cargo":
-{ Args: { "p_cargo_id": string,"p_chaves": (string)[],"p_conta_id": string,"p_nome": string }; Returns: string
+{ Args: { "p_alcance_funis"?: string,"p_alcance_leads"?: string,"p_cargo_id": string,"p_chaves": (string)[],"p_conta_id": string,"p_nome": string }; Returns: string
                            },
 "salvar_horario_comercial":
 { Args: { "p_conta_id": string,"p_faixas": Json }; Returns: undefined
@@ -1825,6 +1884,9 @@ isOneToOne: false
                            },
 "validar_funil":
 { Args: { "p_funil_id": string }; Returns: undefined
+                           },
+"vejo_estrutura_dos_funis":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            }
           }
           Enums: {

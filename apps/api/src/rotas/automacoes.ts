@@ -374,6 +374,11 @@ export function rotasAutomacoes(deps: Deps): Router {
     res.status(204).end();
   });
 
+  /**
+   * Decisão (frente acesso-por-funil): o fluxo disparado à mão não confere o alcance de funis do cargo. Quem dispara
+   * escolhe o fluxo, não o destino; o nó "mover etapa" move ou cria negócio no funil que o editor do fluxo escolheu
+   * (automacoes.editar), mesmo fora do alcance de quem disparou.
+   */
   r.post('/leads/:id/automacoes/:automacaoId/disparar', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));

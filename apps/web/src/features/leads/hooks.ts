@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { aplicarAlcanceLeads, embedAlcanceLeads } from '@/lib/alcance'
 import { api } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import type { Lead } from '@/lib/tipos'
+import { useAlcanceLeads } from '../auth/sessao'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosLeads, intervaloPagina, selectLeads, type FiltrosLeads } from './filtros'
 
@@ -26,13 +28,19 @@ export type LinhaLeadDados = Pick<Lead, 'id' | 'nome' | 'telefone' | 'ultima_men
 }
 
 type TotaisBrutos = { ganho: number | null; em_aberto: number | null }
-type LeadBruto = Omit<LinhaLeadDados, 'totais'> & { filtro?: unknown; filtro_negocio?: unknown }
+type LeadBruto = Omit<LinhaLeadDados, 'totais'> & { filtro?: unknown; filtro_negocio?: unknown; alcance_negocio?: unknown }
 
 const totaisDe = (t: TotaisBrutos | null | undefined): TotaisLinha => ({ ganho: t?.ganho ?? 0, em_aberto: t?.em_aberto ?? 0 })
 
 /** Linha crua do PostgREST (`leads` com o embed para-um `totais`) → linha da lista. */
 export function linhaDaConsulta(bruta: unknown): LinhaLeadDados {
-  const { filtro: _f, filtro_negocio: _n, totais, ...l } = bruta as LeadBruto & { totais?: TotaisBrutos | null }
+  const {
+    filtro: _f,
+    filtro_negocio: _n,
+    alcance_negocio: _a,
+    totais,
+    ...l
+  } = bruta as LeadBruto & { totais?: TotaisBrutos | null }
   return { ...l, totais: totaisDe(totais) }
 }
 
@@ -43,13 +51,22 @@ export type PaginaLeads = {
   foraDoFim: boolean
 }
 
+/**
+ * Página da tela de Leads. O alcance do cargo ("dos funis": algum negócio num funil do alcance; "meus": atendente
+ * principal) entra na consulta e na chave.
+ */
 export function useLeads(filtros: FiltrosLeads, pagina: number) {
   const qc = useQueryClient()
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   return useQuery({
-    queryKey: ['leads', filtros, pagina],
+    queryKey: ['leads', filtros, pagina, chave],
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<PaginaLeads> => {
-      const base = supabase.from('leads').select(selectLeads(filtros), { count: 'exact' }).abortSignal(signal)
+      const base = aplicarAlcanceLeads(
+        supabase.from('leads').select(selectLeads(filtros) + embedAlcanceLeads(alcance), { count: 'exact' }),
+        alcance,
+        usuarioId,
+      ).abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
       const q = aplicarFiltrosLeads(base, filtros, new Date(), documentoLeadId)
       const { de, ate } = intervaloPagina(pagina)

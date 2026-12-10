@@ -165,6 +165,21 @@ describe('Dashboard', () => {
     expect(screen.getByText('Funil vale só para negócios')).toBeInTheDocument()
   })
 
+  it('funil escolhido que sai da lista (alcance ou exclusão) volta o filtro para todos', async () => {
+    const user = userEvent.setup()
+    h.get.mockResolvedValue(RESPOSTA)
+    abrir()
+    await screen.findByText('Leads novos')
+    await user.click(screen.getByRole('combobox', { name: 'Funil' }))
+    await user.click(await screen.findByRole('option', { name: 'Pós-venda' }))
+    expect(h.get).toHaveBeenLastCalledWith(expect.stringContaining('&funilId=f2'), expect.anything())
+
+    h.funis = [{ id: 'f1', nome: 'Vendas' }]
+    await user.click(screen.getByRole('button', { name: /Atualizar/ }))
+    await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'Funil' })).toHaveTextContent('Todos os funis'))
+    expect(h.get).toHaveBeenLastCalledWith(expect.not.stringContaining('funilId'), expect.anything())
+  })
+
   it('Personalizado começa com as datas do período e avisa data inválida', async () => {
     const user = userEvent.setup()
     h.get.mockResolvedValue(RESPOSTA)

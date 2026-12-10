@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
@@ -9,40 +8,16 @@ import { AvisoErro, Campo, Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensagemDeErro } from '@/lib/api'
 import { formatarTelefone, nomeOuTelefone } from '@/lib/formato'
-import { supabase } from '@/lib/supabase'
 import type { Negocio } from '@/lib/tipos'
-import { filtroBuscaLeads } from '../funil/filtros-funil'
-import { useFunis } from '../funil/hooks-funis'
-import { sanitizarBusca } from '../mensagens/filtros'
+import { useFunisDoAlcance } from '../funil/hooks-funis'
 import { SeletorEtapa } from './componentes'
 import { etapaInicial } from './etapas'
 import { ERRO_VALOR, lerValor } from './formato'
 import { useCriarNegocio } from './hooks'
 
-export type LeadEscolhido = { id: string; nome: string | null; telefone: string }
+import { useBuscaLeads, type LeadEscolhido } from './busca-leads'
 
-const LIMITE_BUSCA = 8
-
-/** Leads para o seletor: os mais recentes, ou os que batem com nome, telefone ou e-mail. */
-function useBuscaLeads(termo: string, ativo: boolean) {
-  const busca = sanitizarBusca(termo)
-  return useQuery({
-    queryKey: ['busca-leads-negocio', busca],
-    enabled: ativo,
-    staleTime: 30_000,
-    queryFn: async ({ signal }): Promise<LeadEscolhido[]> => {
-      let q = supabase
-        .from('leads')
-        .select('id, nome, telefone')
-        .abortSignal(signal)
-      const filtro = filtroBuscaLeads(busca)
-      if (filtro) q = q.or(filtro)
-      const { data, error } = await q.order('ultima_mensagem_em', { ascending: false, nullsFirst: false }).limit(LIMITE_BUSCA)
-      if (error) throw error
-      return data
-    },
-  })
-}
+export type { LeadEscolhido }
 
 /**
  * "Novo negócio": lead (fixo, quando vem da ficha, ou buscado por nome/telefone), etapa, título e valor.
@@ -97,7 +72,8 @@ function Formulario({
   aoCriado?: (negocio: Negocio) => void
 }) {
   const base = useId()
-  const { data: funis = [] } = useFunis()
+  // Só os funis do alcance do cargo (a API recusa criar negócio fora dele).
+  const { data: funis = [] } = useFunisDoAlcance()
   const [lead, setLead] = useState<LeadEscolhido | null>(leadFixo)
   // Até escolher, a etapa inicial (os funis podem chegar depois de abrir).
   const [escolhida, setEtapa] = useState<string | null>(null)

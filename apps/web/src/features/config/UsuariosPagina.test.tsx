@@ -32,6 +32,8 @@ const cargoApi = (c: typeof ADMINISTRADOR, membros: number): Cargo => ({
   ...c,
   sistema: c.acessoTotal,
   chaves: [],
+  alcanceFunis: 'todos',
+  alcanceLeads: 'todos',
   membros,
   criadoEm: '',
   atualizadoEm: '',

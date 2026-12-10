@@ -579,7 +579,7 @@ select throws_ok(format('select public.dashboard(%L, %L, %L, null)', :'conta_d',
   '22023', 'periodo_longo', 'dashboard: período acima de 366 dias');
 select lives_ok(format('select public.dashboard(%L, %L, %L, null)', :'conta_d', '2025-01-01T00:00:00Z', '2026-01-02T00:00:00Z'),
   'dashboard: 366 dias exatos passa');
-select ok((select 'statement_timeout=15s' = any (p.proconfig) from pg_proc p where p.oid = 'public.dashboard(uuid, timestamptz, timestamptz, uuid)'::regprocedure),
+select ok((select 'statement_timeout=15s' = any (p.proconfig) from pg_proc p where p.oid = 'public.dashboard(uuid, timestamptz, timestamptz, uuid, uuid[])'::regprocedure),
   'dashboard: statement_timeout de 15s na função');
 
 select * from finish();

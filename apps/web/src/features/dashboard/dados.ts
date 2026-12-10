@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { chaveAlcance, funisNoAlcance } from '@/lib/alcance'
 import { api } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
+import { useAlcance } from '../auth/sessao'
 import { paraNumero } from './formato'
 import type { Periodo } from './periodo'
 
@@ -108,10 +110,14 @@ export function caminhoDashboard(periodo: Periodo, funilId: string | null): stri
   return `/api/dashboard?${p.toString()}`
 }
 
-/** Sem tempo real: carrega ao abrir, ao trocar filtro e no botão atualizar. Troca de filtro mantém o quadro anterior. */
+/**
+ * Sem tempo real: carrega ao abrir, ao trocar filtro e no botão atualizar. Troca de filtro mantém o quadro anterior.
+ * A API aplica o alcance de funis do cargo; ele entra na chave para recarregar quando muda.
+ */
 export function useDashboard(periodo: Periodo | null, funilId: string | null) {
+  const chave = chaveAlcance(useAlcance())
   return useQuery({
-    queryKey: ['dashboard', periodo?.inicio.toISOString(), periodo?.fim.toISOString(), funilId],
+    queryKey: ['dashboard', periodo?.inicio.toISOString(), periodo?.fim.toISOString(), funilId, chave],
     queryFn: async ({ signal }) => normalizarDashboard(await api.get(caminhoDashboard(periodo!, funilId), signal)),
     enabled: periodo !== null,
     placeholderData: keepPreviousData,
@@ -122,14 +128,18 @@ export function useDashboard(periodo: Periodo | null, funilId: string | null) {
 
 export type FunilOpcao = { id: string; nome: string }
 
-/** Funis da conta, na ordem de criação (o primeiro é o padrão do "Funil agora"). */
+/**
+ * Funis do filtro, na ordem de criação (o primeiro é o padrão do "Funil agora"): os do alcance do cargo. A RLS também
+ * deixa ler o funil de um negócio cuja conversa a pessoa vê; esse fica fora (a API recusaria os números dele).
+ */
 export function useFunisDashboard() {
+  const alcance = useAlcance()
   return useQuery({
-    queryKey: ['dashboard', 'funis'],
+    queryKey: ['dashboard', 'funis', chaveAlcance(alcance)],
     queryFn: async (): Promise<FunilOpcao[]> => {
       const { data, error } = await supabase.from('funis').select('id, nome').order('criado_em').order('id')
       if (error) throw error
-      return data
+      return funisNoAlcance(data, alcance)
     },
   })
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { funisNoAlcance } from '@/lib/alcance'
 import { api, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Etapa, EtapaTipo, Funil, FunilGrupo } from '@/lib/tipos'
+import { useAlcance } from '../auth/sessao'
 import type { CorEtapa } from './cores-etapa'
 
 export type FunilComEtapas = Funil & { etapas: Etapa[] }
@@ -27,6 +29,21 @@ export function useFunis() {
       return data.map((f) => ({ ...f, etapas: [...f.etapas].sort((a, b) => a.posicao - b.posicao) }))
     },
   })
+}
+
+/**
+ * Funis do alcance do cargo (seletor do Funil, filtros, ficha). A RLS também deixa ler o funil de um lead cuja
+ * conversa a pessoa vê (chip de etapa); esse não entra aqui. `extra`: um funil que fica mesmo fora do alcance
+ * (o do lead aberto na ficha).
+ */
+export function useFunisDoAlcance(extra?: string | null) {
+  const funis = useFunis()
+  const alcance = useAlcance()
+  const data = useMemo(
+    () => (funis.data ? funisNoAlcance(funis.data, alcance, extra) : undefined),
+    [funis.data, alcance, extra],
+  )
+  return { ...funis, data } as typeof funis
 }
 
 export function useMapaEtapas(): Map<string, Etapa & { funil: Funil }> {

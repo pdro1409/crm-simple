@@ -7,7 +7,8 @@ import { conversaVisivel, leadVisivel } from '../acesso.js';
 import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Linha } from '../db/cliente.js';
-import { ErroApi, invalido, naoEncontrado } from '../erros.js';
+import { carregarAlcance, funilNoAlcance } from '../alcance.js';
+import { ErroApi, invalido, naoEncontrado, proibido } from '../erros.js';
 import { descreverErro } from '../log.js';
 import { baixarMidiaStorage, mimeBase } from '../midia.js';
 import { esquemaUuid, idDe, validar } from '../validacao.js';
@@ -131,6 +132,22 @@ export async function negocioVisivel(deps: Deps, membro: Membro, negocioId: stri
 export function rotasNegocios(deps: Deps): Router {
   const r = Router();
 
+  /**
+   * Alcance de funis do cargo no destino de um negócio (criar ou mover). Administrador passa direto. `funilAtual`: o
+   * funil em que o negócio já está fica liberado (ficha aberta pela conversa de um lead fora do alcance: a pessoa
+   * pode mudar a etapa dentro do funil atual, mas não levar o negócio para outro funil fora do alcance).
+   * Etapa inexistente segue para a função SQL, que dá o erro de sempre.
+   */
+  async function conferirFunilDestino(membro: Membro, etapaId: string, funilAtual: string | null) {
+    if (membro.acessoTotal) return;
+    const etapa = talvez(
+      await deps.supabase.from('etapas').select('funil_id').eq('id', etapaId).eq('conta_id', membro.contaId).maybeSingle(),
+    );
+    if (!etapa || etapa.funil_id === funilAtual) return;
+    const alcance = await carregarAlcance(deps, membro);
+    if (!funilNoAlcance(alcance, etapa.funil_id)) throw proibido('Você não tem acesso a este funil.');
+  }
+
   async function negocioDaConta(contaId: string, id: string): Promise<Linha<'negocios'>> {
     return ok(await deps.supabase.from('negocios').select('*').eq('id', id).eq('conta_id', contaId).single());
   }
@@ -173,6 +190,7 @@ export function rotasNegocios(deps: Deps): Router {
     const membro = membroDe(res);
     const corpo = validar(corpoCriar, req.body);
     const lead = await leadVisivel(deps, membro, corpo.leadId);
+    await conferirFunilDestino(membro, corpo.etapaId, null);
     const id = ok(
       await deps.supabase.rpc('criar_negocio', {
         p_conta_id: membro.contaId,
@@ -214,6 +232,7 @@ export function rotasNegocios(deps: Deps): Router {
     const membro = membroDe(res);
     const negocio = await negocioVisivel(deps, membro, idDe(req));
     const { etapaId } = validar(corpoMover, req.body);
+    await conferirFunilDestino(membro, etapaId, negocio.funil_id);
     ok(
       await deps.supabase.rpc('mover_negocio', {
         p_conta_id: membro.contaId,
@@ -332,7 +351,10 @@ export function rotasNegocios(deps: Deps): Router {
     res.status(204).end();
   });
 
-  /** Dashboard da conta. Período [inicio, fim), no máximo 366 dias. */
+  /**
+   * Dashboard da conta. Período [inicio, fim), no máximo 366 dias. Cargo com "só os funis em que está": os números de
+   * negócio ficam nos funis do alcance (p_funil_ids) e o funil escolhido precisa estar nele (422 funil_invalido).
+   */
   r.get('/dashboard', exigir('dashboard.ver'), async (req, res) => {
     const membro = membroDe(res);
     const q = validar(consultaDashboard, req.query);
@@ -342,12 +364,22 @@ export function rotasNegocios(deps: Deps): Router {
     if (fim.getTime() - inicio.getTime() > PERIODO_MAXIMO_DIAS * DIA_MS) {
       throw invalido('periodo_longo', `O período pode ter no máximo ${PERIODO_MAXIMO_DIAS} dias.`);
     }
+    let funilIds: string[] | undefined;
+    if (!membro.acessoTotal) {
+      const alcance = await carregarAlcance(deps, membro);
+      if (!alcance.todosFunis) {
+        // 422 (como funil inexistente), não 403: o front trata 403 como "sem acesso ao Dashboard".
+        if (q.funilId && !funilNoAlcance(alcance, q.funilId)) throw invalido('funil_invalido', 'Funil inválido.');
+        funilIds = alcance.funilIds;
+      }
+    }
     const dados = ok(
       await deps.supabase.rpc('dashboard', {
         p_conta_id: membro.contaId,
         p_inicio: inicio.toISOString(),
         p_fim: fim.toISOString(),
         p_funil_id: (q.funilId ?? null) as string,
+        ...(funilIds ? { p_funil_ids: funilIds } : {}),
       }),
     );
     res.json(dados);

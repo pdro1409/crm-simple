@@ -31,9 +31,12 @@ export function DashboardPagina() {
 
   const resultado = useMemo(() => calcularPeriodo(preset, agora, datas), [preset, agora, datas])
   const periodo = resultado.ok ? resultado.periodo : null
-  const funilFiltro = funilId === TODOS ? null : funilId
-
   const funis = useFunisDashboard()
+  // O funil escolhido saiu da lista (fora do alcance ou apagado): o filtro volta para todos.
+  const funilEscolhido =
+    funilId !== TODOS && funis.data && !funis.data.some((f) => f.id === funilId) ? TODOS : funilId
+  if (funilEscolhido !== funilId) setFunilId(funilEscolhido)
+  const funilFiltro = funilEscolhido === TODOS ? null : funilEscolhido
   const consulta = useDashboard(periodo, funilFiltro)
   const dados = consulta.data
   const proibido = consulta.error instanceof ApiError && consulta.error.status === 403
@@ -117,12 +120,12 @@ export function DashboardPagina() {
               ) : null}
             </div>
           ) : null}
-          <Select value={funilId} onValueChange={setFunilId}>
+          <Select value={funilEscolhido} onValueChange={setFunilId}>
             <SelectTrigger
               aria-label="Funil"
               className={cn(
                 'h-8 w-auto min-w-0 max-w-56 gap-1.5 px-2.5 text-[13px] pointer-coarse:text-base',
-                funilId !== TODOS && 'border-primaria/40 bg-primaria-suave text-primaria-texto',
+                funilEscolhido !== TODOS && 'border-primaria/40 bg-primaria-suave text-primaria-texto',
               )}
             >
               <SelectValue />

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEuTempoReal } from './sessao'
 
-type Assinatura = { tabela: string; aoMudar: () => void; opcoes: { filtro?: string; aoReconectar?: () => void } }
+type Assinatura = { tabela: string; aoMudar: () => void; opcoes: { filtro?: string; eventos?: string[]; aoReconectar?: () => void } }
 
 const h = vi.hoisted(() => ({
   assinaturas: [] as Assinatura[],
@@ -33,12 +33,22 @@ function montar() {
   const qc = new QueryClient()
   const invalidar = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue()
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-  const r = renderHook(() => useEuTempoReal({ cargo: { id: 'cg-1', nome: 'Atendente', acessoTotal: false } }), { wrapper })
+  const r = renderHook(() => useEuTempoReal({ usuarioId: 'u-1', cargo: { id: 'cg-1', nome: 'Atendente', acessoTotal: false } }), { wrapper })
   const chaves = () => invalidar.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))
   return { ...r, invalidar, chaves }
 }
 
-const REVALIDADAS = ['["eu"]', '["eu-permissoes"]', '["conversas"]', '["funil-leads"]', '["leads"]']
+const REVALIDADAS = [
+  '["eu"]',
+  '["eu-permissoes"]',
+  '["conversas"]',
+  '["funis"]',
+  '["funil-leads"]',
+  '["funil-somas"]',
+  '["funil-contagens"]',
+  '["leads"]',
+  '["dashboard"]',
+]
 
 beforeEach(() => {
   h.assinaturas = []
@@ -47,11 +57,21 @@ beforeEach(() => {
 })
 
 describe('useEuTempoReal', () => {
-  it('assina só `cargos`, filtrado pelo meu cargo (nunca `membros`)', () => {
+  it('assina `cargos` filtrado pelo meu cargo e `alcance_sinais` filtrado por mim (nunca `membros` nem `funil_membros`)', () => {
     montar()
     const tabelas = new Set(h.assinaturas.map((a) => a.tabela))
-    expect([...tabelas]).toEqual(['cargos'])
+    expect([...tabelas]).toEqual(['cargos', 'alcance_sinais'])
     expect(h.assinaturas[0]?.opcoes.filtro).toBe('id=eq.cg-1')
+    const sinal = h.assinaturas.find((a) => a.tabela === 'alcance_sinais')
+    expect(sinal?.opcoes.filtro).toBe('usuario_id=eq.u-1')
+    // DELETE chega sem filtro de linha: não reage a ele.
+    expect(sinal?.opcoes.eventos).toEqual(['INSERT', 'UPDATE'])
+  })
+
+  it('entrar ou sair de um funil (sinal na minha linha) revalida o alcance e as listas', () => {
+    const { chaves } = montar()
+    h.assinaturas.find((a) => a.tabela === 'alcance_sinais')?.aoMudar()
+    expect(chaves()).toEqual(REVALIDADAS)
   })
 
   it('mudança no meu cargo revalida eu, permissões e as listas que dependem delas', () => {

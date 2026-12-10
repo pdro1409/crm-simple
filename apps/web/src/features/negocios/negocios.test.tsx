@@ -68,7 +68,11 @@ const funis = [
     ],
   },
 ] as unknown as FunilComEtapas[]
-vi.mock('../funil/hooks-funis', () => ({ useFunis: () => ({ data: funis }) }))
+vi.mock('../funil/hooks-funis', () => ({
+  useFunis: () => ({ data: funis }),
+  // O alcance em si é testado em hooks-funis; aqui todos os funis estão nele.
+  useFunisDoAlcance: () => ({ data: funis }),
+}))
 
 vi.mock('./hooks', async (original) => ({
   ...(await original<typeof import('./hooks')>()),
