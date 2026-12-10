@@ -1,7 +1,17 @@
-import { memo, type CSSProperties, type SyntheticEvent } from 'react'
+import { memo, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useDraggable } from '@dnd-kit/core'
-import { ArrowRightLeft, GripVertical, MessageCircle, MoreHorizontal, ThumbsDown, Trash2, Trophy } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  Calendar,
+  CalendarClock,
+  Headset,
+  MessageCircle,
+  MoreHorizontal,
+  ThumbsDown,
+  Trash2,
+  Trophy,
+} from 'lucide-react'
 import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import {
@@ -14,20 +24,20 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Dica } from '@/components/ui/tooltip'
-import { formatarTelefone, nomeOuTelefone, tempoCurto, dataHora } from '@/lib/formato'
-import type { Etapa, Membro, Tag } from '@/lib/tipos'
+import { dataCompleta, dataHora, formatarTelefone, nomeOuTelefone } from '@/lib/formato'
+import type { Etapa, EtapaTipo, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { textoSemMarcadores } from '../mensagens/formatar-whatsapp'
 import { ListaTags } from '../tags/componentes'
-import { conversaMaisRecente, type CardLead } from './hooks-quadro'
+import { bloquear, ESTILO_ICONE_CARD, rotuloUltimoContato } from './card-util'
+import { EditorTagsCard, LinkSemAtendente } from './CardFunilAcoes'
+import { conversaMaisRecente, type CardLead, type ConversaCard } from './hooks-quadro'
 import { textoAtendentes } from './texto-atendentes'
 
 export type DadosArrasto = { card: CardLead; fotoUrl: string | null }
 
 /** O que o menu do card oferece (alternativa ao arrasto, também pelo teclado). */
 export type AcoesCard = {
-  etapas: (Etapa & { cor: string })[]
+  etapas: (Etapa & { corCss: string })[]
   ganho: Etapa | null
   perdido: Etapa | null
   aoMover: (card: CardLead, etapa: Etapa) => void
@@ -37,15 +47,18 @@ export type AcoesCard = {
   podeAbrir: boolean
   /** `leads.excluir`: "Excluir lead" no menu. */
   aoExcluir?: (card: CardLead, nome: string) => void
+  /** Regra do Transferir (mensagens.ver + número): "Sem atendente" vira link com a lista de membros. */
+  podeTransferir?: (conversa: ConversaCard) => boolean
+  /** `leads.editar`: ícone de tags abre o editor. */
+  podeEditarTags?: boolean
 }
 
 type Comum = {
   card: CardLead
-  cor: string
+  /** Tipo da etapa do card: ganho e perdido ganham a bandeira no canto. */
+  tipoEtapa?: EtapaTipo
   membros: Map<string, Membro>
   tags: Map<string, Tag>
-  /** Nome da conexão quando a conversa não trouxe o embed. */
-  nomeConexao: (id: string | null) => string | undefined
   fotoUrl: string | null
   agora: Date
 }
@@ -74,7 +87,7 @@ export const CardFunil = memo(function CardFunil({
         conversaId={conversa?.id ?? null}
         aoAbrir={abrir}
         acoes={acoes}
-        className={cn(isDragging && 'opacity-20', recente && 'ring-2 ring-primaria ring-offset-2 ring-offset-superficie-2')}
+        className={cn(isDragging && 'opacity-20', recente && 'ring-2 ring-primaria ring-offset-2 ring-offset-superficie')}
       />
     </div>
   )
@@ -83,20 +96,38 @@ export const CardFunil = memo(function CardFunil({
 /** Cópia que segue o cursor durante o arrasto. */
 export function CardFlutuante(p: Comum) {
   return (
-    <div className="w-[276px] rotate-[1.5deg] cursor-grabbing">
+    <div className="w-[286px] rotate-[1.5deg] cursor-grabbing">
       <CorpoCard {...p} conversaId={null} className="shadow-2xl" />
     </div>
   )
 }
 
-const parar = (e: SyntheticEvent) => e.stopPropagation()
+const BANDEIRA: Partial<Record<EtapaTipo, { classe: string; rotulo: string }>> = {
+  ganho: { classe: 'bg-sucesso', rotulo: 'Ganho' },
+  perdido: { classe: 'bg-perigo', rotulo: 'Perdido' },
+}
+
+/** Fita em "V" no canto superior direito (ganho verde, perdido vermelho). */
+function Bandeira({ tipo }: { tipo: EtapaTipo | undefined }) {
+  const b = tipo ? BANDEIRA[tipo] : undefined
+  if (!b) return null
+  return (
+    <span
+      role="img"
+      aria-label={b.rotulo}
+      title={b.rotulo}
+      data-bandeira={tipo}
+      className={cn('absolute right-3 top-0 h-6 w-4', b.classe)}
+      style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%)' } satisfies CSSProperties}
+    />
+  )
+}
 
 function CorpoCard({
   card,
-  cor,
+  tipoEtapa,
   membros,
   tags: mapaTags,
-  nomeConexao,
   fotoUrl,
   agora,
   conversaId,
@@ -108,125 +139,171 @@ function CorpoCard({
   const tags = card.lead_tags.map((t) => mapaTags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const nome = nomeOuTelefone(card.nome, card.telefone)
   const temNome = Boolean(card.nome?.trim())
-  // Avatar do rodapé: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
+  // Linha do atendente: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
   const principalId = card.responsavel_id ?? null
   const principal = principalId ? membros.get(principalId) : undefined
-  const daConversaId = conversa?.responsavel_id ?? null
-  const daConversa = daConversaId ? membros.get(daConversaId) : undefined
-  const dicaAtendente = textoAtendentes(principalId ? (principal?.nome ?? 'Ex-membro') : null, daConversaId && daConversaId !== principalId ? (daConversa?.nome ?? 'Ex-membro') : null)
-  const conexao = conversa?.conexoes?.nome ?? nomeConexao(conversa?.conexao_id ?? null)
+  const responsavelId = conversa?.responsavel_id ?? null
+  const responsavel = responsavelId ? membros.get(responsavelId) : undefined
+  const dicaAtendente = textoAtendentes(
+    principalId ? (principal?.nome ?? 'Ex-membro') : null,
+    responsavelId && responsavelId !== principalId ? (responsavel?.nome ?? 'Ex-membro') : null,
+  )
   const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em
+  const naoLidas = (conversa?.nao_lidas ?? 0) > 0
+  const comBandeira = Boolean(tipoEtapa && BANDEIRA[tipoEtapa])
+  const podeTransferir = Boolean(acoes && conversa && !responsavelId && acoes.podeTransferir?.(conversa))
+  const editaTags = Boolean(acoes?.podeEditarTags)
 
   return (
     <article
       data-card-lead
       aria-label={nome}
       className={cn(
-        'group relative flex overflow-hidden rounded-[5px] border border-borda bg-superficie shadow-card-funil transition-all duration-200',
-        'hover:-translate-y-px hover:border-borda-forte hover:shadow-card-funil-hover',
+        'group relative flex flex-col gap-3 rounded-lg border border-borda bg-superficie p-4 shadow-card-funil transition-[border-color,box-shadow] duration-200',
+        'hover:border-borda-forte hover:shadow-card-funil-hover',
         acoes?.podeMover !== false && 'cursor-grab active:cursor-grabbing',
         className,
       )}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: cor }} />
-      <div className="flex min-w-0 flex-1 flex-col gap-[7px] pb-2.5 pl-4 pr-3 pt-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar
-            nome={nome}
-            semente={card.id}
-            src={fotoUrl}
-            className="h-[34px] w-[34px] rounded-[10px] text-[11px]"
-          />
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-semibold leading-5" title={nome}>
-              {nome}
-            </h3>
-            {temNome ? (
-              <p className="truncate text-xs leading-4 tabular-nums text-texto-3">{formatarTelefone(card.telefone)}</p>
-            ) : null}
-          </div>
-          {acoes?.podeMover !== false ? (
-            <GripVertical
-              aria-hidden
-              className="size-4 shrink-0 text-texto-3 opacity-0 transition-opacity group-hover:opacity-100"
-            />
+      <Bandeira tipo={tipoEtapa} />
+
+      <div className={cn('flex min-w-0 items-start gap-2.5', comBandeira && 'pr-5')}>
+        <Avatar nome={nome} semente={card.id} src={fotoUrl} className="size-8 text-[11px]" />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold leading-5" title={nome}>
+            {nome}
+          </h3>
+          {temNome ? (
+            <p className="mt-0.5 truncate text-xs leading-4 tabular-nums text-texto-3">{formatarTelefone(card.telefone)}</p>
           ) : null}
         </div>
+        {acoes ? (
+          <MenuCard
+            card={card}
+            nome={nome}
+            acoes={acoes}
+            conversaId={conversaId}
+            aoAbrir={aoAbrir}
+            className="-mr-2 -mt-1.5"
+          />
+        ) : null}
+      </div>
 
-        {conversa?.previa ? (
-          <p className="truncate text-[13px] leading-5 text-texto-2" title={textoSemMarcadores(conversa.previa)}>
-            {textoSemMarcadores(conversa.previa)}
-          </p>
+      <div className="flex flex-col gap-2 text-[13px] leading-5 text-texto-2">
+        <Linha icone={<Headset />} rotulo="Atendente principal">
+          {principalId ? (
+            <span className="flex min-w-0 items-center gap-1.5" title={dicaAtendente} data-testid="atendente-principal-card">
+              <AvatarMembro membro={principal} className="size-5 text-[9px]" />
+              <span className="truncate">{principal?.nome ?? 'Ex-membro'}</span>
+            </span>
+          ) : podeTransferir && conversa ? (
+            <LinkSemAtendente conversaId={conversa.id} conexaoId={conversa.conexao_id} nome={nome} />
+          ) : (
+            <span className="truncate text-texto-3" title={dicaAtendente}>
+              Sem atendente
+            </span>
+          )}
+        </Linha>
+
+        {card.criado_em ? (
+          <Linha icone={<Calendar />} rotulo="Entrada">
+            <time dateTime={card.criado_em} className="tabular-nums">
+              {dataCompleta(card.criado_em)}
+            </time>
+          </Linha>
         ) : null}
 
-        {tags.length > 0 ? <ListaTags tags={tags} max={3} /> : null}
-
-        <div className="flex min-w-0 items-center gap-2 border-t border-borda pt-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span
-              aria-hidden
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-sucesso-suave text-sucesso"
-            >
-              <IconeWhatsApp className="size-3" />
-            </span>
-            <span className="min-w-0 truncate text-xs text-texto-2" title={conexao ? `Conexão: ${conexao}` : undefined}>
-              {conexao ?? 'Sem conexão'}
-            </span>
-            <Dica texto={dicaAtendente} lado="top">
-              <span className="inline-flex shrink-0" data-testid="atendente-principal-card">
-                {principalId ? (
-                  <AvatarMembro membro={principal} titulo={dicaAtendente} className="size-6 text-[10px]" />
-                ) : (
-                  <Avatar nome="—" neutro titulo={dicaAtendente} className="size-6 text-[10px]" />
-                )}
-              </span>
-            </Dica>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <Linha icone={<CalendarClock />} rotulo="Último contato" className="flex-1">
             {ultimo ? (
-              <time
-                dateTime={ultimo}
-                title={`Último contato: ${dataHora(ultimo)}`}
-                className="text-[11px] tabular-nums text-texto-3"
-              >
-                {tempoCurto(ultimo, agora)}
+              <time dateTime={ultimo} title={dataHora(ultimo)} className="truncate">
+                {rotuloUltimoContato(ultimo, agora)}
               </time>
-            ) : null}
-            {acoes ? <MenuCard card={card} nome={nome} acoes={acoes} conversaId={conversaId} aoAbrir={aoAbrir} /> : null}
-            {acoes ? (
-              <button
-                type="button"
-                aria-label={conversaId ? `Abrir conversa com ${nome}` : `${nome} não tem conversa visível`}
-                title={conversaId ? 'Abrir conversa' : 'Sem conversa visível'}
-                disabled={!conversaId}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  aoAbrir?.()
-                }}
-                onPointerDown={parar}
-                onMouseDown={parar}
-                onTouchStart={parar}
-                className={cn(
-                  // No toque, o botão tem 44 px (área transparente) e o quadrado azul continua com 28 px.
-                  'group/abrir relative inline-flex size-7 items-center justify-center rounded-[5px] after:absolute after:-inset-1 pointer-coarse:size-11 pointer-coarse:after:hidden',
-                  'disabled:pointer-events-none disabled:opacity-40',
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
-                )}
-              >
-                <span className="inline-flex size-7 items-center justify-center rounded-[5px] bg-primaria text-sobre-primaria shadow-ui transition-transform group-hover/abrir:bg-primaria-hover group-active/abrir:scale-95">
-                  <MessageCircle className="size-3.5" aria-hidden />
-                </span>
-              </button>
             ) : (
-              <span aria-hidden className="inline-flex size-7 items-center justify-center rounded-[5px] bg-primaria text-sobre-primaria">
-                <MessageCircle className="size-3.5" />
-              </span>
+              <span className="truncate text-texto-3">Sem contato</span>
             )}
-          </div>
+          </Linha>
+          <BotaoConversa nome={nome} conversaId={conversaId} naoLidas={naoLidas} aoAbrir={aoAbrir} interativo={Boolean(acoes)} />
         </div>
       </div>
+
+      {tags.length > 0 || editaTags ? (
+        <div className="-mb-1 flex min-w-0 items-center gap-2 border-t border-borda pt-3">
+          <div className="min-w-0 flex-1">{tags.length > 0 ? <ListaTags tags={tags} max={3} /> : null}</div>
+          {editaTags ? <EditorTagsCard leadId={card.id} nome={nome} aplicadas={card.lead_tags.map((t) => t.tag_id)} /> : null}
+        </div>
+      ) : null}
     </article>
+  )
+}
+
+/** Linha de informação: ícone de 16 px à esquerda e o texto. */
+function Linha({
+  icone,
+  rotulo,
+  children,
+  className,
+}: {
+  icone: ReactNode
+  rotulo: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn('flex min-w-0 items-center gap-2', className)}>
+      <span aria-hidden title={rotulo} className="inline-flex shrink-0 text-texto-3 [&_svg]:size-4">
+        {icone}
+      </span>
+      <span className="sr-only">{rotulo}: </span>
+      {children}
+    </div>
+  )
+}
+
+/** Ícone do WhatsApp (contorno) que abre a conversa; ponto vermelho com mensagens não lidas. */
+function BotaoConversa({
+  nome,
+  conversaId,
+  naoLidas,
+  aoAbrir,
+  interativo,
+}: {
+  nome: string
+  conversaId: string | null
+  naoLidas: boolean
+  aoAbrir?: () => void
+  interativo: boolean
+}) {
+  const ponto = naoLidas ? (
+    <span aria-hidden data-nao-lidas className="absolute right-1 top-1 size-2 rounded-full bg-perigo ring-2 ring-superficie" />
+  ) : null
+  if (!interativo) {
+    return (
+      <span aria-hidden className={cn(ESTILO_ICONE_CARD, 'text-sucesso')}>
+        <IconeWhatsApp className="size-[18px]" />
+        {ponto}
+      </span>
+    )
+  }
+  const rotulo = conversaId
+    ? `Abrir conversa com ${nome}${naoLidas ? ' (mensagens não lidas)' : ''}`
+    : `${nome} não tem conversa visível`
+  return (
+    <button
+      type="button"
+      aria-label={rotulo}
+      title={conversaId ? (naoLidas ? 'Abrir conversa · não lidas' : 'Abrir conversa') : 'Sem conversa visível'}
+      disabled={!conversaId}
+      {...bloquear}
+      onClick={(e) => {
+        e.stopPropagation()
+        aoAbrir?.()
+      }}
+      className={cn(ESTILO_ICONE_CARD, '-my-1.5 -mr-2 text-sucesso hover:text-sucesso-texto')}
+    >
+      <IconeWhatsApp className="size-[18px]" />
+      {ponto}
+    </button>
   )
 }
 
@@ -236,14 +313,15 @@ function MenuCard({
   acoes,
   conversaId,
   aoAbrir,
+  className,
 }: {
   card: CardLead
   nome: string
   acoes: AcoesCard
   conversaId: string | null
   aoAbrir?: () => void
+  className?: string
 }) {
-  const bloquear = { onClick: parar, onPointerDown: parar, onMouseDown: parar, onTouchStart: parar }
   const naEtapa = (e: Etapa | null) => Boolean(e && e.id === card.etapa_id)
   return (
     <Menu>
@@ -253,9 +331,10 @@ function MenuCard({
           aria-label={`Ações de ${nome}`}
           {...bloquear}
           className={cn(
-            'relative inline-flex size-7 items-center justify-center rounded-[5px] text-texto-3 transition-colors after:absolute after:-inset-1 pointer-coarse:size-11 pointer-coarse:after:hidden',
-            'hover:bg-hover hover:text-texto data-[state=open]:bg-hover data-[state=open]:text-texto',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
+            ESTILO_ICONE_CARD,
+            // Aparece no hover e no foco do card; no toque, sempre.
+            'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100',
+            className,
           )}
         >
           <MoreHorizontal className="size-4" aria-hidden />
@@ -283,7 +362,7 @@ function MenuCard({
               <MenuSubContent {...bloquear}>
                 {acoes.etapas.map((e) => (
                   <MenuItem key={e.id} disabled={e.id === card.etapa_id} onSelect={() => acoes.aoMover(card, e)}>
-                    <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.cor } satisfies CSSProperties} />
+                    <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.corCss } satisfies CSSProperties} />
                     <span className="truncate">{e.nome}</span>
                   </MenuItem>
                 ))}

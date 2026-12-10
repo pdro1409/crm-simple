@@ -21,6 +21,9 @@ type Tabela =
   | 'figurinhas_favoritas'
   | 'notas_internas'
   | 'nota_mencoes'
+  | 'funis'
+  | 'etapas'
+  | 'funil_grupos'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

@@ -381,7 +381,7 @@ function ConteudoPainel({ filtros, aoMudar, opcoes, podeVerTodas }: Props) {
                     {f.nome}
                   </p>
                 ) : null}
-                {f.etapas.map((e, i) => (
+                {f.etapas.map((e) => (
                   <Opcao
                     key={e.id}
                     marcado={filtros.etapas.includes(e.id)}
@@ -395,7 +395,7 @@ function ConteudoPainel({ filtros, aoMudar, opcoes, podeVerTodas }: Props) {
                       <span
                         aria-hidden
                         className="mx-1 size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: corDaEtapa(e.tipo, i) }}
+                        style={{ backgroundColor: corDaEtapa(e.cor, e.tipo) }}
                       />
                     }
                   >

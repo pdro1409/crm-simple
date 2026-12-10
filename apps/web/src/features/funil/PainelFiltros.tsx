@@ -1,22 +1,13 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
-import { Search, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Search, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import type { Conexao, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { CLASSE_COR } from '../tags/cores'
 import { formatarNumero } from '../leads/filtros'
-import {
-  COR_FAMILIA,
-  contarFiltros,
-  DIAS_SEM_INTERACAO,
-  SEM_RESPONSAVEL,
-  type ChaveFiltro,
-  type ChipFiltro,
-  type FiltrosQuadro,
-} from './filtros-funil'
+import { contarFiltros, DIAS_SEM_INTERACAO, SEM_RESPONSAVEL, type ChaveFiltro, type FiltrosQuadro } from './filtros-funil'
 import type { EtapaComCor } from './Quadro'
 
 const TODOS = '__todos__'
@@ -29,111 +20,6 @@ export type OpcoesFiltro = {
   conexoes: Conexao[]
 }
 
-type Props = {
-  filtros: FiltrosQuadro
-  opcoes: OpcoesFiltro
-  chips: ChipFiltro[]
-  /** Leads que passam nos filtros (soma das colunas visíveis); `null` enquanto carrega. */
-  visiveis: number | null
-  /** Total do funil, sem filtros. */
-  total: number | null
-  aoMudar: (parcial: Partial<FiltrosQuadro>) => void
-  aoLimpar: () => void
-}
-
-export function BarraFiltros({ filtros, opcoes, chips, visiveis, total, aoMudar, aoLimpar }: Props) {
-  const [painel, setPainel] = useState(false)
-  const ativos = contarFiltros(filtros)
-  const algumFiltro = ativos > 0 || Boolean(filtros.busca.trim())
-  const aoBuscar = useCallback((busca: string) => aoMudar({ busca }), [aoMudar])
-
-  return (
-    <div className="flex shrink-0 flex-col gap-2 border-b border-borda bg-superficie px-3 py-2.5 lg:px-4">
-      {/* Celular: só a busca e o botão "Filtros" (os atalhos ficam no sheet, que já tem todos os seletores). */}
-      <div className="flex flex-wrap items-center gap-2">
-        <CampoBusca valor={filtros.busca} aoMudar={aoBuscar} />
-        <SeletorRapido
-          className="max-md:hidden"
-          rotulo="Responsável"
-          valor={filtros.responsavel}
-          aoMudar={(responsavel) => aoMudar({ responsavel })}
-          opcoes={opcoesResponsavel(opcoes.membros)}
-        />
-        <SeletorRapido
-          className="max-md:hidden"
-          rotulo="Etapa"
-          valor={filtros.etapaId}
-          aoMudar={(etapaId) => aoMudar({ etapaId })}
-          opcoes={opcoes.etapas.map((e) => ({ valor: e.id, rotulo: e.nome, cor: e.cor }))}
-        />
-        <SeletorRapido
-          className="max-md:hidden"
-          rotulo="Tag"
-          valor={filtros.tagId}
-          aoMudar={(tagId) => aoMudar({ tagId })}
-          opcoes={opcoes.tags.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-        />
-        <SeletorRapido
-          className="max-md:hidden"
-          rotulo="Conexão"
-          valor={filtros.conexaoId}
-          aoMudar={(conexaoId) => aoMudar({ conexaoId })}
-          opcoes={opcoes.conexoes.map((c) => ({ valor: c.id, rotulo: c.nome }))}
-        />
-        <Button
-          tamanho="sm"
-          onClick={() => setPainel(true)}
-          className="shrink-0 bg-texto text-superficie hover:bg-texto/85"
-          aria-label={ativos ? `Filtros, ${ativos} ${ativos === 1 ? 'ativo' : 'ativos'}` : 'Filtros'}
-        >
-          <SlidersHorizontal /> Filtros
-          {ativos ? (
-            <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-[4px] bg-superficie px-1 text-[11px] font-semibold tabular-nums text-texto">
-              {ativos}
-            </span>
-          ) : null}
-        </Button>
-
-        {algumFiltro ? (
-          <p className="ml-auto flex items-center gap-1.5 text-xs text-texto-2 max-md:ml-0 max-md:w-full" aria-live="polite">
-            <span className="tabular-nums">
-              {visiveis === null ? '…' : formatarNumero(visiveis)} de {total === null ? '…' : formatarNumero(total)} leads
-            </span>
-            <span aria-hidden>·</span>
-            <button
-              type="button"
-              onClick={aoLimpar}
-              className="rounded-[4px] font-medium text-primaria-texto hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
-            >
-              Limpar
-            </button>
-          </p>
-        ) : null}
-      </div>
-
-      {chips.length > 0 ? (
-        <ul className="flex flex-wrap items-center gap-1.5" aria-label="Filtros ativos">
-          {chips.map((c) => (
-            <li key={c.chave}>
-              <ChipAtivo chip={c} aoRemover={() => aoMudar({ [c.chave]: null } as Partial<FiltrosQuadro>)} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <PainelFiltros
-        aberto={painel}
-        aoMudarAberto={setPainel}
-        filtros={filtros}
-        opcoes={opcoes}
-        visiveis={visiveis}
-        aoMudar={aoMudar}
-        aoLimpar={aoLimpar}
-      />
-    </div>
-  )
-}
-
 function opcoesResponsavel(membros: Membro[]): Opcao[] {
   return [
     { valor: SEM_RESPONSAVEL, rotulo: 'Sem responsável' },
@@ -141,7 +27,24 @@ function opcoesResponsavel(membros: Membro[]): Opcao[] {
   ]
 }
 
-function CampoBusca({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+/**
+ * Busca com espera de 300 ms antes de ir para a URL (`?q=`). Acompanha a URL quando ela muda por fora
+ * (ex.: "Limpar"). Ao perder o foco, grava na hora o texto pendente. `autoFocus` e `aoSair` servem à busca que
+ * expande no celular.
+ */
+export function CampoBusca({
+  valor,
+  aoMudar,
+  className,
+  autoFocus,
+  aoSair,
+}: {
+  valor: string
+  aoMudar: (v: string) => void
+  className?: string
+  autoFocus?: boolean
+  aoSair?: () => void
+}) {
   const [texto, setTexto] = useState(valor)
   const [ultimoUrl, setUltimoUrl] = useState(valor)
   // A URL mudou por fora (ex.: "Limpar"): o campo acompanha.
@@ -156,17 +59,28 @@ function CampoBusca({ valor, aoMudar }: { valor: string; aoMudar: (v: string) =>
     return () => clearTimeout(t)
   }, [texto, valor, aoMudar])
 
+  // Ao sair do campo, o texto ainda na espera vai para a URL na hora: no celular a busca fecha no blur e,
+  // sem isso, o que foi digitado nos últimos 300 ms se perderia.
+  function sair() {
+    if (texto.trim() !== valor.trim()) aoMudar(texto.trim())
+    aoSair?.()
+  }
+
   return (
-    <div className="relative w-[260px] max-w-full max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:basis-0">
+    <div className={cn('relative w-[240px] max-w-full', className)}>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto-3" />
       <Input
         type="search"
-        aria-label="Buscar por nome, telefone, e-mail ou CPF"
-        placeholder="Nome, telefone, e-mail ou CPF"
+        aria-label="Pesquisar por nome, telefone, e-mail ou CPF"
+        placeholder="Pesquisar..."
+        title="Nome, telefone, e-mail ou CPF"
         value={texto}
         maxLength={60}
+        autoFocus={autoFocus}
         onChange={(e) => setTexto(e.target.value)}
-        className="h-8 pl-9 text-[13px]"
+        onBlur={sair}
+        onKeyDown={(e) => e.key === 'Escape' && sair()}
+        className="h-8 pl-9 text-[13px] pointer-coarse:h-11"
       />
     </div>
   )
@@ -218,28 +132,8 @@ function SeletorRapido({
   )
 }
 
-function ChipAtivo({ chip, aoRemover }: { chip: ChipFiltro; aoRemover: () => void }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-6 max-w-72 items-center gap-1 rounded-[5px] pl-2 pr-0.5 text-xs font-medium',
-        CLASSE_COR[COR_FAMILIA[chip.familia]],
-      )}
-    >
-      <span className="truncate">{chip.rotulo}</span>
-      <button
-        type="button"
-        onClick={aoRemover}
-        aria-label={`Remover filtro ${chip.rotulo}`}
-        className="relative inline-flex size-5 items-center justify-center rounded-[4px] opacity-70 after:absolute after:-inset-1 hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco"
-      >
-        <X className="size-3" aria-hidden />
-      </button>
-    </span>
-  )
-}
-
-function PainelFiltros({
+/** Sheet com todos os filtros (Pessoas, Andamento, Lead). */
+export function PainelFiltros({
   aberto,
   aoMudarAberto,
   filtros,
@@ -277,7 +171,7 @@ function PainelFiltros({
       <SheetContent side="right" className="w-full gap-0 sm:max-w-[400px]">
         <SheetHeader className="border-b border-borda px-5 py-4 pr-14">
           <SheetTitle className="text-base">Filtros</SheetTitle>
-          <SheetDescription className="text-[13px] text-texto-2">Aplicados na hora ao quadro.</SheetDescription>
+          <SheetDescription className="text-[13px] text-texto-2">Aplicados na hora ao funil.</SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
           <Secao titulo="Pessoas">{linha('responsavel', 'Responsável', opcoesResponsavel(opcoes.membros))}</Secao>
@@ -285,7 +179,7 @@ function PainelFiltros({
             {linha(
               'etapaId',
               'Etapa',
-              opcoes.etapas.map((e) => ({ valor: e.id, rotulo: e.nome, cor: e.cor })),
+              opcoes.etapas.map((e) => ({ valor: e.id, rotulo: e.nome, cor: e.corCss })),
             )}
             {linha(
               'semInteracaoDias',
@@ -329,5 +223,24 @@ function Linha({ rotulo, htmlFor, children }: { rotulo: string; htmlFor: string;
       </label>
       {children}
     </div>
+  )
+}
+
+/** Botão "Filtros" escuro com o contador de filtros ativos; abre o `PainelFiltros`. */
+export function BotaoFiltros({ ativos, aoClicar, className }: { ativos: number; aoClicar: () => void; className?: string }) {
+  return (
+    <Button
+      tamanho="sm"
+      onClick={aoClicar}
+      className={cn('shrink-0 bg-texto text-superficie hover:bg-texto/85', className)}
+      aria-label={ativos ? `Filtros, ${ativos} ${ativos === 1 ? 'ativo' : 'ativos'}` : 'Filtros'}
+    >
+      <SlidersHorizontal /> Filtros
+      {ativos ? (
+        <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-[4px] bg-superficie px-1 text-[11px] font-semibold tabular-nums text-texto">
+          {ativos}
+        </span>
+      ) : null}
+    </Button>
   )
 }

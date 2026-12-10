@@ -9,6 +9,7 @@ import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
 import type { Conexao, Etapa, Funil, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { SeloAniversario } from '../ficha/SeloAniversario'
+import { PilulaEtapa } from '../funil/PilulaEtapa'
 import { ListaTags } from '../tags/componentes'
 import { conversaMaisRecente, dataCadastro } from './filtros'
 import type { LinhaLeadDados } from './hooks'
@@ -36,6 +37,12 @@ const COLUNAS = [
   { rotulo: 'Cadastrado em', classe: 'w-[112px]' },
 ] as const
 
+/** No funil, a coluna é só a etapa (o funil é o da tela), em pílula na cor dela. */
+const COLUNAS_FUNIL = COLUNAS.map((c) => (c.rotulo === 'Funil · Etapa' ? { ...c, rotulo: 'Etapa' } : c))
+
+/** `leads`: tela Leads (funil · etapa). `funil`: visão Tabela do funil (só a etapa, em pílula). */
+export type ModoTabela = 'leads' | 'funil'
+
 const VAZIO = <span className="text-texto-3">—</span>
 
 /** O que a linha oferece além de abrir a ficha. */
@@ -52,6 +59,7 @@ export function TabelaLeads({
   carregando,
   agora,
   acoes = ACOES_PADRAO,
+  modo = 'leads',
   className,
   aoAbrir,
 }: {
@@ -59,6 +67,7 @@ export function TabelaLeads({
   mapas: MapasLeads
   /** Abre a ficha do lead. */
   aoAbrir: (leadId: string) => void
+  modo?: ModoTabela
   /** Mostra 10 linhas de esqueleto no lugar dos itens. */
   carregando?: boolean
   agora?: Date
@@ -70,7 +79,7 @@ export function TabelaLeads({
     <Table className={cn('min-w-[1200px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
         <TableRow className="hover:bg-transparent">
-          {COLUNAS.map((c, i) => (
+          {(modo === 'funil' ? COLUNAS_FUNIL : COLUNAS).map((c, i) => (
             <TableHead
               key={c.rotulo}
               scope="col"
@@ -89,7 +98,9 @@ export function TabelaLeads({
       <TableBody>
         {carregando
           ? Array.from({ length: 10 }, (_, i) => <LinhaEsqueleto key={i} comAcoes={comAcoes} />)
-          : itens.map((l) => <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} aoAbrir={aoAbrir} />)}
+          : itens.map((l) => (
+              <LinhaLead key={l.id} lead={l} mapas={mapas} agora={agora} acoes={acoes} modo={modo} aoAbrir={aoAbrir} />
+            ))}
       </TableBody>
     </Table>
   )
@@ -102,12 +113,14 @@ export function LinhaLead({
   mapas,
   agora,
   acoes = ACOES_PADRAO,
+  modo = 'leads',
   aoAbrir,
 }: {
   lead: LinhaLeadDados
   mapas: MapasLeads
   agora?: Date
   acoes?: AcoesLinha
+  modo?: ModoTabela
   aoAbrir: (leadId: string) => void
 }) {
   const conversa = conversaMaisRecente(lead.conversas)
@@ -149,7 +162,9 @@ export function LinhaLead({
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{formatarTelefone(lead.telefone)}</TableCell>
       <TableCell>
-        {etapa ? (
+        {etapa && modo === 'funil' ? (
+          <PilulaEtapa etapa={etapa} />
+        ) : etapa ? (
           <div className="flex min-w-0 items-center gap-1.5" title={`${etapa.funil.nome} · ${etapa.nome}`}>
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', COR_TIPO[etapa.tipo])} />
             <span className="truncate">

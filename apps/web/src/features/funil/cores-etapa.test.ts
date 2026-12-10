@@ -1,37 +1,39 @@
 import { describe, expect, it } from 'vitest'
-import { corDaEtapa, corEscura, corTransparente, estilosDaEtapa, TOTAL_CORES_ETAPA } from './cores-etapa'
+import { corDaEtapa, corEscura, corTransparente, ehCorEtapa, estilosDaEtapa, PALETA_ETAPA } from './cores-etapa'
 
 describe('corDaEtapa', () => {
-  it('etapas normais seguem a paleta pela posição', () => {
-    expect(corDaEtapa('normal', 0)).toBe('var(--color-etapa-1)')
-    expect(corDaEtapa('normal', 1)).toBe('var(--color-etapa-2)')
-    expect(corDaEtapa('normal', 9)).toBe('var(--color-etapa-10)')
+  it('lê o nome gravado em etapas.cor e devolve o token', () => {
+    expect(corDaEtapa('azul', 'normal')).toBe('var(--color-etapa-azul)')
+    expect(corDaEtapa('celeste')).toBe('var(--color-etapa-celeste)')
+    expect(corDaEtapa('verde', 'normal')).toBe('var(--color-etapa-verde)')
   })
 
-  it('depois da última cor, recomeça', () => {
-    expect(corDaEtapa('normal', TOTAL_CORES_ETAPA)).toBe('var(--color-etapa-1)')
-    expect(corDaEtapa('normal', 23)).toBe('var(--color-etapa-4)')
+  it('a cor escolhida vale mesmo em ganho e perdido', () => {
+    expect(corDaEtapa('rosa', 'ganho')).toBe('var(--color-etapa-rosa)')
+    expect(corDaEtapa('azul', 'perdido')).toBe('var(--color-etapa-azul)')
   })
 
-  it('ganho é sucesso e perdido é perigo, em qualquer posição', () => {
-    expect(corDaEtapa('ganho', 0)).toBe('var(--color-sucesso)')
-    expect(corDaEtapa('ganho', 7)).toBe('var(--color-sucesso)')
-    expect(corDaEtapa('perdido', 3)).toBe('var(--color-perigo)')
+  it('valor fora da paleta cai na cor padrão do tipo', () => {
+    expect(corDaEtapa(null, 'ganho')).toBe('var(--color-etapa-verde)')
+    expect(corDaEtapa(undefined, 'perdido')).toBe('var(--color-etapa-vermelho)')
+    expect(corDaEtapa('magenta', 'normal')).toBe('var(--color-etapa-azul)')
+    expect(corDaEtapa('', undefined)).toBe('var(--color-etapa-azul)')
   })
 
-  it('posição inválida cai na primeira cor', () => {
-    expect(corDaEtapa('normal', -1)).toBe('var(--color-etapa-1)')
-    expect(corDaEtapa('normal', Number.NaN)).toBe('var(--color-etapa-1)')
-    expect(corDaEtapa('normal', 2.7)).toBe('var(--color-etapa-3)')
+  it('a paleta tem 12 cores e só elas passam', () => {
+    expect(PALETA_ETAPA).toHaveLength(12)
+    expect(ehCorEtapa('ambar')).toBe(true)
+    expect(ehCorEtapa('cinza')).toBe(false)
+    expect(ehCorEtapa(3)).toBe(false)
   })
 })
 
 describe('estilos derivados', () => {
   it('halo, fundo da contagem e texto escuro saem do mesmo token', () => {
-    const cor = corDaEtapa('normal', 2)
+    const cor = corDaEtapa('ambar')
     const e = estilosDaEtapa(cor)
     expect(e.bolinha.boxShadow).toBe(`0 0 0 4px ${corTransparente(cor, 13)}`)
-    expect(e.contagem.backgroundColor).toBe('color-mix(in srgb, var(--color-etapa-3) 9%, transparent)')
+    expect(e.contagem.backgroundColor).toBe('color-mix(in srgb, var(--color-etapa-ambar) 9%, transparent)')
     expect(e.contagem.color).toBe(corEscura(cor))
     expect(e.destino.borderColor).toBe(cor)
   })

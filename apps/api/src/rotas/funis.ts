@@ -3,18 +3,54 @@ import { z } from 'zod';
 import { exigir, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao } from '../db/cliente.js';
+import type { TablesInsert } from '../db/tipos.js';
+import { corEtapa, corPadraoEtapa } from '../cores-etapa.js';
 import { conflito, invalido, naoEncontrado } from '../erros.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 
 const tipoEtapa = z.enum(['normal', 'ganho', 'perdido']);
 const corpoFunil = z.object({ nome: texto(80) });
-const corpoEtapa = z.object({ nome: texto(60), tipo: tipoEtapa.default('normal') });
-const corpoEditarEtapa = z.object({ nome: texto(60).optional(), tipo: tipoEtapa.optional() });
+/** Descrição: texto aparado até 200; vazio ou null limpa. */
+const descricaoFunil = z
+  .string()
+  .trim()
+  .max(200)
+  .nullable()
+  .transform((v) => (v ? v : null));
+const corpoEditarFunil = z.object({
+  nome: texto(80).optional(),
+  descricao: descricaoFunil.optional(),
+  grupoId: esquemaUuid.nullable().optional(),
+});
+const corpoEtapa = z.object({ nome: texto(60), tipo: tipoEtapa.default('normal'), cor: corEtapa.optional() });
+const corpoEditarEtapa = z.object({ nome: texto(60).optional(), tipo: tipoEtapa.optional(), cor: corEtapa.optional() });
 const corpoOrdem = z.object({ etapaIds: z.array(esquemaUuid).min(1).max(200) });
+const corpoOrdemFunis = z.object({ funilIds: z.array(esquemaUuid).min(1).max(500) });
+const corpoGrupo = z.object({ nome: texto(60) });
+const corpoOrdemGrupos = z.object({ grupoIds: z.array(esquemaUuid).min(1).max(500) });
+
+interface RespostaDb {
+  data: unknown;
+  error: { code?: string; message?: string } | null;
+}
+
+const grupoInvalido = () => invalido('grupo_invalido', 'Grupo não encontrado nesta conta.');
+
+/** Como `ok`; nome de grupo repetido na conta → 409 grupo_duplicado. */
+function semGrupoDuplicado<R extends RespostaDb>(r: R): NonNullable<R['data']> {
+  if (r.error?.code === '23505') throw conflito('grupo_duplicado', 'Já existe um grupo com esse nome.');
+  return ok(r);
+}
+
+/** Como `ok`; grupo apagado entre a conferência e a gravação (FK) → 422 grupo_invalido. */
+function semGrupoInvalido<R extends RespostaDb>(r: R): NonNullable<R['data']> {
+  if (r.error?.code === '23503') throw grupoInvalido();
+  return ok(r);
+}
 
 export function rotasFunis(deps: Deps): Router {
   const r = Router();
-  r.use(['/funis', '/etapas'], exigir('funis.gerenciar'));
+  r.use(['/funis', '/etapas', '/funil-grupos'], exigir('funis.gerenciar'));
 
   async function funilDaConta(contaId: string, req: Request) {
     const f = talvez(
@@ -30,6 +66,14 @@ export function rotasFunis(deps: Deps): Router {
     );
     if (!e) throw naoEncontrado('Etapa não encontrada.');
     return e;
+  }
+
+  /** Grupo informado no corpo: de outra conta ou inexistente → 422. */
+  async function conferirGrupo(contaId: string, grupoId: string): Promise<void> {
+    const g = talvez(
+      await deps.supabase.from('funil_grupos').select('id').eq('id', grupoId).eq('conta_id', contaId).maybeSingle(),
+    );
+    if (!g) throw grupoInvalido();
   }
 
   async function funilCompleto(funilId: string, contaId: string) {
@@ -51,20 +95,61 @@ export function rotasFunis(deps: Deps): Router {
     res.status(201).json(await funilCompleto(funilId, membro.contaId));
   });
 
+  // Ordem dos funis na barra de pipelines: funilIds precisa ter exatamente os funis da conta.
+  r.put('/funis/ordem', async (req, res) => {
+    const membro = membroDe(res);
+    const { funilIds } = validar(corpoOrdemFunis, req.body);
+    ok(await deps.supabase.rpc('reordenar_funis', { p_conta_id: membro.contaId, p_ids: funilIds }), {
+      '22023': 'A ordem precisa conter exatamente os funis da conta.',
+    });
+    res.json(
+      ok(
+        await deps.supabase
+          .from('funis')
+          .select('*')
+          .eq('conta_id', membro.contaId)
+          .order('posicao', { ascending: true })
+          .order('criado_em', { ascending: true }),
+      ),
+    );
+  });
+
   r.patch('/funis/:id', async (req, res) => {
     const membro = membroDe(res);
     const funil = await funilDaConta(membro.contaId, req);
-    const { nome } = validar(corpoFunil, req.body);
-    const atualizado = ok(
+    const corpo = validar(corpoEditarFunil, req.body);
+    const mudancas: Atualizacao<'funis'> = {};
+    if (corpo.nome !== undefined) mudancas.nome = corpo.nome;
+    if (corpo.descricao !== undefined) mudancas.descricao = corpo.descricao;
+    if (corpo.grupoId !== undefined) {
+      if (corpo.grupoId) await conferirGrupo(membro.contaId, corpo.grupoId);
+      mudancas.grupo_id = corpo.grupoId;
+    }
+    if (Object.keys(mudancas).length === 0) {
+      res.json(funil);
+      return;
+    }
+    const atualizado = semGrupoInvalido(
       await deps.supabase
         .from('funis')
-        .update({ nome })
+        .update(mudancas)
         .eq('id', funil.id)
         .eq('conta_id', membro.contaId)
         .select('*')
         .single(),
     );
     res.json(atualizado);
+  });
+
+  // Cópia com as mesmas etapas (nome, tipo, cor, posição), mesmo grupo e descrição, sem leads; vai para o fim.
+  r.post('/funis/:id/duplicar', async (req, res) => {
+    const membro = membroDe(res);
+    const funil = await funilDaConta(membro.contaId, req);
+    const { nome } = validar(corpoFunil, req.body);
+    const funilId = ok(
+      await deps.supabase.rpc('duplicar_funil', { p_conta_id: membro.contaId, p_funil_id: funil.id, p_nome: nome }),
+    );
+    res.status(201).json(await funilCompleto(funilId, membro.contaId));
   });
 
   r.delete('/funis/:id', async (req, res) => {
@@ -110,10 +195,12 @@ export function rotasFunis(deps: Deps): Router {
         .limit(1),
     );
     const posicao = (ultima[0]?.posicao ?? 0) + 1;
+    // Sem cor: a próxima da rotação pelo índice da etapa nova (as posições são 1..n), ou verde/vermelho pelo tipo.
+    const cor = corpo.cor ?? corPadraoEtapa(corpo.tipo, posicao - 1);
     const etapa = ok(
       await deps.supabase
         .from('etapas')
-        .insert({ conta_id: membro.contaId, funil_id: funil.id, nome: corpo.nome, tipo: corpo.tipo, posicao })
+        .insert({ conta_id: membro.contaId, funil_id: funil.id, nome: corpo.nome, tipo: corpo.tipo, cor, posicao })
         .select('*')
         .single(),
       { '23505': 'Outra etapa foi criada ao mesmo tempo. Tente de novo.' },
@@ -136,7 +223,13 @@ export function rotasFunis(deps: Deps): Router {
     const mudancas: Atualizacao<'etapas'> = {};
     if (corpo.nome !== undefined) mudancas.nome = corpo.nome;
     // A trava de 'primeira etapa normal' é do banco (trigger diferido → 23514 → 409).
-    if (corpo.tipo !== undefined && corpo.tipo !== etapa.tipo) mudancas.tipo = corpo.tipo;
+    if (corpo.tipo !== undefined && corpo.tipo !== etapa.tipo) {
+      mudancas.tipo = corpo.tipo;
+      // Mudar o tipo sem escolher cor leva a cor padrão do tipo novo (ganho verde, perdido vermelho,
+      // normal pela rotação na posição atual), como era quando a cor vinha do tipo.
+      mudancas.cor = corPadraoEtapa(corpo.tipo, etapa.posicao - 1);
+    }
+    if (corpo.cor !== undefined) mudancas.cor = corpo.cor;
     if (Object.keys(mudancas).length === 0) {
       res.json(etapa);
       return;
@@ -172,6 +265,71 @@ export function rotasFunis(deps: Deps): Router {
         p_usuario_id: membro.usuarioId,
       }),
     );
+    res.status(204).end();
+  });
+
+  // Grupos da barra de pipelines. Os funis do grupo apagado voltam para "Sem grupo" (FK on delete set null).
+  r.post('/funil-grupos', async (req, res) => {
+    const membro = membroDe(res);
+    const { nome } = validar(corpoGrupo, req.body);
+    // Sem posicao: o trigger funil_grupos_posicao_padrao põe no fim da conta sob a trava da linha da conta (sem
+    // corrida entre dois POSTs). O tipo gerado exige posicao porque a coluna é not null sem default; o cast só
+    // omite esse campo.
+    const novo: Omit<TablesInsert<'funil_grupos'>, 'posicao'> = { conta_id: membro.contaId, nome };
+    const grupo = semGrupoDuplicado(
+      await deps.supabase
+        .from('funil_grupos')
+        .insert(novo as TablesInsert<'funil_grupos'>)
+        .select('*')
+        .single(),
+    );
+    res.status(201).json(grupo);
+  });
+
+  r.put('/funil-grupos/ordem', async (req, res) => {
+    const membro = membroDe(res);
+    const { grupoIds } = validar(corpoOrdemGrupos, req.body);
+    ok(await deps.supabase.rpc('reordenar_funil_grupos', { p_conta_id: membro.contaId, p_ids: grupoIds }), {
+      '22023': 'A ordem precisa conter exatamente os grupos da conta.',
+    });
+    res.json(
+      ok(
+        await deps.supabase
+          .from('funil_grupos')
+          .select('*')
+          .eq('conta_id', membro.contaId)
+          .order('posicao', { ascending: true })
+          .order('criado_em', { ascending: true }),
+      ),
+    );
+  });
+
+  r.patch('/funil-grupos/:id', async (req, res) => {
+    const membro = membroDe(res);
+    const { nome } = validar(corpoGrupo, req.body);
+    const linhas = semGrupoDuplicado(
+      await deps.supabase
+        .from('funil_grupos')
+        .update({ nome })
+        .eq('id', idDe(req))
+        .eq('conta_id', membro.contaId)
+        .select('*'),
+    );
+    if (!linhas[0]) throw naoEncontrado('Grupo não encontrado.');
+    res.json(linhas[0]);
+  });
+
+  r.delete('/funil-grupos/:id', async (req, res) => {
+    const membro = membroDe(res);
+    const linhas = ok(
+      await deps.supabase
+        .from('funil_grupos')
+        .delete()
+        .eq('id', idDe(req))
+        .eq('conta_id', membro.contaId)
+        .select('id'),
+    );
+    if (!linhas[0]) throw naoEncontrado('Grupo não encontrado.');
     res.status(204).end();
   });
 
