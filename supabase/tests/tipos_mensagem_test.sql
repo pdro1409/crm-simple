@@ -80,8 +80,8 @@ select throws_ok($$select public.registrar_mensagem_recebida('00000000-0000-0000
 select throws_ok($$select public.registrar_mensagem_recebida('00000000-0000-0000-0000-00000000c7a1', '5511955550001', null, 'X',
   false, 'chamada', null)$$, '22023', 'tipo_invalido', 'chamada não passa por registrar_mensagem_recebida');
 
--- Tipo novo de lead em ganho reentra (como texto).
-update public.leads set etapa_id = :'ganho' where id = :'lead';
+-- Tipo novo de lead em ganho reentra (como texto): o negócio do lead vai para ganho e a mensagem abre outro.
+select public.mover_lead(:'conta', :'lead', :'ganho', 'manual', null);
 select reentrou from public.registrar_mensagem_recebida(:'cx', '5511955550001', null, 'F2', false, 'figurinha', null) \gset
 select ok(:'reentrou', 'figurinha de lead em ganho reentra no funil');
 
@@ -96,7 +96,7 @@ select is((select (dados ->> 'latitude')::int from public.mensagens where extern
 -- ---------------------------------------------------------------------------
 -- Chamada perdida: não lida sim, funil e automação não
 -- ---------------------------------------------------------------------------
-update public.leads set etapa_id = :'ganho' where id = :'lead';
+select public.mover_lead(:'conta', :'lead', :'ganho', 'manual', null);
 update public.conversas set nao_lidas = 0 where id = :'conv';
 select count(*) as eventos_antes from public.automacao_eventos where conta_id = :'conta' \gset
 select count(*) as movs_antes from public.lead_movimentos where lead_id = :'lead' \gset
@@ -104,7 +104,8 @@ select mensagem_id as chamada1, duplicada as dup1 from public.registrar_chamada_
 select ok(:'chamada1' is not null and not :'dup1', 'chamada perdida registrada');
 select is((select nao_lidas from public.conversas where id = :'conv'), 1, 'chamada conta como não lida');
 select is((select previa from public.conversa_previas where conversa_id = :'conv'), '📞 Chamada perdida', 'prévia da chamada');
-select is((select etapa_id from public.leads where id = :'lead'), :'ganho'::uuid, 'chamada não reentra no funil');
+select is((select count(*)::int from public.negocios n join public.etapas e on e.id = n.etapa_id
+            where n.lead_id = :'lead' and e.tipo = 'normal'), 0, 'chamada não reentra no funil (nenhum negócio aberto)');
 select is((select count(*) from public.lead_movimentos where lead_id = :'lead'), :'movs_antes'::bigint, 'chamada não gera movimento');
 select is((select count(*) from public.automacao_eventos where conta_id = :'conta'), :'eventos_antes'::bigint,
   'chamada não gera evento de automação');

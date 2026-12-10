@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
+select plan(58);
 
 -- Conta A: admin (a1). Conta B: admin (b1).
 insert into auth.users (id, email) values
@@ -143,6 +143,7 @@ select ok(
           (select array_agg(id) as ids from public.etapas where funil_id = :'copia') c),
   'as etapas da cópia são linhas novas');
 select is((select count(*)::int from public.leads where funil_id = :'copia'), 0, 'cópia sem leads');
+select is((select count(*)::int from public.negocios where funil_id = :'copia'), 0, 'cópia sem negócios');
 select throws_ok(format('select public.duplicar_funil(%L, %L, %L)', :'conta_b', :'funil_a', 'X'),
   'P0002', 'funil_inexistente', 'funil de outra conta não é duplicado');
 

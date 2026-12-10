@@ -64,12 +64,12 @@ select is(
   (select array_agg(cp.chave order by cp.chave) from public.cargo_permissoes cp join public.cargos g on g.id = cp.cargo_id
     where g.conta_id = :'conta' and g.nome = 'Supervisor'),
   array['automacoes.ver', 'conversas.iniciar', 'conversas.transferir', 'conversas.ver_todas', 'funil.mover', 'funil.ver',
-        'leads.editar', 'leads.ver', 'mensagens.enviar', 'mensagens.ver'],
+        'leads.editar', 'leads.ver', 'mensagens.enviar', 'mensagens.ver', 'negocios.editar'],
   'Supervisor tem as chaves de atendimento (sem leads.excluir, automacoes.editar e Configurações)');
 select is(
   (select array_agg(cp.chave order by cp.chave) from public.cargo_permissoes cp join public.cargos g on g.id = cp.cargo_id
     where g.conta_id = :'conta' and g.nome = 'Atendente'),
-  array['funil.mover', 'funil.ver', 'leads.editar', 'leads.ver', 'mensagens.enviar', 'mensagens.ver'],
+  array['funil.mover', 'funil.ver', 'leads.editar', 'leads.ver', 'mensagens.enviar', 'mensagens.ver', 'negocios.editar'],
   'Atendente tem as chaves do plano');
 select is(
   (select count(*)::int from public.cargo_permissoes cp join public.cargos g on g.id = cp.cargo_id where g.sistema),

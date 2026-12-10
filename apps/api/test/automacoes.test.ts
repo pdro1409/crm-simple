@@ -343,7 +343,7 @@ describe('automações', () => {
     expect(exec!.status).toBe('concluida');
   });
 
-  it('condição de saída: lead em etapa final cancela a execução ao acordar', async () => {
+  it('condição de saída: execução sem negócio não sai pela etapa final', async () => {
     const { admin, leadId, etapas } = await cenario();
     const id = await publicarFluxo(
       admin,
@@ -361,11 +361,12 @@ describe('automações', () => {
     expect(exec).toMatchObject({ status: 'esperando', no_atual: 'esp' });
 
     expect((await amb.api(admin).post(`/api/leads/${leadId}/mover`).send({ etapaId: etapas[2]!.id })).status).toBe(200);
-    await amb.admin.from('automacao_execucoes').update({ proximo_em: new Date(Date.now() - 1000).toISOString() }).eq('id', exec!.id);
+    await vencerEspera(exec!.id);
     await worker.executarVolta();
     const [fim] = await execucoes(id);
-    expect(fim).toMatchObject({ status: 'cancelada', motivo_fim: 'etapa_final' });
-    expect(amb.fake.enviosTexto).toEqual([]);
+    // Fluxo manual nasce sem negócio: a saída por etapa final só vale para a execução com negócio.
+    expect(fim!.status).toBe('concluida');
+    expect(amb.fake.enviosTexto.map((e) => e.texto)).toEqual(['lembrete']);
   });
 
   it('esperar tempo: ao vencer segue pela saída padrão', async () => {
