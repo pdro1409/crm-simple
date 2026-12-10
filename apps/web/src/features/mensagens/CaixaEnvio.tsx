@@ -3,6 +3,7 @@ import {
   CalendarClock,
   ChevronUp,
   FileText,
+  Lightbulb,
   Lock,
   MessageSquare,
   Mic,
@@ -21,6 +22,10 @@ import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAge
 import { inserirNoCursor } from '../emoji/inserir-no-cursor'
 import type { EscolhaFigurinha } from '../emoji/PainelFigurinhas'
 import { SeletorEmoji } from '../emoji/SeletorEmoji'
+import { BotaoMelhorar } from '../ia/BotaoMelhorar'
+import { MSG_IA_NAO_CONFIGURADA, type IaCaixa, type ModoMelhorar } from '../ia/ia'
+import { PainelSugestoes, type EstadoSugestoes } from '../ia/PainelSugestoes'
+import { PreviaMelhorar } from '../ia/PreviaMelhorar'
 import { ListaMencionaveis } from '../notas/ListaMencionaveis'
 import {
   AVISO_NOTA,
@@ -83,6 +88,7 @@ export function CaixaEnvio({
   aoCancelarResposta,
   aoEnviarFigurinha,
   nota,
+  ia,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
@@ -101,6 +107,8 @@ export function CaixaEnvio({
   aoEnviarFigurinha?: (f: EscolhaFigurinha) => void
   /** Alternador "Mensagem | Nota interna". O modo começa em "Mensagem" (a caixa é remontada por conversa). */
   nota?: NotaCaixa
+  /** Liga o ✨ (Melhorar texto) e, com `sugerir`, o copiloto. Só no modo "Mensagem". */
+  ia?: IaCaixa
 }) {
   const [texto, setTexto] = useState('')
   const [modoNota, setModoNota] = useState(false)
@@ -124,6 +132,14 @@ export function CaixaEnvio({
   const finalizacaoAtual = useRef<Promise<File | null> | null>(null)
   /** Cursor a aplicar depois de inserir um emoji (o textarea só tem o valor novo após o render). */
   const cursorPendente = useRef<number | null>(null)
+  /** Prévia do Melhorar: o texto da caixa só troca em "Usar". */
+  const [previa, setPrevia] = useState<{ modo: ModoMelhorar; original: string; texto: string; carregando: boolean } | null>(
+    null,
+  )
+  const [sugestoes, setSugestoes] = useState<EstadoSugestoes | null>(null)
+  /** Pedido de IA mais recente: resposta de um pedido descartado ou substituído é ignorada. */
+  const pedidoMelhorar = useRef(0)
+  const pedidoSugestoes = useRef(0)
 
   useEffect(() => {
     if (gravador.erro) {
@@ -235,6 +251,59 @@ export function CaixaEnvio({
       })
   }
 
+  async function melhorar(modo: ModoMelhorar, original = texto.trim()) {
+    if (!ia || !original) return
+    const pedido = ++pedidoMelhorar.current
+    setPrevia({ modo, original, texto: '', carregando: true })
+    try {
+      const melhorado = await ia.melhorar(original, modo)
+      if (pedido === pedidoMelhorar.current) setPrevia({ modo, original, texto: melhorado, carregando: false })
+    } catch (e) {
+      if (pedido !== pedidoMelhorar.current) return
+      setPrevia(null)
+      toast.error(mensagemErroIa(e))
+    }
+  }
+
+  function fecharPrevia() {
+    pedidoMelhorar.current++
+    setPrevia(null)
+    // O campo destrava no próximo render; o foco volta para ele.
+    setTimeout(() => area.current?.focus())
+  }
+
+  function usarPrevia() {
+    if (!previa || previa.carregando) return
+    cursorPendente.current = previa.texto.length
+    setTexto(previa.texto)
+    fecharPrevia()
+  }
+
+  async function pedirSugestoes() {
+    if (!ia?.sugerir) return
+    const pedido = ++pedidoSugestoes.current
+    setSugestoes({ estado: 'carregando' })
+    try {
+      const lista = await ia.sugerir()
+      if (pedido === pedidoSugestoes.current) setSugestoes({ estado: 'pronto', sugestoes: lista })
+    } catch (e) {
+      if (pedido === pedidoSugestoes.current) setSugestoes({ estado: 'erro', mensagem: mensagemErroIa(e) })
+    }
+  }
+
+  function fecharSugestoes() {
+    pedidoSugestoes.current++
+    setSugestoes(null)
+  }
+
+  function usarSugestao(s: string) {
+    cursorPendente.current = s.length
+    setTexto(s)
+    fecharSugestoes()
+    // A sugestão substitui o texto: a prévia do Melhorar (do texto antigo) não vale mais.
+    if (previa) fecharPrevia()
+  }
+
   function enviar() {
     if (desabilitado) return
     if (emNota) {
@@ -247,11 +316,15 @@ export function CaixaEnvio({
       aoEnviarArquivo(anexo.arquivo, anexo.tipo, limpo || undefined)
       setAnexo(null)
       setTexto('')
+      if (previa) fecharPrevia()
+      if (sugestoes) fecharSugestoes()
       return
     }
     if (!limpo) return
     const resultado = aoEnviarTexto(limpo)
     setTexto('')
+    if (previa) fecharPrevia()
+    if (sugestoes) fecharSugestoes()
     if (resultado) resultado.catch(() => setTexto((atual) => (atual.trim() ? atual : limpo)))
   }
 
@@ -311,6 +384,8 @@ export function CaixaEnvio({
     await aoAgendar!({ ...v, anexo: anexo ?? undefined })
     setTexto('')
     setAnexo(null)
+    if (previa) fecharPrevia()
+    if (sugestoes) fecharSugestoes()
     toast.success('Mensagem agendada')
   }
 
@@ -359,6 +434,28 @@ export function CaixaEnvio({
   const notaGrande = emNota && textoNota.trim().length > LIMITE_NOTA
   const mostrarContadorNota = emNota && textoNota.length >= AVISO_NOTA
   const idContador = mostrarContador ? 'contador-legenda' : mostrarContadorNota ? 'contador-nota' : undefined
+  const iaNaMensagem = ia && !emNota ? ia : null
+  const previaAberta = Boolean(iaNaMensagem && previa)
+  const botaoCopiloto = iaNaMensagem?.sugerir ? (
+    <span className="ml-auto inline-flex" title={iaNaMensagem.configurada ? undefined : MSG_IA_NAO_CONFIGURADA}>
+      <Button
+        variant="fantasma"
+        tamanho="sm"
+        aria-expanded={sugestoes !== null}
+        aria-describedby={iaNaMensagem.configurada ? undefined : 'copiloto-nao-configurado'}
+        disabled={desabilitado || !iaNaMensagem.configurada}
+        onClick={() => (sugestoes ? fecharSugestoes() : void pedirSugestoes())}
+        className="rounded-full text-primaria-texto hover:text-primaria-texto [&_svg]:size-3.5"
+      >
+        <Lightbulb aria-hidden /> <span className="@max-lg:sr-only">Sugerir resposta</span>
+      </Button>
+      {iaNaMensagem.configurada ? null : (
+        <span id="copiloto-nao-configurado" className="sr-only">
+          {MSG_IA_NAO_CONFIGURADA}
+        </span>
+      )}
+    </span>
+  ) : null
 
   return (
     <div className={cn('@container relative border-t', emNota ? 'border-nota-borda bg-nota' : 'border-borda bg-superficie-2')}>
@@ -367,17 +464,38 @@ export function CaixaEnvio({
           <Lock className="size-3.5 shrink-0" aria-hidden />
           {AVISO_SO_NOTA}
         </p>
-      ) : nota ? (
-        <div className="flex items-center px-3 pt-2 @max-lg:px-2">
-          <div role="group" aria-label="Tipo de envio" className={cn('inline-flex rounded-full p-0.5', emNota ? 'bg-nota-borda/50' : 'bg-hover')}>
-            <SegmentoModo ativo={!emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(false)}>
-              <MessageSquare aria-hidden /> Mensagem
-            </SegmentoModo>
-            <SegmentoModo ativo={emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(true)} nota>
-              <Lock aria-hidden /> Nota interna
-            </SegmentoModo>
-          </div>
+      ) : nota || botaoCopiloto ? (
+        <div className="flex items-center gap-2 px-3 pt-2 @max-lg:px-2">
+          {nota ? (
+            <div role="group" aria-label="Tipo de envio" className={cn('inline-flex rounded-full p-0.5', emNota ? 'bg-nota-borda/50' : 'bg-hover')}>
+              <SegmentoModo ativo={!emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(false)}>
+                <MessageSquare aria-hidden /> Mensagem
+              </SegmentoModo>
+              <SegmentoModo ativo={emNota} desabilitado={desabilitado} aoClicar={() => trocarModo(true)} nota>
+                <Lock aria-hidden /> Nota interna
+              </SegmentoModo>
+            </div>
+          ) : null}
+          {botaoCopiloto}
         </div>
+      ) : null}
+      {iaNaMensagem && sugestoes ? (
+        <PainelSugestoes
+          estado={sugestoes}
+          aoEscolher={usarSugestao}
+          aoGerarDeNovo={() => void pedirSugestoes()}
+          aoFechar={fecharSugestoes}
+        />
+      ) : null}
+      {iaNaMensagem && previa ? (
+        <PreviaMelhorar
+          modo={previa.modo}
+          texto={previa.texto}
+          carregando={previa.carregando}
+          aoUsar={usarPrevia}
+          aoTentarDeNovo={() => void melhorar(previa.modo, previa.original)}
+          aoDescartar={fecharPrevia}
+        />
       ) : null}
       {!emNota && respondendo && aoCancelarResposta ? (
         <FaixaResposta respondendo={respondendo} aoCancelar={aoCancelarResposta} />
@@ -458,7 +576,7 @@ export function CaixaEnvio({
         <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
           <SeletorEmoji
             aoEscolher={inserirEmoji}
-            desabilitado={desabilitado}
+            desabilitado={desabilitado || previaAberta}
             aoFecharFocar={() => area.current?.focus()}
             aoEscolherFigurinha={emNota ? undefined : aoEnviarFigurinha}
           />
@@ -466,7 +584,8 @@ export function CaixaEnvio({
             ref={area}
             rows={1}
             value={valor}
-            disabled={desabilitado}
+            // Com a prévia do Melhorar aberta (ou carregando), o campo trava: "Usar" nunca apaga o que foi digitado.
+            disabled={desabilitado || previaAberta}
             onChange={(e) => {
               mudarValor(e.target.value)
               lerMencao(e.target)
@@ -495,6 +614,16 @@ export function CaixaEnvio({
               '@lg:order-2 @lg:rounded-[22px] @lg:border @lg:border-transparent @lg:bg-superficie @lg:px-4 @lg:shadow-ui @lg:focus-visible:border-primaria @lg:focus-visible:ring-3 @lg:focus-visible:ring-primaria/15 @lg:disabled:opacity-70',
             )}
           />
+          {iaNaMensagem ? (
+            <BotaoMelhorar
+              ia={iaNaMensagem}
+              texto={texto}
+              desabilitado={desabilitado}
+              carregando={Boolean(previa?.carregando)}
+              aoEscolher={(modo) => void melhorar(modo)}
+              className="@lg:order-2"
+            />
+          ) : null}
         </div>
         {podeEnviar ? (
           <div className="flex shrink-0 items-center @lg:order-3">
@@ -611,4 +740,9 @@ function SegmentoModo({
       {children}
     </button>
   )
+}
+
+/** Mensagem da API (ex.: "Limite diário de IA atingido, volta amanhã.") ou uma genérica. */
+function mensagemErroIa(e: unknown): string {
+  return e instanceof Error && e.message ? e.message : 'A IA não respondeu agora. Tente de novo.'
 }

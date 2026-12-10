@@ -1,5 +1,7 @@
 import type { Cripto } from './cripto.js';
 import type { Supabase } from './db/cliente.js';
+import type { ServicosIa } from './ia/provedores.js';
+import type { LimitesIa } from './ia/uso.js';
 import type { Logger } from './log.js';
 import type { FetchEvolution } from './whatsapp/evolution.js';
 import type { FabricaProvedor } from './whatsapp/provedor.js';
@@ -76,4 +78,8 @@ export interface Deps {
   limites: Limites;
   /** fetch do download da foto de perfil no CDN do WhatsApp. Padrão: undici. Testes injetam um falso. */
   fetchFoto?: FetchEvolution;
+  /** Gemini (texto) e Groq (transcrição). Sem chave, o serviço é null. Testes injetam simulações. */
+  ia: ServicosIa;
+  /** Limites de uso de IA (contados no banco). */
+  limitesIa: LimitesIa;
 }

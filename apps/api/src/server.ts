@@ -4,6 +4,7 @@ import { criarWorker } from './automacoes/worker.js';
 import { lerConfig } from './config.js';
 import { criarCripto } from './cripto.js';
 import { criarSupabaseAdmin } from './db/cliente.js';
+import { criarServicosIa } from './ia/provedores.js';
 import { logConsole } from './log.js';
 import { criarAgendador } from './tarefas.js';
 import { criarProvedorEvolution } from './whatsapp/evolution.js';
@@ -25,6 +26,7 @@ const deps = montarDeps({
   log: logConsole,
   agendar: agendador.agendar,
   urlSegura,
+  ia: criarServicosIa(config),
 });
 const app = criarApp(deps);
 
@@ -33,7 +35,12 @@ const worker = config.automacoesWorker ? criarWorker(deps) : null;
 worker?.iniciar();
 
 const server = app.listen(config.port, () => {
-  logConsole.info('API no ar', { porta: config.port, workerAutomacoes: !!worker });
+  logConsole.info('API no ar', {
+    porta: config.port,
+    workerAutomacoes: !!worker,
+    iaTexto: !!deps.ia.texto,
+    iaTranscricao: !!deps.ia.transcricao,
+  });
 });
 
 // Mensagens agendadas: loop no próprio processo web (sem worker). AGENDADAS_INTERVALO_MS=0 desliga.

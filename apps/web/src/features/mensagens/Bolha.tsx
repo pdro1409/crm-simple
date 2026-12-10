@@ -27,6 +27,7 @@ import {
 } from './BolhasTipos'
 import { PlayerAudio, type AutorAudio } from './PlayerAudio'
 import { lerTipoOriginal } from './tipos-mensagem'
+import { Transcricao } from '../ia/Transcricao'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
   switch (status) {
@@ -81,16 +82,19 @@ function MidiaAudio({ m, autor }: { m: MensagemVista & { midia_path: string }; a
     }
   }
   return (
-    <PlayerAudio
-      id={m.id}
-      src={midia.carregando ? undefined : midia.url}
-      saida={m.direcao === 'saida'}
-      erro={!midia.carregando && midia.indisponivel}
-      aoErro={midia.aoErro}
-      aoCarregar={midia.aoCarregar}
-      aoBaixar={baixar}
-      autor={autor}
-    />
+    <>
+      <PlayerAudio
+        id={m.id}
+        src={midia.carregando ? undefined : midia.url}
+        saida={m.direcao === 'saida'}
+        erro={!midia.carregando && midia.indisponivel}
+        aoErro={midia.aoErro}
+        aoCarregar={midia.aoCarregar}
+        aoBaixar={baixar}
+        autor={autor}
+      />
+      <Transcricao m={m} />
+    </>
   )
 }
 

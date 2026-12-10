@@ -31,6 +31,8 @@ const msg = (extra: Partial<MensagemVista> = {}): MensagemVista => ({
   apagada_em: null,
   editada_em: null,
   texto_anterior: null,
+  transcricao: null,
+  transcricao_status: null,
   criado_em: new Date(2026, 11, 8, 10, 30).toISOString(),
   tentado_em: new Date(2026, 11, 8, 10, 30).toISOString(),
   ...extra,

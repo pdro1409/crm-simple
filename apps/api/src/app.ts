@@ -6,6 +6,8 @@ import multer from 'multer';
 import { autenticar, exigirMembro } from './auth.js';
 import { LIMITES_PADRAO, type Deps, type Limites } from './deps.js';
 import { ErroApi } from './erros.js';
+import { IA_DESLIGADA } from './ia/provedores.js';
+import { LIMITES_IA_PADRAO, type LimitesIa } from './ia/uso.js';
 import { descreverErro, logConsole } from './log.js';
 import { rotasAgendadas } from './rotas/agendadas.js';
 import { rotasAutomacoes } from './rotas/automacoes.js';
@@ -17,15 +19,18 @@ import { rotasFichaLead } from './rotas/ficha-lead.js';
 import { rotasFigurinhas } from './rotas/figurinhas.js';
 import { rotasForaHorario } from './rotas/fora-horario.js';
 import { rotasFunis } from './rotas/funis.js';
+import { rotasIa } from './rotas/ia.js';
 import { rotasLeads } from './rotas/leads.js';
 import { rotasNegocios } from './rotas/negocios.js';
 import { rotasTags } from './rotas/tags.js';
 import { rotasWebhook } from './rotas/webhook.js';
 import { ErroProvedor } from './whatsapp/provedor.js';
 
-type Opcionais = 'log' | 'agendar' | 'urlSegura' | 'limites';
+type Opcionais = 'log' | 'agendar' | 'urlSegura' | 'limites' | 'ia' | 'limitesIa';
 export type DepsApp = Omit<Deps, Opcionais> &
-  Partial<Pick<Deps, 'log' | 'agendar' | 'urlSegura'>> & {
+  Partial<Pick<Deps, 'log' | 'agendar' | 'urlSegura' | 'ia'>> & {
+    /** Sobrescreve os limites de IA (testes). */
+    limitesIa?: Partial<LimitesIa>;
     /** Sobrescreve limites (testes); `false` desliga todos. */
     limites?: Partial<Limites> | false;
   };
@@ -75,6 +80,8 @@ export function montarDeps(entrada: DepsApp): Deps {
       }),
     urlSegura: entrada.urlSegura ?? { permitirPrivada: false },
     limites,
+    ia: entrada.ia ?? IA_DESLIGADA,
+    limitesIa: { ...LIMITES_IA_PADRAO, ...entrada.limitesIa },
   };
 }
 
@@ -160,6 +167,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasFunis(deps));
   api.use(rotasAutomacoes(deps));
   api.use(rotasForaHorario(deps));
+  api.use(rotasIa(deps));
   app.use('/api', api);
 
   app.use((_req, _res, next) => next(new ErroApi(404, 'rota_inexistente', 'Rota não encontrada.')));
