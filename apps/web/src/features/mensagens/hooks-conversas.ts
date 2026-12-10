@@ -5,13 +5,14 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type UseQueryResult,
   type QueryKey,
 } from '@tanstack/react-query'
 import { api, ApiError, avisarErro } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
-import { previaDoEmbed } from '@/lib/previas'
+import { previaDoEmbed, tipoPrevia } from '@/lib/previas'
 import { supabase } from '@/lib/supabase'
-import type { Conversa } from '@/lib/tipos'
+import type { Conversa, MensagemTipo } from '@/lib/tipos'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosConversas, selectConversas, type FiltrosInbox } from './filtros'
 
@@ -22,6 +23,10 @@ export type LeadResumo = {
   nome: string | null
   telefone: string
   foto_path: string | null
+  /** Etapa do funil (chip na lista); ausente em selects antigos. */
+  etapa_id?: string | null
+  /** Atendente principal do lead (`leads.responsavel_id`); ausente em selects antigos. */
+  responsavel_id?: string | null
   aniversario_dia?: number | null
   aniversario_mes?: number | null
   lead_tags: { tag_id: string }[]
@@ -34,6 +39,8 @@ export type ConversaItem = Pick<
   lead: LeadResumo
   /** Prévia da última mensagem (`conversa_previas`; `null` antes da 1ª mensagem). */
   previa: string | null
+  /** Tipo da última mensagem (ícone na lista). */
+  previaTipo?: MensagemTipo | null
 }
 
 export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
@@ -44,7 +51,7 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
     queryFn: async ({ pageParam, signal }): Promise<ConversaItem[]> => {
       const base = supabase
         .from('conversas')
-        .select(selectConversas(Boolean(filtros.tagId)))
+        .select(selectConversas(filtros))
         .abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
       const { data, error } = await aplicarFiltrosConversas(base, filtros, usuarioId, documentoLeadId)
@@ -52,7 +59,7 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
         .order('id')
         .range(pageParam, pageParam + TAMANHO_PAGINA_CONVERSAS - 1)
       if (error) throw error
-      type Linha = Omit<ConversaItem, 'previa'> & {
+      type Linha = Omit<ConversaItem, 'previa' | 'previaTipo'> & {
         lead: LeadResumo & { filtro?: unknown }
         previas?: Parameters<typeof previaDoEmbed>[0]
       }
@@ -60,6 +67,7 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
         ...c,
         lead,
         previa: previaDoEmbed(previas),
+        previaTipo: tipoPrevia(previas),
       }))
     },
     getNextPageParam: (ultima, todas) =>
@@ -119,6 +127,7 @@ export type ConversaDetalhe = Conversa & {
     nome: string | null
     telefone: string
     foto_path: string | null
+    etapa_id?: string | null
     aniversario_dia?: number | null
     aniversario_mes?: number | null
   }
@@ -129,10 +138,13 @@ export function useConversa(conversaId: string | undefined) {
   const consulta = useQuery({
     queryKey: ['conversa', conversaId],
     enabled: Boolean(conversaId),
+    // Sempre busca ao abrir (inclusive na troca de conversa com o cache fresco): naoLidasAtuais só devolve o número
+    // depois dessa busca, e a marcação de lida e o separador dependem dele.
+    staleTime: 0,
     queryFn: async (): Promise<ConversaDetalhe | null> => {
       const { data, error } = await supabase
         .from('conversas')
-        .select('*, lead:leads!inner(id, nome, telefone, foto_path, aniversario_dia, aniversario_mes)')
+        .select('*, lead:leads!inner(id, nome, telefone, foto_path, etapa_id, aniversario_dia, aniversario_mes)')
         .eq('id', conversaId!)
         .maybeSingle()
       if (error) throw error
@@ -160,6 +172,7 @@ export function useConversa(conversaId: string | undefined) {
       const novo = p.new as {
         nome: string | null
         foto_path?: string | null
+        etapa_id?: string | null
         aniversario_dia?: number | null
         aniversario_mes?: number | null
       }
@@ -171,6 +184,8 @@ export function useConversa(conversaId: string | undefined) {
                 ...c.lead,
                 nome: novo.nome,
                 foto_path: 'foto_path' in novo ? (novo.foto_path ?? null) : c.lead.foto_path,
+                // Etapa movida por outra pessoa ou automação: o chip do cabeçalho acompanha.
+                etapa_id: 'etapa_id' in novo ? (novo.etapa_id ?? null) : c.lead.etapa_id,
                 aniversario_dia: 'aniversario_dia' in novo ? (novo.aniversario_dia ?? null) : c.lead.aniversario_dia,
                 aniversario_mes: 'aniversario_mes' in novo ? (novo.aniversario_mes ?? null) : c.lead.aniversario_mes,
               },
@@ -181,6 +196,16 @@ export function useConversa(conversaId: string | undefined) {
     { filtro: `id=eq.${consulta.data?.lead_id}`, ativo: Boolean(consulta.data?.lead_id), eventos: ['UPDATE'] },
   )
   return consulta
+}
+
+/**
+ * `nao_lidas` da conversa aberta, só depois da busca que a abertura dispara. Ao voltar para uma conversa
+ * com o cache vivo, o valor guardado é de quando se saiu dela (e as mensagens também): `undefined` até lá.
+ */
+export function naoLidasAtuais(
+  consulta: Pick<UseQueryResult<ConversaDetalhe | null>, 'data' | 'isFetchedAfterMount' | 'isFetching'>,
+): number | undefined {
+  return consulta.data && consulta.isFetchedAfterMount && !consulta.isFetching ? consulta.data.nao_lidas : undefined
 }
 
 function useInvalidarConversa() {

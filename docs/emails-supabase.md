@@ -163,7 +163,7 @@ Enviado pela tela **Esqueci minha senha**.
 
 ## 3. Alterar e-mail (Change email address)
 
-Enviado quando alguém troca o e-mail de acesso. O app ainda não tem essa tela, mas o modelo fica pronto.
+Enviado quando alguém troca o e-mail de acesso em Configurações › Meu perfil › "Trocar e-mail" (o app chama `auth.updateUser({ email })`; "Reenviar" chama de novo). Até o clique no link, o login continua com o e-mail atual e o perfil mostra "Aguardando confirmação em novo@…". Com "Secure email change" ligado (`double_confirm_changes` no `config.jsonc`, e no painel do Supabase em Authentication › Providers › Email), o Supabase manda o link aos dois endereços e a troca só vale depois das duas confirmações. O link de volta (`emailRedirectTo`) é `{site}/configuracoes/perfil`: precisa estar em Redirect URLs.
 
 **Assunto:** `Confirme seu novo e-mail no Atendy CRM`
 

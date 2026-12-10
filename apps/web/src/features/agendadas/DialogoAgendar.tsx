@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { FileText, PenLine } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
 import { AvisoErro, Campo, Input, Label } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -17,11 +16,11 @@ import {
   validarHorario,
 } from './horario'
 
-export type ValoresAgendamento = { texto: string; quando: Date; assinar: boolean }
+export type ValoresAgendamento = { texto: string; quando: Date }
 
 /**
- * Dialog de agendar (ou editar um agendamento): atalhos de horário, data e hora livres, texto com emoji,
- * assinatura e prévia. Erros da API (422/409) aparecem dentro do dialog.
+ * Dialog de agendar (ou editar um agendamento): atalhos de horário, data e hora livres, texto com emoji e
+ * prévia. A assinatura segue a regra da conta na hora do envio; a prévia só a mostra. Erros da API (422/409) aparecem dentro do dialog.
  */
 export function DialogoAgendar({
   aberto,
@@ -36,9 +35,10 @@ export function DialogoAgendar({
   aberto: boolean
   aoMudar: (v: boolean) => void
   modo: 'criar' | 'editar'
-  inicial: { texto: string; assinar: boolean; quando?: Date | null }
+  inicial: { texto: string; quando?: Date | null }
   /** Mídia anexada (nome e tipo). Áudio não tem texto nem assinatura. */
   anexo?: { nome: string; tipo: string } | null
+  /** Nome da assinatura quando a regra da conta está ligada (só para a prévia); null = sem assinatura. */
   nomeAssinatura: string | null
   aoConfirmar: (v: ValoresAgendamento) => Promise<unknown>
   agora?: () => Date
@@ -72,7 +72,7 @@ function Formulario({
   agora,
 }: {
   modo: 'criar' | 'editar'
-  inicial: { texto: string; assinar: boolean; quando?: Date | null }
+  inicial: { texto: string; quando?: Date | null }
   anexo?: { nome: string; tipo: string } | null
   nomeAssinatura: string | null
   aoConfirmar: (v: ValoresAgendamento) => Promise<unknown>
@@ -80,7 +80,6 @@ function Formulario({
   agora: () => Date
 }) {
   const [texto, setTexto] = useState(inicial.texto)
-  const [assinar, setAssinar] = useState(inicial.assinar)
   const [campo, setCampo] = useState(paraCampoLocal(inicial.quando ?? null))
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -119,7 +118,7 @@ function Formulario({
     setErro(null)
     setEnviando(true)
     try {
-      await aoConfirmar({ texto: audio ? '' : limpo, quando: quando!, assinar: !audio && assinar })
+      await aoConfirmar({ texto: audio ? '' : limpo, quando: quando! })
       aoFechar()
     } catch (err) {
       setErro(mensagemErroAgendar(err))
@@ -128,7 +127,7 @@ function Formulario({
     }
   }
 
-  const assinou = !audio && assinar && nomeAssinatura
+  const assinou = !audio && nomeAssinatura
 
   return (
     <form onSubmit={(e) => void enviar(e)} noValidate className="flex flex-col gap-4">
@@ -190,13 +189,6 @@ function Formulario({
             className="min-h-20 w-full resize-y rounded-ui border border-borda bg-superficie px-3 py-2 text-sm shadow-ui pointer-coarse:text-base outline-none placeholder:text-texto-3 focus-visible:border-primaria focus-visible:ring-3 focus-visible:ring-primaria/15"
             placeholder={anexo ? 'Adicionar legenda' : 'Digite a mensagem'}
           />
-          {nomeAssinatura ? (
-            <label className="flex items-center gap-2 text-[13px] text-texto-2">
-              <Checkbox checked={assinar} onCheckedChange={(v) => setAssinar(v === true)} aria-label={`Assinar como ${nomeAssinatura}`} />
-              <PenLine className="size-3.5 text-texto-3" aria-hidden />
-              Assinar como <strong className="font-semibold text-texto">{nomeAssinatura}</strong>
-            </label>
-          ) : null}
         </div>
       )}
 

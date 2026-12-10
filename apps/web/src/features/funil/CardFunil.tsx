@@ -12,6 +12,7 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import {
   Menu,
@@ -30,6 +31,7 @@ import { ListaTags } from '../tags/componentes'
 import { bloquear, ESTILO_ICONE_CARD, rotuloUltimoContato } from './card-util'
 import { EditorTagsCard, LinkSemAtendente } from './CardFunilAcoes'
 import { conversaMaisRecente, type CardLead, type ConversaCard } from './hooks-quadro'
+import { textoAtendentes } from './texto-atendentes'
 
 export type DadosArrasto = { card: CardLead; fotoUrl: string | null }
 
@@ -137,8 +139,15 @@ function CorpoCard({
   const tags = card.lead_tags.map((t) => mapaTags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const nome = nomeOuTelefone(card.nome, card.telefone)
   const temNome = Boolean(card.nome?.trim())
+  // Linha do atendente: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
+  const principalId = card.responsavel_id ?? null
+  const principal = principalId ? membros.get(principalId) : undefined
   const responsavelId = conversa?.responsavel_id ?? null
   const responsavel = responsavelId ? membros.get(responsavelId) : undefined
+  const dicaAtendente = textoAtendentes(
+    principalId ? (principal?.nome ?? 'Ex-membro') : null,
+    responsavelId && responsavelId !== principalId ? (responsavel?.nome ?? 'Ex-membro') : null,
+  )
   const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em
   const naoLidas = (conversa?.nao_lidas ?? 0) > 0
   const comBandeira = Boolean(tipoEtapa && BANDEIRA[tipoEtapa])
@@ -181,16 +190,18 @@ function CorpoCard({
       </div>
 
       <div className="flex flex-col gap-2 text-[13px] leading-5 text-texto-2">
-        <Linha icone={<Headset />} rotulo="Atendente">
-          {responsavelId ? (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Avatar nome={responsavel?.nome ?? '?'} semente={responsavelId} className="size-4 text-[8px]" />
-              <span className="truncate">{responsavel?.nome ?? 'Atendente'}</span>
+        <Linha icone={<Headset />} rotulo="Atendente principal">
+          {principalId ? (
+            <span className="flex min-w-0 items-center gap-1.5" title={dicaAtendente} data-testid="atendente-principal-card">
+              <AvatarMembro membro={principal} className="size-5 text-[9px]" />
+              <span className="truncate">{principal?.nome ?? 'Ex-membro'}</span>
             </span>
           ) : podeTransferir && conversa ? (
             <LinkSemAtendente conversaId={conversa.id} conexaoId={conversa.conexao_id} nome={nome} />
           ) : (
-            <span className="truncate text-texto-3">Sem atendente</span>
+            <span className="truncate text-texto-3" title={dicaAtendente}>
+              Sem atendente
+            </span>
           )}
         </Linha>
 

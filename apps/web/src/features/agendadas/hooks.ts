@@ -53,20 +53,21 @@ export function useAgendadas(conversaId: string) {
 export type NovaAgendada = {
   texto: string
   quando: Date
-  assinar: boolean
   anexo?: { arquivo: File; tipo: 'imagem' | 'documento' | 'audio' | 'video' }
 }
 
-/** Corpo do POST: JSON para texto; multipart (`arquivo`, `tipo`, `legenda`, `agendadaPara`, `assinar`) para mídia. */
+/**
+ * Corpo do POST: JSON para texto; multipart (`arquivo`, `tipo`, `legenda`, `agendadaPara`) para mídia. A
+ * assinatura segue a regra da conta na hora do envio (a API decide).
+ */
 export function corpoAgendada(v: NovaAgendada): unknown {
   const agendadaPara = v.quando.toISOString()
-  if (!v.anexo) return { texto: v.texto, agendadaPara, assinar: v.assinar }
+  if (!v.anexo) return { texto: v.texto, agendadaPara }
   const form = new FormData()
   form.append('arquivo', v.anexo.arquivo, v.anexo.arquivo.name)
   form.append('tipo', v.anexo.tipo)
   if (v.texto && v.anexo.tipo !== 'audio') form.append('legenda', v.texto)
   form.append('agendadaPara', agendadaPara)
-  form.append('assinar', v.anexo.tipo !== 'audio' && v.assinar ? 'true' : 'false')
   return form
 }
 
@@ -85,16 +86,15 @@ export function useCriarAgendada(conversaId: string) {
   })
 }
 
-export type EdicaoAgendada = { id: string; texto?: string | null; quando?: Date; assinar?: boolean }
+export type EdicaoAgendada = { id: string; texto?: string | null; quando?: Date }
 
 export function useEditarAgendada(conversaId: string) {
   const atualizar = useAtualizarCache(conversaId)
   return useMutation({
-    mutationFn: ({ id, texto, quando, assinar }: EdicaoAgendada) =>
+    mutationFn: ({ id, texto, quando }: EdicaoAgendada) =>
       api.patch<MensagemAgendada>(`/api/agendadas/${id}`, {
         ...(texto !== undefined ? { texto } : {}),
         ...(quando ? { agendadaPara: quando.toISOString() } : {}),
-        ...(assinar !== undefined ? { assinar } : {}),
       }),
     onSuccess: atualizar,
   })

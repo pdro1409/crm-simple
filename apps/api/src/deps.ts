@@ -17,7 +17,7 @@ export interface Limites {
   convitesPorHora: number | null;
   /** POST e PATCH /api/conexoes, por conta. */
   conexoesPorHora: number | null;
-  /** POST /api/conversas/:id/midia, por usuário. */
+  /** Uploads por usuário: /api/conversas/:id/midia, /figurinha, /api/automacoes/midia e /api/eu/foto (somados). */
   midiaPorMinuto: number | null;
   /** POST e DELETE /api/figurinhas/favoritas, por usuário. (O envio de figurinha conta em midiaPorMinuto.) */
   favoritasPorMinuto: number | null;
@@ -37,6 +37,8 @@ export interface Limites {
   documentoPorMinuto: number | null;
   /** POST /api/leads/busca-documento, por usuário (contador próprio: a busca não gasta o do revelar). */
   buscaDocumentoPorMinuto: number | null;
+  /** POST /api/conversas/:id/notas (nota interna), por usuário. */
+  notasPorMinuto: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -55,6 +57,7 @@ export const LIMITES_PADRAO: Limites = {
   disparosPorMinutoConta: 120,
   documentoPorMinuto: 30,
   buscaDocumentoPorMinuto: 30,
+  notasPorMinuto: 30,
 };
 
 export interface Deps {

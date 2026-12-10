@@ -1,11 +1,12 @@
-import { useId, useMemo, useState } from 'react'
-import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star, Zap } from 'lucide-react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
+import { AlertCircle, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { horaCurta, rotuloArquivo } from '@/lib/formato'
 import type { MensagemStatus } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
+import { primeiraDoGrupo as ehPrimeira, ultimaDoGrupo as ehUltima, type PosicaoGrupo } from './agrupamento'
 import type { RotuloAutor } from './autoria'
 import { formatarWhatsApp } from './formatar-whatsapp'
 import type { ReacoesMensagem } from './hooks-reacoes'
@@ -188,15 +189,24 @@ function Meta({
   m,
   saida,
   anterior,
+  autoria,
 }: {
   m: MensagemVista
   saida: boolean
   anterior?: { aberto: boolean; alternar: () => void; id: string }
+  /** Autor na última bolha do bloco: "Ana · 14:32 ✓✓". */
+  autoria?: RotuloAutor | null
 }) {
   const editada = Boolean(m.editada_em) && !m.apagada_em
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-bolha-meta">
-      {m.origem === 'celular' ? (
+      {autoria ? (
+        <span className="max-w-40 truncate font-medium" data-testid="autor-bolha" data-autor={autoria.tipo}>
+          {autoria.texto}
+          <span aria-hidden> ·</span>
+        </span>
+      ) : null}
+      {m.origem === 'celular' && !autoria ? (
         <span className="inline-flex items-center" title="Enviada pelo celular">
           <Smartphone className="size-3" aria-hidden />
           <span className="sr-only">pelo celular</span>
@@ -226,28 +236,12 @@ function Meta({
   )
 }
 
-/**
- * Quem enviou, no topo da bolha enviada (só a primeira do grupo). Mais discreto que a assinatura
- * (12 px, peso médio, sem os dois-pontos): a assinatura é o que o lead vê; isto é só interno.
- */
-function AutorBolha({ autor, midia }: { autor: RotuloAutor; midia: boolean }) {
-  return (
-    <span
-      className={cn('flex items-center gap-1 text-[12px] font-medium leading-4 text-bolha-meta', midia ? 'px-1 pb-0.5 pt-0.5' : 'mb-0.5')}
-      data-testid="autor-bolha"
-      data-autor={autor.tipo}
-    >
-      {autor.tipo === 'automacao' ? <Zap className="size-3 shrink-0" aria-hidden /> : null}
-      <span className="truncate">{autor.texto}</span>
-    </span>
-  )
-}
-
 /** Largura reservada no fim do texto para a hora não cobrir a última linha (como no WhatsApp). */
-function espacoMeta(m: MensagemVista, saida: boolean): string {
+function espacoMeta(m: MensagemVista, saida: boolean, autoria?: RotuloAutor | null): string {
   let px = 40
   if (saida) px += 18
-  if (m.origem === 'celular') px += 16
+  if (autoria) px += Math.min(160, autoria.texto.length * 6.5) + 10
+  else if (m.origem === 'celular') px += 16
   if (m.editada_em && !m.apagada_em) px += 40
   return `${px}px`
 }
@@ -280,7 +274,8 @@ function BotaoFavoritar({ saida, favorita, aoFavoritar }: { saida: boolean; favo
 export function Bolha({
   mensagem: m,
   aoReenviar,
-  primeiraDoGrupo = true,
+  posicao = 'unica',
+  avatar,
   reacoes,
   aoReagir,
   aoResponder,
@@ -298,11 +293,19 @@ export function Bolha({
   aoReagir?: (emoji: string) => void
   /** Liga "Responder" (botão e deslizar para a direita no toque). */
   aoResponder?: () => void
-  /** Primeira de uma sequência do mesmo lado: leva o rabinho e mais espaço acima. */
-  primeiraDoGrupo?: boolean
+  /**
+   * Lugar no bloco seguido do mesmo autor: a primeira leva o rabinho e mais espaço acima; as do meio ficam
+   * coladas, com o canto do lado do autor menos arredondado.
+   */
+  posicao?: PosicaoGrupo
+  /**
+   * Coluna da foto à direita das bolhas enviadas: o nó (foto de 28 px ou ícone) na última do bloco, `null` nas
+   * outras (só o espaço). Ausente: sem coluna.
+   */
+  avatar?: ReactNode
   /** Lead da conversa: foto e nome no player de áudio recebido. */
   autor?: AutorAudio
-  /** Quem enviou (bolha enviada, primeira do grupo do mesmo autor). Ver `autoria.ts`. */
+  /** Quem enviou, na linha da hora (última bolha enviada do bloco). Ver `autoria.ts`. */
   autoria?: RotuloAutor | null
   /** Figurinha: está nas favoritas da empresa. */
   favorita?: boolean
@@ -312,6 +315,8 @@ export function Bolha({
   aoAbrirContato?: (numero: string, nome: string) => void
 }) {
   const saida = m.direcao === 'saida'
+  const primeiraDoGrupo = ehPrimeira(posicao)
+  const ultimaDoGrupo = ehUltima(posicao)
   const falhou = m.status === 'falhou'
   const erro = m.local?.erro ?? m.erro
   const apagada = Boolean(m.apagada_em)
@@ -325,7 +330,7 @@ export function Bolha({
   const midiaSemTexto = ehMidia && (!m.texto || m.tipo === 'audio')
   // Figurinha sem fundo de bolha (como no WhatsApp); apagada sempre ganha a bolha com o aviso.
   const semFundo = figurinha && !apagada
-  const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida) }} />
+  const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida, saida ? autoria : null) }} />
   // Formatação por texto: o chat re-renderiza a lista a cada evento do Realtime.
   const textoFormatado = useMemo(() => formatarWhatsApp(m.texto), [m.texto])
   // Assinatura como o WhatsApp mostra o "*Nome:*": negrito, em tom discreto, na linha de cima.
@@ -448,6 +453,7 @@ export function Bolha({
       <Meta
         m={m}
         saida={saida}
+        autoria={saida && !semFundo ? autoria : null}
         anterior={{ aberto: mostraAnterior, alternar: () => setVerAnterior((v) => !v), id: idAnterior }}
       />
     </span>
@@ -472,6 +478,7 @@ export function Bolha({
       className={cn(
         'flex w-full rounded-ui transition-colors duration-700',
         saida ? 'justify-end' : 'justify-start',
+        avatar !== undefined && 'items-end gap-1.5',
         primeiraDoGrupo ? 'mt-2' : 'mt-0.5',
         destacada && 'bg-primaria/15 duration-150',
       )}
@@ -507,13 +514,15 @@ export function Bolha({
                     'shadow-bolha',
                     saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
                     primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
+                    // Bloco: o canto do lado do autor fica quase reto entre bolhas coladas.
+                    !primeiraDoGrupo && (saida ? 'rounded-tr-[4px]' : 'rounded-tl-[4px]'),
+                    !ultimaDoGrupo && (saida ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'),
                     (ehMidia || ehCartao) && !apagada ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
                   ],
               falhou && 'ring-1 ring-perigo/50',
             )}
             data-tipo={m.tipo}
           >
-            {autoria && saida && !semFundo ? <AutorBolha autor={autoria} midia={ehMidia || ehCartao} /> : null}
             {apagada ? conteudoApagada() : conteudo()}
             {textoAnterior}
             {meta}
@@ -546,6 +555,11 @@ export function Bolha({
           </div>
         ) : null}
       </div>
+      {avatar !== undefined ? (
+        <span className="mb-0.5 flex size-7 shrink-0" data-testid={avatar ? 'coluna-avatar' : undefined}>
+          {avatar}
+        </span>
+      ) : null}
     </div>
   )
 }

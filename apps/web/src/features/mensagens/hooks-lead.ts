@@ -7,7 +7,7 @@ import { useUsuariosDaConexao } from '../conexoes/hooks'
 
 /** Colunas da ficha. O documento inteiro não está em `leads` (fica em `lead_documentos`, sem acesso do front). */
 export const COLUNAS_FICHA =
-  'id, nome, telefone, funil_id, etapa_id, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf'
+  'id, nome, telefone, funil_id, etapa_id, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf, responsavel_id'
 
 export type LeadDetalhe = Pick<
   Lead,
@@ -31,6 +31,7 @@ export type LeadDetalhe = Pick<
   | 'bairro'
   | 'cidade'
   | 'uf'
+  | 'responsavel_id'
 > & { lead_tags: { tag_id: string }[] }
 
 /** DELETE de `lead_tags` (sem filtro): tira a tag do lead em cache; qualquer outro lead ou tag é ignorado. */

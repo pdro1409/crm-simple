@@ -71,8 +71,14 @@ describe('resposta automática fora do horário', () => {
       .eq('conta_id', contaId)
       .single();
     expect(conversa).toMatchObject({ nao_lidas: 1, responsavel_id: null });
-    const { data: previa } = await amb.admin.from('conversa_previas').select('previa').eq('conversa_id', conversa!.id).single();
+    const { data: previa } = await amb.admin
+      .from('conversa_previas')
+      .select('previa, aguardando_resposta')
+      .eq('conversa_id', conversa!.id)
+      .single();
     expect(previa!.previa).toBe(esperado);
+    // Resposta automática não é resposta de pessoa: a conversa continua em "Aguardando resposta".
+    expect(previa!.aguardando_resposta).toBe(true);
     const { data: movs } = await amb.admin.from('lead_movimentos').select('motivo').eq('lead_id', conversa!.lead_id);
     expect(movs).toEqual([{ motivo: 'entrada' }]);
 

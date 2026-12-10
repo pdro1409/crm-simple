@@ -1,57 +1,140 @@
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Tag } from '@/lib/tipos'
 import { Bolha } from './Bolha'
 import { FILTROS_INICIAIS, type FiltrosInbox as Filtros } from './filtros'
-import { FiltrosInbox } from './FiltrosInbox'
+import { FiltrosInbox, type OpcoesFiltrosInbox } from './FiltrosInbox'
 import type { ConversaItem } from './hooks-conversas'
 import type { MensagemVista } from './hooks-mensagens'
 import { ItemConversa } from './ItemConversa'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
-function FiltrosControlado({ aoMudar }: { aoMudar: (f: Filtros) => void }) {
-  const [f, setF] = useState(FILTROS_INICIAIS)
+const M1 = '00000000-0000-4000-8000-0000000000a1'
+const E1 = '00000000-0000-4000-8000-0000000000e1'
+const T1 = '00000000-0000-4000-8000-0000000000f1'
+const opcoesFiltros: OpcoesFiltrosInbox = {
+  membros: [{ usuario_id: M1, nome: 'Ana Atendente', foto_path: null }],
+  funis: [
+    {
+      id: 'f1',
+      nome: 'Vendas',
+      etapas: [{ id: E1, nome: 'Proposta', tipo: 'normal', posicao: 0, funil_id: 'f1', conta_id: 'x', criado_em: '' } as never],
+    },
+  ],
+  conexoes: [{ id: 'c1', nome: 'Comercial' }],
+  tags: [{ id: T1, nome: 'VIP', cor: 'azul' }],
+}
+
+function FiltrosControlado({
+  aoMudar,
+  inicial = FILTROS_INICIAIS,
+  podeVerTodas = true,
+}: {
+  aoMudar: (f: Filtros) => void
+  inicial?: Filtros
+  podeVerTodas?: boolean
+}) {
+  const [f, setF] = useState(inicial)
+  const [qc] = useState(() => new QueryClient())
   return (
-    <FiltrosInbox
-      filtros={f}
-      aoMudar={(n) => {
-        setF(n)
-        aoMudar(n)
-      }}
-      conexoes={[{ id: 'c1', nome: 'Comercial' }]}
-      tags={[{ id: 't1', nome: 'VIP' }]}
-    />
+    <QueryClientProvider client={qc}>
+      <FiltrosInbox
+        filtros={f}
+        aoMudar={(n) => {
+          setF(n)
+          aoMudar(n)
+        }}
+        opcoes={opcoesFiltros}
+        podeVerTodas={podeVerTodas}
+      />
+    </QueryClientProvider>
   )
 }
 
 describe('FiltrosInbox', () => {
-  it('troca de aba', async () => {
+  it('abas Minhas e Todas (sem "Sem responsável"); Minhas tira o filtro de atendente', async () => {
     const aoMudar = vi.fn()
-    render(<FiltrosControlado aoMudar={aoMudar} />)
-    await userEvent.click(screen.getByRole('tab', { name: 'Sem responsável' }))
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ aba: 'sem_responsavel' }))
-    expect(screen.getByRole('tab', { name: 'Sem responsável' })).toHaveAttribute('aria-selected', 'true')
+    render(<FiltrosControlado aoMudar={aoMudar} inicial={{ ...FILTROS_INICIAIS, atendentes: ['sem'] }} />)
+    expect(screen.queryByRole('tab', { name: 'Sem responsável' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Minhas' }))
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ aba: 'minhas' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ aba: 'minhas', atendentes: [] }))
+    expect(screen.getByRole('tab', { name: 'Minhas' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('busca e limpar busca', async () => {
+  it('busca com espera e limpar busca', async () => {
     const aoMudar = vi.fn()
     render(<FiltrosControlado aoMudar={aoMudar} />)
     await userEvent.type(screen.getByLabelText('Buscar por nome, telefone, e-mail ou CPF'), 'ana')
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'ana' }))
+    await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'ana' })))
+    expect(aoMudar).toHaveBeenCalledTimes(1)
     await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }))
     expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: '' }))
   })
 
-  it('mostra os filtros de conexão e tag com "todas" por padrão', () => {
-    render(<FiltrosControlado aoMudar={vi.fn()} />)
-    expect(screen.getByRole('combobox', { name: 'Filtrar por conexão' })).toHaveTextContent('Todas as conexões')
-    expect(screen.getByRole('combobox', { name: 'Filtrar por tag' })).toHaveTextContent('Todas as tags')
+  it('botão "Filtros" mostra quantos grupos estão em uso', () => {
+    const { unmount } = render(<FiltrosControlado aoMudar={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Filtros' })).toBeInTheDocument()
+    unmount()
+    render(
+      <FiltrosControlado
+        aoMudar={vi.fn()}
+        inicial={{ ...FILTROS_INICIAIS, busca: 'ana', atendentes: ['sem', M1], status: 'nao_lidas' }}
+      />,
+    )
+    const botao = screen.getByRole('button', { name: 'Filtros, 2 ativos' })
+    expect(botao).toHaveTextContent('2')
+  })
+
+  it('painel: marca atendente, etapa, status, período e tag', async () => {
+    const aoMudar = vi.fn()
+    render(<FiltrosControlado aoMudar={aoMudar} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }))
+    const painel = await screen.findByRole('dialog', { name: 'Filtros' })
+    // Uma conexão só: a seção não aparece.
+    expect(within(painel).queryByText('Comercial')).not.toBeInTheDocument()
+
+    await userEvent.click(within(painel).getByRole('checkbox', { name: 'Ana Atendente' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ atendentes: [M1] }))
+    await userEvent.click(within(painel).getByRole('checkbox', { name: 'Proposta' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ etapas: [E1] }))
+    await userEvent.click(within(painel).getByRole('radio', { name: 'Aguardando resposta' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'aguardando' }))
+    await userEvent.click(within(painel).getByRole('radio', { name: 'Personalizado' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ periodo: 'personalizado' }))
+    expect(within(painel).getByLabelText('De')).toHaveAttribute('type', 'date')
+    await userEvent.click(within(painel).getByRole('checkbox', { name: 'VIP' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ tags: [T1] }))
+    expect(screen.getByRole('button', { name: 'Filtros, 4 ativos' })).toBeInTheDocument()
+  })
+
+  it('sem conversas.ver_todas, o filtro de atendente não aparece', async () => {
+    render(<FiltrosControlado aoMudar={vi.fn()} podeVerTodas={false} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtros' }))
+    const painel = await screen.findByRole('dialog', { name: 'Filtros' })
+    expect(within(painel).queryByText('Atendente')).not.toBeInTheDocument()
+    expect(within(painel).queryByText('Ana Atendente')).not.toBeInTheDocument()
+    expect(within(painel).queryByRole('checkbox', { name: 'Sem responsável' })).not.toBeInTheDocument()
+  })
+
+  it('chips: um por grupo, remove um e "Limpar" tira todos (mantém aba e busca)', async () => {
+    const aoMudar = vi.fn()
+    const inicial: Filtros = { ...FILTROS_INICIAIS, aba: 'todas', busca: 'ana', atendentes: ['sem'], tags: [T1], status: 'nao_lidas' }
+    render(<FiltrosControlado aoMudar={aoMudar} inicial={inicial} />)
+    const chips = screen.getByRole('list', { name: 'Filtros ativos' })
+    expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Sem responsável', 'Não lidas', 'Tag: VIP'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remover filtro Status: Não lidas' }))
+    expect(aoMudar).toHaveBeenLastCalledWith({ ...inicial, status: null })
+    expect(within(chips).getAllByRole('listitem')).toHaveLength(2)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+    expect(aoMudar).toHaveBeenLastCalledWith({ ...FILTROS_INICIAIS, busca: 'ana' })
+    expect(screen.queryByRole('list', { name: 'Filtros ativos' })).not.toBeInTheDocument()
   })
 })
 
@@ -69,7 +152,7 @@ const conversa: ConversaItem = {
 const tag = (id: string, nome: string): Tag => ({ id, nome, cor: 'azul', conta_id: 'x', criado_em: '' })
 
 describe('ItemConversa', () => {
-  it('mostra telefone formatado, prévia, tempo, não lidas e até 3 tags', () => {
+  it('mostra telefone formatado, prévia, tempo, não lidas e até 2 tags', () => {
     render(
       <MemoryRouter>
         <ul>
@@ -87,9 +170,51 @@ describe('ItemConversa', () => {
     expect(screen.getByText('09:05')).toBeInTheDocument()
     expect(screen.getByLabelText('3 não lidas')).toHaveTextContent('3')
     expect(screen.getByText('VIP')).toBeInTheDocument()
-    expect(screen.queryByText('Indicação')).not.toBeInTheDocument()
-    expect(screen.getByText('+1')).toBeInTheDocument()
+    expect(screen.getByText('Quente')).toBeInTheDocument()
+    expect(screen.queryByText('SP')).not.toBeInTheDocument()
+    expect(screen.getByText('+2')).toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute('href', '/mensagens/cv1')
+  })
+
+  it('chip da etapa, mini-avatar do responsável e ícone do tipo no lugar do emoji da prévia', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ul>
+            <ItemConversa
+              conversa={{ ...conversa, previa: '📷 Foto do produto', previaTipo: 'imagem' }}
+              selecionada={false}
+              agora={new Date(2026, 11, 8, 15, 0)}
+              tags={[]}
+              etapa={{ nome: 'Proposta', cor: 'var(--color-etapa-2)' }}
+              responsavel={{ usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never}
+            />
+          </ul>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('chip-etapa')).toHaveTextContent('Proposta')
+    expect(screen.getByRole('img', { name: 'Responsável: Bruna Lima' })).toHaveTextContent('BL')
+    expect(screen.getByRole('img', { name: 'Foto' })).toHaveAttribute('data-tipo', 'imagem')
+    expect(screen.getByText('Foto do produto')).toBeInTheDocument()
+    expect(screen.queryByText(/📷/)).not.toBeInTheDocument()
+  })
+
+  it('apagada: sem ícone do tipo, com o aviso', () => {
+    render(
+      <MemoryRouter>
+        <ul>
+          <ItemConversa
+            conversa={{ ...conversa, previa: '🚫 Mensagem apagada', previaTipo: 'audio' }}
+            selecionada={false}
+            agora={new Date(2026, 11, 8, 15, 0)}
+            tags={[]}
+          />
+        </ul>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('🚫 Mensagem apagada')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Áudio' })).not.toBeInTheDocument()
   })
 
   it('prévia sem os marcadores do WhatsApp, só texto (sem formatar)', () => {

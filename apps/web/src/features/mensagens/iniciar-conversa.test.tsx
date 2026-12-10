@@ -77,7 +77,7 @@ describe('Nova conversa por outro número', () => {
     await waitFor(() => expect(screen.getByTestId('url')).toHaveTextContent('/mensagens/cv-nova'))
     expect(h.post.mock.calls).toEqual([
       ['/api/leads/l1/conversas', { conexaoId: 'c2' }],
-      ['/api/conversas/cv-nova/mensagens', { texto: 'Olá!', assinar: false }],
+      ['/api/conversas/cv-nova/mensagens', { texto: 'Olá!' }],
     ])
   })
 
@@ -116,7 +116,7 @@ describe('Nova conversa por outro número', () => {
     // "Tentar de novo" reenvia o mesmo texto na conversa nova.
     h.post.mockResolvedValueOnce({ id: 'm1' })
     bolha!.local!.reenviar!()
-    await waitFor(() => expect(h.post).toHaveBeenLastCalledWith('/api/conversas/cv-nova/mensagens', { texto: 'Oi', assinar: false }))
+    await waitFor(() => expect(h.post).toHaveBeenLastCalledWith('/api/conversas/cv-nova/mensagens', { texto: 'Oi' }))
     expect(mensagensDe(qc, 'cv-nova').filter((m) => m.status === 'falhou')).toHaveLength(0)
   })
 
@@ -126,41 +126,16 @@ describe('Nova conversa por outro número', () => {
     expect(screen.getByLabelText('Mensagem')).toHaveAttribute('placeholder', 'O número está desconectado')
   })
 
-  it('perfil carregando: o botão de assinar fica desabilitado e o envio não manda `assinar` (padrão da conta)', async () => {
-    h.get.mockReset().mockReturnValue(new Promise(() => {}))
-    h.post.mockImplementation(async (caminho: string) =>
-      caminho === '/api/leads/l1/conversas' ? { conversaId: 'cv-nova', criada: true } : { id: 'm1' },
-    )
-    abrir()
-    const botao = screen.getByRole('button', { name: 'Carregando perfil…' })
-    expect(botao).toHaveAttribute('aria-disabled', 'true')
-    expect(botao).not.toHaveAttribute('aria-pressed')
-    await userEvent.type(screen.getByLabelText('Mensagem'), 'Olá!')
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    await waitFor(() => expect(h.post).toHaveBeenCalledTimes(2))
-    expect(h.post.mock.calls[1]).toEqual(['/api/conversas/cv-nova/mensagens', { texto: 'Olá!' }])
-  })
-
-  it('perfil com erro: a dica avisa, o botão tenta de novo e o envio não manda `assinar`', async () => {
+  it('perfil carregando ou com erro: envia mesmo assim, sem `assinar` (a API segue a regra da conta)', async () => {
     h.get.mockReset().mockRejectedValue(new Error('falhou'))
     h.post.mockImplementation(async (caminho: string) =>
       caminho === '/api/leads/l1/conversas' ? { conversaId: 'cv-nova', criada: true } : { id: 'm1' },
     )
     abrir()
-    const botao = await screen.findByRole('button', { name: 'Não foi possível carregar o perfil. Tentar de novo' })
-    expect(botao).not.toHaveAttribute('aria-disabled')
-    expect(h.get).toHaveBeenCalledTimes(1)
-    await userEvent.click(botao)
-    await waitFor(() => expect(h.get).toHaveBeenCalledTimes(2))
-
-    await userEvent.type(screen.getByLabelText('Mensagem'), 'Oi')
+    expect(screen.queryByRole('button', { name: /Assinar|perfil/ })).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Mensagem'), 'Olá!')
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }))
     await waitFor(() => expect(h.post).toHaveBeenCalledTimes(2))
-    expect(h.post.mock.calls[1]).toEqual(['/api/conversas/cv-nova/mensagens', { texto: 'Oi' }])
-
-    // A nova tentativa deu certo: volta o botão normal.
-    h.get.mockResolvedValue({ usuarioId: 'u1', contaId: 'ct', cargo: { id: 'cg', nome: 'Atendente', acessoTotal: false }, nome: 'Ana', nomeAssinatura: null, assinatura: 'Ana', assinaturaPadrao: true })
-    await userEvent.click(screen.getByRole('button', { name: 'Não foi possível carregar o perfil. Tentar de novo' }))
-    expect(await screen.findByRole('button', { name: 'Assinar como Ana' })).toHaveAttribute('aria-pressed', 'true')
+    expect(h.post.mock.calls[1]).toEqual(['/api/conversas/cv-nova/mensagens', { texto: 'Olá!' }])
   })
 })

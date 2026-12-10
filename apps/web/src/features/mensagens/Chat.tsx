@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -8,16 +8,16 @@ import {
   PanelRight,
   PanelRightClose,
   UserRoundCheck,
-  Lock,
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Dica } from '@/components/ui/tooltip'
-import { chaveDia, formatarTelefone, nomeOuTelefone, rotuloDia } from '@/lib/formato'
+import { formatarTelefone, nomeOuTelefone, rotuloDia } from '@/lib/formato'
 import { useFotoLead } from '@/lib/fotos-leads'
 import { useRede } from '@/lib/online'
 import type { Conexao } from '@/lib/tipos'
@@ -29,10 +29,24 @@ import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
 import { useCriarAgendada } from '../agendadas/hooks'
+import { ChipEtapa } from '../funil/ChipEtapa'
+import { useEtapasVisuais } from '../funil/etapas-visuais'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import type { AutorAudio } from './PlayerAudio'
-import { chaveAutor, rotuloAutor, type ContextoAutoria } from './autoria'
+import { rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
+import { BolhaNota } from '../notas/BolhaNota'
+import {
+  useAoMarcarMencoesLidas,
+  useConversasComMencao,
+  useEnviarNota,
+  useMencionaveis,
+  useNotas,
+  useNotasTempoReal,
+} from '../notas/hooks'
+import { montarLinhaDoTempo } from '../notas/linha-tempo'
+import { avatarAutor, rotuloAutor, type ContextoAutoria } from './autoria'
+import { AvatarAutorBolha } from './AvatarAutorBolha'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
@@ -43,6 +57,7 @@ import {
   type AutoriaCitacao,
   type ContextoCitacao,
 } from './citacao'
+import { avisarErro } from '@/lib/api'
 import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
 import { ehTemporaria } from './reconciliar-mensagens'
 import { useAbrirConversaContato, useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
@@ -62,10 +77,13 @@ import {
 
 export function Chat({
   conversa,
+  naoLidas,
   painelVisivel,
   aoAlternarPainel,
 }: {
   conversa: ConversaDetalhe
+  /** `nao_lidas` atual (ver `naoLidasAtuais`); `undefined` enquanto a conversa recarrega ao abrir. */
+  naoLidas: number | undefined
   /** Painel do lead à mostra (coluna expandida, ou gaveta aberta). */
   painelVisivel: boolean
   aoAlternarPainel: () => void
@@ -82,6 +100,8 @@ export function Chat({
   const conexao = mapaConexoes.get(novaPor ?? conversa.conexao_id)
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
   const foto = useFotoLead(conversa.lead.foto_path)
+  const etapa = useEtapasVisuais().get(conversa.lead.etapa_id ?? '')
+  const responsavel = useMapaMembros().get(conversa.responsavel_id ?? '')
   const desconectada = conexao && conexao.status !== 'conectado'
   // Bloqueia só quando o usuário deixa de enxergar a conversa (sem acesso total, sem ver_todas no número
   // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
@@ -104,10 +124,12 @@ export function Chat({
     }
   }
 
-  useMarcarComoLida(conversa)
+  useMarcarComoLida(conversa.id, naoLidas)
   const favoritas = useFavoritasFigurinhas(pode(eu, 'mensagens.ver'))
   const { mutate: alternarFavorita } = useAlternarFavorita()
   const abrirContato = useAbrirConversaContato(conversa.conexao_id)
+  // Volta para a lista com os filtros da URL.
+  const { search: busca } = useLocation()
   const caminhosFavoritos = useMemo(() => new Set((favoritas.data ?? []).map((f) => f.midia_path)), [favoritas.data])
   const figurinhas = useMemo<FigurinhasHistorico>(
     () => ({
@@ -124,19 +146,19 @@ export function Chat({
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-borda bg-superficie px-2 py-2 md:px-4">
         <Button asChild variant="fantasma" tamanho="icone" className="md:hidden">
-          <Link to="/mensagens" aria-label="Voltar para a lista">
+          <Link to={{ pathname: '/mensagens', search: busca }} aria-label="Voltar para a lista">
             <ArrowLeft />
           </Link>
         </Button>
         <button type="button" tabIndex={-1} aria-hidden onClick={aoAlternarPainel} className="shrink-0 rounded-full">
-          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-10" />
+          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-12 text-sm" />
         </button>
         <div className="min-w-0 flex-1">
           <div className="@container flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={aoAlternarPainel}
-              className="min-w-0 truncate rounded-ui text-left text-[15px] font-semibold pointer-coarse:-my-[11px] pointer-coarse:min-h-11"
+              className="min-w-0 truncate rounded-ui text-left text-base font-semibold pointer-coarse:-my-[11px] pointer-coarse:min-h-11"
               aria-label={`Dados de ${nome}`}
             >
               {nome}
@@ -150,6 +172,13 @@ export function Chat({
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-xs tabular-nums text-texto-3">{formatarTelefone(conversa.lead.telefone)}</span>
+            {etapa ? <ChipEtapa etapa={etapa} className="shrink-0 max-md:hidden" /> : null}
+            {responsavel ? (
+              <span className="flex min-w-0 shrink-0 items-center gap-1 text-xs text-texto-2" data-testid="responsavel-cabecalho">
+                <AvatarMembro membro={responsavel} className="size-5 text-[9px]" titulo={`Responsável: ${responsavel.nome}`} />
+                <span className="max-w-28 truncate max-lg:hidden">{responsavel.usuario_id === eu.usuarioId ? 'Você' : responsavel.nome}</span>
+              </span>
+            ) : null}
             <TagsCabecalho leadId={conversa.lead_id} />
           </div>
         </div>
@@ -199,6 +228,7 @@ export function Chat({
             nomeLead={nome}
             euId={eu.usuarioId}
             autor={{ nome, semente: conversa.lead_id, foto }}
+            naoLidas={naoLidas}
             figurinhas={figurinhas}
             aoAbrirContato={pode(eu, 'conversas.iniciar') ? (numero) => abrirContato.mutate({ numero }) : undefined}
           />
@@ -252,13 +282,13 @@ export function NovaConversa({
         aoEnviarTexto={(texto) =>
           iniciar.mutateAsync({
             conexaoId,
-            envio: { tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome },
+            envio: { tipo: 'texto', texto, assinatura: nomeAssinado(assinatura) },
           })
         }
         aoEnviarArquivo={(arquivo, tipo, legenda) =>
           iniciar.mutate({
             conexaoId,
-            envio: { tipo, arquivo, legenda, assinar: tipo === 'audio' ? false : assinatura.assinar, assinatura: assinatura.nome },
+            envio: { tipo, arquivo, legenda, assinatura: nomeAssinado(assinatura) },
           })
         }
       />
@@ -266,20 +296,32 @@ export function NovaConversa({
   )
 }
 
-function useMarcarComoLida(conversa: ConversaDetalhe) {
+/** Nome para a bolha otimista: só quando a regra da conta assina (a API decide de verdade). */
+function nomeAssinado(a: { ligado: boolean; nome: string | null }): string | null {
+  return a.ligado ? a.nome : null
+}
+
+/**
+ * Marca como lida ao abrir: com não lidas ou com menção não lida ao usuário (a API marca as duas).
+ * Espera a contagem atual (`naoLidas` definido): marcar antes zeraria o número que o separador ainda vai ler.
+ */
+function useMarcarComoLida(conversaId: string, naoLidas: number | undefined) {
   const marcar = useMarcarLida()
+  const mencionado = useConversasComMencao().has(conversaId)
+  const aoMarcarMencoes = useAoMarcarMencoesLidas()
   const ultimo = useRef<string | null>(null)
   const { mutate } = marcar
   useEffect(() => {
-    if (conversa.nao_lidas <= 0) {
+    if (naoLidas === undefined) return
+    if (naoLidas <= 0 && !mencionado) {
       ultimo.current = null
       return
     }
-    const chave = `${conversa.id}:${conversa.nao_lidas}`
+    const chave = `${conversaId}:${naoLidas}:${mencionado}`
     if (ultimo.current === chave) return
     ultimo.current = chave
-    mutate(conversa.id)
-  }, [conversa.id, conversa.nao_lidas, mutate])
+    mutate(conversaId, { onSuccess: () => aoMarcarMencoes(conversaId) })
+  }, [conversaId, naoLidas, mencionado, mutate, aoMarcarMencoes])
 }
 
 /** Favoritas da empresa e a estrela das bolhas de figurinha (só com `mensagens.enviar`). */
@@ -301,18 +343,24 @@ export function Historico({
   nomeLead,
   euId,
   autor,
+  naoLidas,
   figurinhas,
   aoAbrirContato,
 }: {
   conversaId: string
   bloqueada: boolean
-  /** `mensagens.enviar`: sem ela, nada de responder, reagir nem reenviar (a caixa vira um aviso). */
+  /** `mensagens.enviar`: sem ela, nada de responder, reagir nem reenviar (a caixa fica só com a nota interna). */
   podeEnviar: boolean
   leadId: string
   nomeLead: string
   euId: string
   /** Lead da conversa, para o player de áudio recebido. */
   autor?: AutorAudio
+  /**
+   * Não lidas ao abrir a conversa: o separador "N mensagens não lidas" fica antes da primeira delas.
+   * `undefined` = contagem ainda não confirmada pelo servidor; o separador espera.
+   */
+  naoLidas?: number
   /** Estrela das figurinhas (favoritas da empresa). */
   figurinhas?: FigurinhasHistorico
   /** "Abrir conversa" no cartão de contato (cargo com `conversas.iniciar`). */
@@ -328,6 +376,12 @@ export function Historico({
   const reagir = useReagir(conversaId)
   const membros = useMapaMembros()
   const { online } = useRede()
+  const notas = useNotas(conversaId)
+  useNotasTempoReal(conversaId)
+  const enviarNota = useEnviarNota(conversaId)
+  const [modoNota, setModoNota] = useState(false)
+  // Sem `mensagens.enviar` a caixa já abre no modo nota.
+  const mencionaveis = useMencionaveis(conversaId, euId, modoNota || !podeEnviar)
   // "Respondendo a": por conversa (o Historico é remontado ao trocar de conversa, e o estado some).
   const [respondendoA, setRespondendoA] = useState<string | null>(null)
   const [destacada, setDestacada] = useState<string | null>(null)
@@ -340,6 +394,25 @@ export function Historico({
   const ultimaId = mensagens[mensagens.length - 1]?.id
   const primeiraId = mensagens[0]?.id
 
+  // Separador de não lidas: guarda o primeiro número atual (a leitura zera `nao_lidas` logo em seguida) e só
+  // se fixa quando as mensagens terminam a busca da abertura. Com cache, as mensagens guardadas são de quando
+  // se saiu da conversa e o separador cairia no lugar errado. Depois de fixo, não se move com as que chegam.
+  const [naoLidasAoAbrir, setNaoLidasAoAbrir] = useState(naoLidas)
+  if (naoLidasAoAbrir === undefined && naoLidas !== undefined) setNaoLidasAoAbrir(naoLidas)
+  const mensagensAtuais = consulta.isFetchedAfterMount && !consulta.isFetching
+  const [naoLidasFixas, setNaoLidasFixas] = useState<{ id: string; quantidade: number } | null | undefined>(undefined)
+  if (naoLidasFixas === undefined && naoLidasAoAbrir !== undefined && mensagensAtuais && mensagens.length > 0)
+    setNaoLidasFixas(separadorNaoLidas(mensagens, naoLidasAoAbrir))
+  const idNaoLidas = naoLidasFixas?.id ?? null
+  // Notas internas intercaladas por horário; a nota quebra o bloco do autor (ver `montarLinhaDoTempo`).
+  const desde = consulta.hasNextPage ? (mensagens[0]?.criado_em ?? null) : null
+  const linha = useMemo(
+    () => montarLinhaDoTempo(mensagens, notas.data ?? [], { euId, idNaoLidas, desde }),
+    [mensagens, notas.data, euId, idNaoLidas, desde],
+  )
+  const ultimoItem = linha[linha.length - 1]
+  const ultimaChave = ultimoItem ? (ultimoItem.tipo === 'nota' ? `n:${ultimoItem.nota.id}` : ultimoItem.mensagem.id) : undefined
+
   // Mantém a posição ao carregar mensagens antigas; desce quando chega mensagem nova.
   useLayoutEffect(() => {
     const el = rolagem.current
@@ -350,7 +423,17 @@ export function Historico({
       return
     }
     if (pertoDoFim.current) el.scrollTop = el.scrollHeight
-  }, [primeiraId, ultimaId, mensagens.length])
+  }, [primeiraId, ultimaId, ultimaChave, mensagens.length])
+
+  // Na primeira carga com não lidas, rola até o separador em vez do fim.
+  useLayoutEffect(() => {
+    if (!idNaoLidas) return
+    const sep = rolagem.current?.querySelector<HTMLElement>('[data-separador-nao-lidas]')
+    if (!sep?.scrollIntoView) return
+    sep.scrollIntoView({ block: 'start' })
+    const el = rolagem.current!
+    pertoDoFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  }, [idNaoLidas])
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta
   const porId = useMemo(() => new Map(mensagens.map((m) => [m.id, m])), [mensagens])
@@ -466,7 +549,7 @@ export function Historico({
               <EstadoErro texto="Não foi possível carregar as mensagens." aoTentar={() => void consulta.refetch()} className="py-6" />
             </div>
           </div>
-        ) : mensagens.length === 0 ? (
+        ) : linha.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-xs text-texto-2 shadow-bolha">Sem mensagens nesta conversa.</span>
           </div>
@@ -479,27 +562,41 @@ export function Historico({
                 <span className="rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">Início da conversa</span>
               ) : null}
             </div>
-            {mensagens.map((m, i) => {
-              const anterior = mensagens[i - 1]
-              const novoDia = !anterior || chaveDia(anterior.criado_em) !== chaveDia(m.criado_em)
-              // Grupo = mesmo dia, mesmo lado e mesmo autor (atendente, automação ou celular).
-              const primeiraDoGrupo =
-                novoDia || anterior?.direcao !== m.direcao || chaveAutor(anterior, euId) !== chaveAutor(m, euId)
+            {linha.map((item) => {
+              if (item.tipo === 'nota') {
+                return (
+                  <Fragment key={`nota-${item.nota.id}`}>
+                    {item.novoDia ? <SeparadorDia data={item.nota.criado_em} /> : null}
+                    <BolhaNota nota={item.nota} membros={membros} />
+                  </Fragment>
+                )
+              }
+              const { mensagem: m, novoDia, posicao } = item
+              const ultima = ultimaDoGrupo(posicao)
+              const saida = m.direcao === 'saida'
+              const avatar = saida && ultima ? avatarAutor(m, contextoAutoria) : null
               return (
                 <Fragment key={m.id}>
-                  {novoDia ? (
-                    <div className="sticky top-1 z-10 my-2 flex justify-center" role="separator" aria-label={rotuloDia(m.criado_em)}>
-                      <span className="rounded-ui bg-chat-pilula px-3 py-1 text-xs font-medium text-texto-2 shadow-bolha">
-                        {rotuloDia(m.criado_em)}
+                  {novoDia ? <SeparadorDia data={m.criado_em} /> : null}
+                  {naoLidasFixas && m.id === naoLidasFixas.id ? (
+                    <div
+                      className="-mx-3 my-3 flex justify-center bg-chat-pilula/60 py-1 md:-mx-[6%]"
+                      role="separator"
+                      aria-label={rotuloNaoLidas(naoLidasFixas.quantidade)}
+                      data-separador-nao-lidas
+                    >
+                      <span className="rounded-full bg-superficie px-3 py-1 text-xs font-semibold text-primaria-texto shadow-bolha">
+                        {rotuloNaoLidas(naoLidasFixas.quantidade)}
                       </span>
                     </div>
                   ) : null}
                   <Bolha
                     mensagem={m}
                     aoReenviar={podeEnviar ? aoReenviar : undefined}
-                    primeiraDoGrupo={primeiraDoGrupo}
+                    posicao={posicao}
+                    avatar={saida ? (avatar ? <AvatarAutorBolha autor={avatar} membros={membros} /> : null) : undefined}
                     autor={autor}
-                    autoria={primeiraDoGrupo ? rotuloAutor(m, contextoAutoria) : null}
+                    autoria={saida && ultima ? rotuloAutor(m, contextoAutoria) : null}
                     reacoes={reacoes.get(m.id)}
                     aoReagir={bloqueada || !podeEnviar ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
                     aoResponder={bloqueada || !podeEnviar || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
@@ -513,49 +610,63 @@ export function Historico({
           </div>
         )}
       </div>
-      {podeEnviar ? (
-        <CaixaEnvio
-          desabilitado={Boolean(motivoBloqueio)}
-          motivoDesabilitado={motivoBloqueio}
-          assinatura={assinatura}
-          respondendo={respondendo}
-          aoCancelarResposta={() => setRespondendoA(null)}
-          aoEnviarTexto={(texto) =>
-            enviarEDescer(() =>
-              enviar({ tipo: 'texto', texto, assinar: assinatura.assinar, assinatura: assinatura.nome, ...citarNoEnvio() }),
+      <CaixaEnvio
+        desabilitado={Boolean(motivoBloqueio)}
+        motivoDesabilitado={motivoBloqueio}
+        assinatura={assinatura}
+        respondendo={respondendo}
+        aoCancelarResposta={() => setRespondendoA(null)}
+        aoEnviarTexto={(texto) =>
+          enviarEDescer(() =>
+            enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
+          )
+        }
+        aoEnviarArquivo={(arquivo, tipo, legenda) =>
+          enviarEDescer(() =>
+            enviar({
+              tipo,
+              arquivo,
+              legenda,
+              assinatura: nomeAssinado(assinatura),
+              ...citarNoEnvio(),
+            }),
+          )
+        }
+        aoAgendar={podeEnviar ? ({ texto, quando, anexo }) => criarAgendada.mutateAsync({ texto, quando, anexo }) : undefined}
+        aoEnviarFigurinha={
+          podeEnviar ? (f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() })) : undefined
+        }
+        nota={{
+          soNota: !podeEnviar,
+          mencionaveis,
+          aoMudarModo: setModoNota,
+          aoEnviar: (texto, mencoes) => {
+            pertoDoFim.current = true
+            const envio = enviarNota.mutateAsync({ texto, mencoes })
+            envio.then(
+              (r) => avisarIgnoradas(r.mencoesIgnoradas, membros),
+              (e: unknown) => avisarErro(e),
             )
-          }
-          aoEnviarArquivo={(arquivo, tipo, legenda) =>
-            enviarEDescer(() =>
-              enviar({
-                tipo,
-                arquivo,
-                legenda,
-                assinar: tipo === 'audio' ? false : assinatura.assinar,
-                assinatura: assinatura.nome,
-                ...citarNoEnvio(),
-              }),
-            )
-          }
-          aoAgendar={({ texto, quando, assinar, anexo }) => criarAgendada.mutateAsync({ texto, quando, assinar, anexo })}
-          aoEnviarFigurinha={(f) => enviarEDescer(() => enviar({ tipo: 'figurinha', ...f, ...citarNoEnvio() }))}
-        />
-      ) : (
-        <SemEnvio />
-      )}
+            return envio
+          },
+        }}
+      />
     </ProvedorCitacao>
   )
 }
 
-/** No lugar da caixa de envio, para cargo sem `mensagens.enviar`. */
-export function SemEnvio() {
+function SeparadorDia({ data }: { data: string }) {
   return (
-    <div
-      role="status"
-      className="flex min-h-14 shrink-0 items-center justify-center gap-2 border-t border-borda bg-superficie-2 px-4 pb-[env(safe-area-inset-bottom)] text-[13px] text-texto-3"
-    >
-      <Lock className="size-4 shrink-0" aria-hidden />
-      Seu cargo não permite responder.
+    <div className="sticky top-1 z-10 my-3 flex justify-center" role="separator" aria-label={rotuloDia(data)}>
+      <span className="rounded-full bg-chat-pilula px-3.5 py-1.5 text-xs font-semibold text-texto shadow-bolha">{rotuloDia(data)}</span>
     </div>
   )
+}
+
+/** Menção de quem não vê a conversa: a API ignora e devolve os ids. */
+function avisarIgnoradas(ids: readonly string[], membros: ReadonlyMap<string, { nome: string }>) {
+  for (const id of ids) {
+    const nome = membros.get(id)?.nome ?? 'Esse membro'
+    toast.warning(`${nome} não vê esta conversa e não foi avisado`)
+  }
 }

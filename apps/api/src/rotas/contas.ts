@@ -1,27 +1,75 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { permissoesDoMembro } from '../acesso.js';
 import { nomeNaAssinatura, perfilAssinatura } from '../assinatura.js';
-import { exigirAdmin, exigirMembro, membroDe } from '../auth.js';
+import { exigirAdmin, exigirMembro, membroDe, usuarioDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import { conflito, ErroApi, invalido, naoEncontrado } from '../erros.js';
 import { descreverErro } from '../log.js';
+import {
+  caminhoFotoMembro,
+  LIMITE_UPLOAD_FOTO,
+  MIMES_FOTO_UPLOAD,
+  recortarFotoMembro,
+  versaoArquivo,
+} from '../imagem.js';
+import { mimeAceito } from '../midia.js';
 import { CHAVES } from '../permissoes.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 
 /** Mesma resposta para "já tem cadastro" e "já é de outra conta", para não revelar quem usa o sistema. */
 const naoConvidavel = () => conflito('convite_recusado', 'Não foi possível convidar este e-mail.');
 
-const corpoPerfil = z.object({
-  /** null ou vazio: a assinatura usa o nome do membro. */
-  nomeAssinatura: z
-    .string()
-    .trim()
-    .max(60)
-    .refine((v) => !/[*\r\n]/.test(v), 'não pode ter asterisco nem quebra de linha')
-    .nullable(),
+export const BUCKET_AVATARES = 'avatares';
+const MIME_WEBP = 'image/webp';
+
+const corpoPerfil = z
+  .object({
+    /** Nome do membro (aparece na equipe, nas bolhas e na assinatura quando `nomeAssinatura` está vazio). */
+    nome: texto(120).optional(),
+    /** null ou vazio: a assinatura usa o nome do membro. */
+    nomeAssinatura: z
+      .string()
+      .trim()
+      .max(60)
+      .refine((v) => !/[*\r\n]/.test(v), 'não pode ter asterisco nem quebra de linha')
+      .nullable()
+      .optional(),
+  })
+  .refine((c) => c.nome !== undefined || c.nomeAssinatura !== undefined, { message: 'Informe nome ou nomeAssinatura.' });
+
+/** Recorte da foto em pixels da imagem orientada (como o navegador mostra), em JSON no campo `recorte`. */
+const esquemaRecorte = z.object({
+  x: z.number().min(0),
+  y: z.number().min(0),
+  largura: z.number().positive(),
+  altura: z.number().positive(),
 });
+const corpoFoto = z.object({
+  recorte: z.string().max(500).transform((v, ctx) => {
+    try {
+      return JSON.parse(v) as unknown;
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'recorte inválido' });
+      return z.NEVER;
+    }
+  }).pipe(esquemaRecorte),
+});
+
+const uploadFoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_UPLOAD_FOTO, files: 1 } });
+
+/** Multipart da foto com 413 próprio (5 MB). */
+function receberFoto(req: Request, res: Response, next: NextFunction) {
+  uploadFoto.single('arquivo')(req, res, (err?: unknown) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      next(new ErroApi(413, 'arquivo_grande', 'A imagem passa do limite de 5 MB.'));
+      return;
+    }
+    next(err);
+  });
+}
 
 const corpoConta = z.object({ assinaturaPadrao: z.boolean() });
 
@@ -71,44 +119,71 @@ export function rotasContas(deps: Deps): Router {
     res.json(await permissoesDoMembro(deps, membroDe(res)));
   });
 
-  /** Perfil do usuário: nome, assinatura e o padrão de assinatura da conta. */
+  /** Perfil do usuário: nome, foto, assinatura e a regra de assinatura da conta. */
   r.get('/eu/perfil', exigirMembro, async (_req, res) => {
-    const m = membroDe(res);
-    const p = await perfilAssinatura(deps, m.contaId, m.usuarioId);
-    res.json({
-      usuarioId: m.usuarioId,
-      contaId: m.contaId,
-      cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
-      nome: p.nome,
-      nomeAssinatura: p.nomeAssinatura,
-      assinatura: nomeNaAssinatura(p),
-      assinaturaPadrao: p.assinaturaPadrao,
-    });
+    res.json(await respostaPerfil(deps, membroDe(res)));
   });
 
+  /** Nome e/ou nome da assinatura do próprio membro. */
   r.patch('/eu/perfil', exigirMembro, async (req, res) => {
     const m = membroDe(res);
-    const { nomeAssinatura } = validar(corpoPerfil, req.body);
-    ok(
-      await deps.supabase
-        .from('membros')
-        .update({ nome_assinatura: nomeAssinatura || null })
-        .eq('conta_id', m.contaId)
-        .eq('usuario_id', m.usuarioId),
-    );
-    const p = await perfilAssinatura(deps, m.contaId, m.usuarioId);
-    res.json({
-      usuarioId: m.usuarioId,
-      contaId: m.contaId,
-      cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
-      nome: p.nome,
-      nomeAssinatura: p.nomeAssinatura,
-      assinatura: nomeNaAssinatura(p),
-      assinaturaPadrao: p.assinaturaPadrao,
-    });
+    const corpo = validar(corpoPerfil, req.body);
+    const mudancas: { nome?: string; nome_assinatura?: string | null } = {};
+    if (corpo.nome !== undefined) mudancas.nome = corpo.nome;
+    if (corpo.nomeAssinatura !== undefined) mudancas.nome_assinatura = corpo.nomeAssinatura || null;
+    ok(await deps.supabase.from('membros').update(mudancas).eq('conta_id', m.contaId).eq('usuario_id', m.usuarioId));
+    res.json(await respostaPerfil(deps, m));
   });
 
-  /** Configurações da conta (admin). Hoje: assinatura padrão dos envios. */
+  /**
+   * Foto do próprio membro: multipart `arquivo` (PNG, JPG ou WebP até 5 MB) e `recorte` (JSON com x, y, largura e
+   * altura em pixels da imagem orientada). Corta, gera WebP 256×256 e grava em
+   * `avatares/{conta}/avatares/{usuario}-{versao}.webp`; a foto anterior sai do bucket.
+   */
+  r.post('/eu/foto', exigirMembro, receberFoto, async (req, res) => {
+    const m = membroDe(res);
+    const arquivo = req.file;
+    if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie uma imagem.');
+    if (!MIMES_FOTO_UPLOAD.has(mimeAceito(arquivo.mimetype))) {
+      throw invalido('formato_invalido', 'Formato não aceito. Use PNG, JPG ou WebP.');
+    }
+    const { recorte } = validar(corpoFoto, req.body);
+    const foto = await recortarFotoMembro(arquivo.buffer, recorte);
+    const caminho = caminhoFotoMembro(m.contaId, m.usuarioId, versaoArquivo(foto));
+    const { error } = await deps.supabase.storage
+      .from(BUCKET_AVATARES)
+      .upload(caminho, foto, { contentType: MIME_WEBP, upsert: true });
+    if (error) throw new Error(`Falha no upload da foto: ${error.message}`);
+    const anterior = await trocarFoto(deps, m, caminho);
+    if (anterior && anterior !== caminho) await removerFoto(deps, anterior);
+    res.json(await respostaPerfil(deps, m));
+  });
+
+  /** Remove a foto do próprio membro (volta às iniciais). */
+  r.delete('/eu/foto', exigirMembro, async (_req, res) => {
+    const m = membroDe(res);
+    const anterior = await trocarFoto(deps, m, null);
+    if (anterior) await removerFoto(deps, anterior);
+    res.json(await respostaPerfil(deps, m));
+  });
+
+  /**
+   * Cancela a troca de e-mail pendente do próprio usuário (pedida pelo front com `auth.updateUser({ email })`):
+   * o link enviado ao endereço novo deixa de valer. 204 mesmo sem troca pendente.
+   * Atenção: o Auth não tem rota para isso, e `cancelar_troca_email` mexe direto no esquema interno do GoTrue
+   * (`auth.users.email_change*` e `auth.one_time_tokens`). Atualização do Supabase Auth pode mudar essas colunas:
+   * confira o teste da rota (perfil-conversas.test.ts) depois de subir a versão do Auth.
+   */
+  r.delete('/eu/email-pendente', exigirMembro, async (_req, res) => {
+    const u = usuarioDe(res);
+    ok(await deps.supabase.rpc('cancelar_troca_email', { p_usuario_id: u.id }));
+    res.status(204).end();
+  });
+
+  /**
+   * Configurações da conta, só para o cargo com acesso total (conferido aqui, no servidor). Hoje: a regra de
+   * assinatura (ligada, toda mensagem digitada por um atendente sai assinada).
+   */
   r.patch('/conta', exigirAdmin, async (req, res) => {
     const m = membroDe(res);
     const { assinaturaPadrao } = validar(corpoConta, req.body);
@@ -262,6 +337,57 @@ export function rotasContas(deps: Deps): Router {
   });
 
   return r;
+}
+
+/** Formato de `GET /api/eu/perfil` (também devolvido pelas rotas que mudam o perfil). */
+async function respostaPerfil(deps: Deps, m: Membro) {
+  const [p, fotoPath] = await Promise.all([perfilAssinatura(deps, m.contaId, m.usuarioId), fotoDoMembro(deps, m)]);
+  return {
+    usuarioId: m.usuarioId,
+    contaId: m.contaId,
+    cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
+    nome: p.nome,
+    nomeAssinatura: p.nomeAssinatura,
+    assinatura: nomeNaAssinatura(p),
+    assinaturaPadrao: p.assinaturaPadrao,
+    fotoPath,
+  };
+}
+
+/**
+ * `membros.foto_path`, em consulta própria: fora do caminho do envio (que usa `perfilAssinatura`). Se a API subir
+ * antes da migration que cria a coluna (42703), o perfil sai sem foto em vez de falhar.
+ */
+async function fotoDoMembro(deps: Deps, m: Membro): Promise<string | null> {
+  const r = await deps.supabase
+    .from('membros')
+    .select('foto_path')
+    .eq('conta_id', m.contaId)
+    .eq('usuario_id', m.usuarioId)
+    .maybeSingle();
+  if (r.error?.code === '42703') return null;
+  return talvez(r)?.foto_path ?? null;
+}
+
+/** Grava a foto nova (ou null) e devolve a anterior. */
+async function trocarFoto(deps: Deps, m: Membro, caminho: string | null): Promise<string | null> {
+  const atual = talvez(
+    await deps.supabase
+      .from('membros')
+      .select('foto_path')
+      .eq('conta_id', m.contaId)
+      .eq('usuario_id', m.usuarioId)
+      .maybeSingle(),
+  );
+  if (!atual) throw naoEncontrado('Membro não encontrado.');
+  ok(await deps.supabase.from('membros').update({ foto_path: caminho }).eq('conta_id', m.contaId).eq('usuario_id', m.usuarioId));
+  return atual.foto_path;
+}
+
+/** Remove um arquivo de foto; falha só vira aviso (o arquivo órfão não aparece em lugar nenhum). */
+async function removerFoto(deps: Deps, caminho: string): Promise<void> {
+  const { error } = await deps.supabase.storage.from(BUCKET_AVATARES).remove([caminho]);
+  if (error) deps.log.warn('falha ao remover a foto anterior do membro', descreverErro(error));
 }
 
 /** Escapa curingas do ILIKE para comparar o texto inteiro sem diferenciar maiúsculas. */

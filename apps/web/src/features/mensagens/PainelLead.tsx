@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { AlertTriangle, ArrowLeft, ChevronRight, Smartphone, X } from 'lucide-react'
-import { Avatar } from '@/components/ui/avatar'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatarTelefone } from '@/lib/formato'
@@ -93,7 +93,7 @@ function SecaoResponsavel({ conversa }: { conversa: ConversaDetalhe }) {
       <div className="flex items-center justify-between gap-2">
         {conversa.responsavel_id ? (
           <span className="flex min-w-0 items-center gap-2">
-            <Avatar nome={responsavel?.nome ?? '—'} semente={conversa.responsavel_id} className="size-7 text-[11px]" />
+            <AvatarMembro membro={responsavel} className="size-7 text-[11px]" />
             <span className="truncate text-sm font-medium">
               {responsavel ? (responsavel.usuario_id === eu.usuarioId ? `${responsavel.nome} (você)` : responsavel.nome) : '—'}
             </span>

@@ -352,7 +352,8 @@ describe('tipos de mensagem novos', () => {
     const { admin, contaId, webhook } = await cenario();
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
     const conversa = await conversaDe(contaId);
-    const enviada = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'preço é 10', assinar: true });
+    await amb.admin.from('contas').update({ assinatura_padrao: true }).eq('id', contaId);
+    const enviada = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'preço é 10' });
     expect(enviada.status).toBe(201);
     const assinatura = enviada.body.assinatura as string;
     expect(assinatura).toBeTruthy();

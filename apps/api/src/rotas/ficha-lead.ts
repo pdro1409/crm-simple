@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { leadVisivel } from '../acesso.js';
-import { exigir, membroDe, type Membro } from '../auth.js';
+import { carregarMembro, exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import { digitos, documentoValido, normalizarTelefoneExtra, tipoDocumento } from '../documento.js';
-import { ErroApi, erroDoBanco, naoEncontrado } from '../erros.js';
-import { idDe, validar } from '../validacao.js';
+import { ErroApi, erroDoBanco, invalido, naoEncontrado } from '../erros.js';
+import { esquemaUuid, idDe, validar } from '../validacao.js';
 
 export const UFS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
@@ -80,6 +80,9 @@ const corpoTelefoneParcial = z
 const corpoAnotacao = z
   .object({ texto: z.string().trim().min(1, 'Escreva a anotação.').max(5000, 'Até 5000 caracteres.') })
   .strict();
+
+/** Atendente principal do lead (null = sem atendente principal). */
+const corpoResponsavel = z.object({ usuarioId: esquemaUuid.nullable() }).strict();
 
 const corpoBuscaDocumento = z
   .object({
@@ -184,6 +187,30 @@ export function rotasFichaLead(deps: Deps): Router {
     }
     const atualizado = ok(
       await deps.supabase.from('leads').select('*').eq('id', lead.id).eq('conta_id', membro.contaId).single(),
+    );
+    res.json(atualizado);
+  });
+
+  /**
+   * Atendente principal do lead (`leads.editar`). Escolhido na ficha; precisa ser membro da mesma conta (a FK
+   * composta também garante). Depois de definido, só muda por aqui: envio, transferência e distribuição só o
+   * preenchem quando está vazio (trigger no banco).
+   */
+  r.patch('/leads/:id/responsavel', exigir('leads.editar'), async (req, res) => {
+    const membro = membroDe(res);
+    const lead = await leadVisivel(deps, membro, idDe(req));
+    const { usuarioId } = validar(corpoResponsavel, req.body);
+    if (usuarioId && !(await carregarMembro(deps, usuarioId, membro.contaId))) {
+      throw invalido('usuario_invalido', 'O atendente escolhido não é membro desta conta.');
+    }
+    const atualizado = ok(
+      await deps.supabase
+        .from('leads')
+        .update({ responsavel_id: usuarioId })
+        .eq('id', lead.id)
+        .eq('conta_id', membro.contaId)
+        .select('*')
+        .single(),
     );
     res.json(atualizado);
   });

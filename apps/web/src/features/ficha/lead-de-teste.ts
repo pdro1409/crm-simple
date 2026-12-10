@@ -23,6 +23,7 @@ export function leadDeTeste(extra: Partial<LeadDetalhe> = {}): LeadDetalhe {
     bairro: null,
     cidade: null,
     uf: null,
+    responsavel_id: null,
     lead_tags: [],
     ...extra,
   }

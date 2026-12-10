@@ -6,7 +6,7 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 ## Stack
 
 - Monorepo pnpm: `apps/api` (Node 22+ / Express / TypeScript → Heroku) e `apps/web` (React + Vite + TypeScript + Tailwind + shadcn/ui → Vercel).
-- Supabase: Postgres, Auth (e-mail e senha, convite), Realtime e Storage (buckets privados `midias` e `fotos-leads`).
+- Supabase: Postgres, Auth (e-mail e senha, convite), Realtime e Storage (buckets privados `midias`, `fotos-leads` e `avatares`).
 - WhatsApp: **Evolution API v2 do próprio cliente**. O CRM não hospeda a Evolution.
 
 ## Decisões
@@ -68,7 +68,7 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 - **Atendente** vê uma conversa se é o responsável, **ou** se tem a linha da conexão e (a conversa está sem responsável **ou** a linha tem `ver_todas`).
 - Lead visível = admin, ou ao menos uma conversa do lead visível.
 - Funções: `pode_ver_conversa(conversa_id)` e `pode_ver_lead(lead_id)`. Valem para `conversas`, `mensagens`, `leads`, `lead_movimentos`, `lead_tags` e os storages `midias` e `fotos-leads`. A API espelha a regra em `src/acesso.ts` (`podeVerConversa`, `podeIniciar`, `podeTransferir`).
-- Responder uma conversa sem responsável torna quem respondeu o responsável. Assumir: qualquer um que vê a conversa sem responsável. Transferir: admin, o responsável atual ou quem tem `transferir` na conexão; o destino precisa ter a linha da conexão ou ser admin.
+- Responder uma conversa sem responsável torna quem respondeu o responsável (e o atendente principal do lead, se ele não tem um). Assumir: qualquer um que vê a conversa sem responsável. Transferir: admin, o responsável atual ou quem tem `transferir` na conexão; o destino precisa ter a linha da conexão ou ser admin.
 - **Iniciar conversa** por outro número: `POST /api/leads/:id/conversas` exige o lead visível, `podeIniciar` (admin ou `iniciar_conversa`) e a conexão `conectado`. Chama `iniciar_conversa` (SQL, só service role; mesma ordem de travas; idempotente; cria com `responsavel_id` = quem iniciou). A primeira mensagem vai depois pela rota normal de envio. No chat, o seletor de número lista: a conversa do lead em cada número (se visível); números sem conversa onde o usuário pode iniciar e que estão conectados; os desconectados aparecem desabilitados com o motivo; números sem permissão não aparecem.
 
 ### Mensagens
@@ -87,7 +87,7 @@ Primeiras telas: **Conexão**, **Mensagens (inbox)** e **Funil**, mais **tags** 
 ### Assinatura do atendente
 Migration `20261209082402_envio_avancado.sql`.
 - `contas.assinatura_padrao` (padrão `false`, o cargo com acesso total muda em `PATCH /api/conta`) e `membros.nome_assinatura` (opcional, até 60 caracteres, sem `*` nem quebra de linha; vazio = `membros.nome`). Os dois são legíveis pela RLS (o membro lê a própria conta e os membros dela) e vêm juntos em `GET /api/eu/perfil`.
-- Cada envio (`/mensagens`, `/midia`, agendada) leva `assinar` opcional; ausente vale `assinatura_padrao`.
+- **Regra da conta** (2026-12-09): `assinatura_padrao` ligada, todo texto e legenda digitados pelo atendente (envio, resposta, reenvio, agendada) saem assinados; desligada, nenhum. Não há escolha por mensagem: a API ignora `assinar` vindo do cliente (o zod descarta o campo em `/mensagens`, `/midia` e na criação da agendada; no `PATCH` da agendada é aceito e ignorado). A agendada usa a regra da hora do envio (`mensagens_agendadas.assinar` fica só como registro da regra na criação). Automação, fora do horário, áudio e figurinha nunca assinam.
 - Assinado, o WhatsApp recebe `*{nome}:*\n{texto}`. Em imagem, vídeo e documento o prefixo vai na legenda (legenda vazia fica só `*{nome}:*`). Áudio nunca assina.
 - `mensagens.texto` guarda o texto **sem** o prefixo; o nome vai em `mensagens.assinatura` (o chat mostra na bolha). A assinatura é aplicada no despacho (`envio.ts`), então o reenvio repete o mesmo prefixo.
 - Eco `fromMe` (que chega com o prefixo): quando o envio ficou pendente sem `externo_id`, `registrar_mensagem_recebida` concilia pelo texto: pendente sem assinatura casa com o texto puro; pendente assinada só casa com `texto_assinado(assinatura, texto)` (o CRM sempre envia o prefixo, então eco sem prefixo ou com outro nome é mensagem do celular). Nos outros casos o eco casa pelo `externo_id`, como antes.
@@ -131,12 +131,34 @@ Migrations `20261209113945_fora_horario_enum.sql` (origem `fora_horario` em `men
 - No chat, a bolha leva o rótulo "⏰ Fora do horário" no lugar do nome do atendente.
 
 ### Foto do lead
+- **2026-12-09** (migration `20261209214703_perfil_conversas_storage.sql`): cópia em `{conta_id}/leads/{lead_id}.webp`, reduzida com sharp para 256×256 WebP (8 MP no máximo, mesma vaga de conversão da figurinha); o `.jpg` antigo sai do bucket na próxima busca e continua legível até lá (a policy aceita os dois formatos, sempre por `pode_ver_lead`). Busca no máximo 1 vez a cada **24 h** por lead. Download só de `https` em `*.whatsapp.net` (o `.fbcdn.net` saiu). Imagem ilegível é falha permanente. O que segue abaixo vale com essas trocas.
 - Colunas `leads.foto_path` (null = sem foto) e `leads.foto_atualizada_em` (última busca, com ou sem foto; null = nunca buscou). Migration `20261208150000_foto_lead.sql`. Entram no Realtime com `leads`.
 - Bucket privado `fotos-leads` (2 MB; jpeg, png, webp), caminho `{conta_id}/{lead_id}.jpg` (extensão fixa; o mime real vai no objeto). Leitura: `authenticated` da conta com `pode_ver_lead(lead_id do nome do arquivo)`. O front usa `createSignedUrl('fotos-leads', foto_path)`.
 - Busca: `POST /chat/fetchProfilePictureUrl/{instancia}` com `{ number }`; `profilePictureUrl` nulo ou ausente = sem foto (ou privacidade). Sem foto: `foto_path = null`, o arquivo antigo sai do bucket e `foto_atualizada_em = now()`, para não tentar a cada mensagem.
 - Download: só `https`, porta padrão, host terminando em `.whatsapp.net` ou `.fbcdn.net`; mesma defesa de SSRF da URL da Evolution (DNS validado, IP fixo, sem redirect), teto de 2 MB e content-type jpeg/png/webp. Upload com `upsert`.
 - Quando: no webhook, em segundo plano, para mensagem do lead (não `fromMe`, não repetida) se o lead acabou de ser criado ou `foto_atualizada_em` é nula ou tem mais de 7 dias. Uma busca por lead de cada vez no processo (webhook e botão compartilham). Falha vira `warn` (sem URL nem token). Falha **permanente** (host fora da lista ou IP bloqueado, content-type inválido, tamanho excedido) grava `foto_atualizada_em = now()` com `foto_path` inalterado, para não tentar a cada mensagem. Falha passageira (rede, DNS, 5xx, timeout) não grava e tenta de novo na próxima mensagem.
 - Botão "atualizar foto": `POST /api/leads/:id/foto/atualizar`, pela conexão da conversa mais recente do lead.
+
+### Perfil do atendente (foto, nome, e-mail)
+Migrations `20261209214702_perfil_conversas.sql` e `20261209214703_perfil_conversas_storage.sql`.
+- **Nome**: `PATCH /api/eu/perfil { nome }` grava `membros.nome` (1 a 120 caracteres).
+- **Foto**: `POST /api/eu/foto` (multipart `arquivo` PNG, JPG ou WebP até 5 MB e `recorte` JSON `{ x, y, largura, altura }` em pixels da imagem já orientada). O servidor confere o recorte (arredonda, tolera 1 px), corta com sharp (`autoOrient` → `extract` → 256×256 `cover` → WebP), sobe em `avatares/{conta_id}/avatares/{usuario_id}-{sha256[0:12]}.webp` (a versão no nome troca a URL; a foto anterior sai do bucket) e grava `membros.foto_path` (check de formato e de conta/usuário no banco). `DELETE /api/eu/foto` remove. Bucket `avatares` privado (512 KB, só `image/webp`); leitura por qualquer membro da conta (`storage.foldername` = `{minha_conta()}/avatares`), escrita só pela API. Sem foto, o front mostra as iniciais (`AvatarMembro`).
+- **E-mail**: troca pelo Auth do próprio usuário no front (`supabase.auth.updateUser({ email }, { emailRedirectTo })`): é o único caminho em que o GoTrue manda a confirmação e mantém o login com o e-mail antigo até o clique (o `updateUserById` do Admin troca na hora, sem confirmação). Com "Secure email change" (`double_confirm_changes`, ligado no `config.jsonc`), o link vai aos dois endereços. Reenviar = chamar `updateUser` de novo com o mesmo e-mail (o Auth aplica o próprio limite). Cancelar: `DELETE /api/eu/email-pendente` → RPC `cancelar_troca_email(usuario)` (security definer, só `service_role`) limpa `email_change*` e os tokens em `auth.one_time_tokens`. Confirmada a troca, o trigger `membros_email_sincronizado` (after update of email em `auth.users`) copia o e-mail em minúsculas para `membros.email`. O front só mexe no próprio usuário do Auth; tabelas continuam só pela API.
+
+### Lista e chat mais visuais
+- `conversa_previas.tipo` (tipo da mensagem mais recente, por trigger `conversa_previas_tipo` a cada mudança de `previa`; backfill na migration): a lista mostra o ícone do tipo e tira o emoji inicial da prévia.
+- Lista: foto do lead, mini-avatar do responsável (`membros.foto_path`), chip da etapa (`leads.etapa_id`, cor pela posição no funil) e até 2 tags. Cabeçalho do chat: foto maior, chip da etapa e responsável com foto.
+- Bolhas em blocos do mesmo autor (dia, lado, autor), foto de 28 px e nome na meta da última enviada do bloco; separador "N mensagens não lidas" fixado ao abrir (com o `nao_lidas` de antes da leitura) e rolagem até ele. Funções puras em `apps/web/src/features/mensagens/agrupamento.ts`.
+
+### Responsável automático, atendente principal, nota interna e filtros
+Migration `20261209214704_responsavel_notas_filtros.sql`.
+- **Responsável da conversa**: sem mudança de regra. `registrar_mensagem_enviada` (versão de `20261209082402_envio_avancado.sql`, a única) só atribui com `origem = 'crm'` e só quando está vazio (`coalesce`): texto, mídia, figurinha, citação e agendada (no envio, como quem agendou) passam por ela. Automação, resposta fora do horário (`registrar_resposta_fora_horario`) e eco do celular (`registrar_mensagem_recebida` com `fromMe`) nunca atribuem. Depois, só troca por transferência, assumir ou nó de automação.
+- **Atendente principal do lead** (`leads.responsavel_id`, FK composta para `membros` com `on delete set null`: ex-membro vira "sem atendente principal"). O trigger `conversas_lead_responsavel` (depois de insert ou update de `conversas.responsavel_id`) copia o responsável para o lead quando o lead não tem um: vale para envio, assumir, transferência, rodízio e `definir_responsavel`. Assumir e transferir passam a usar `atribuir_responsavel_conversa` (SQL, só service role), que trava advisory → lead → conversa como os outros caminhos: com o update direto, a trava do lead pelo trigger vinha depois da conversa e podia dar deadlock com o webhook. Depois disso só muda pela ficha: `PATCH /api/leads/:id/responsavel` (`leads.editar`, membro da mesma conta ou `null`). Backfill: `preencher_responsavel_dos_leads()` (responsável da conversa mais recente que tem um). Aparece na ficha (seletor com foto), no card do funil (avatar do rodapé) e na dica do mini-avatar da lista quando difere do responsável da conversa. Leads já estão no Realtime.
+- **Nota interna**: tabela própria `notas_internas` (não é um tipo em `mensagens`). Motivo: tudo que lê `mensagens` (prévia e tipo por trigger, `nao_lidas`, `ultima_mensagem_em`, gatilhos de automação, fora do horário, eco/reconciliação do webhook, reenviar, som) continuaria a enxergar a nota e precisaria de exceção em cada ponto. Separada, a nota não mexe em nada disso e nunca chega à Evolution. Texto até 4000, `mencoes uuid[]`. Escrita só por `POST /api/conversas/:id/notas` (`registrar_nota_interna`, service role). Leitura (RLS): mesma regra de `mensagens` (conversa visível e `mensagens.ver`). No Realtime.
+- **Menções**: `nota_mencoes` (uma linha por mencionado, `lida_em`). Só entra quem vê a conversa (`membro_ve_conversa`, mesma regra de `pode_ver_conversa` para um usuário qualquer, mais `mensagens.ver`); os outros são ignorados e voltam em `mencoesIgnoradas` (o front avisa). O autor não recebe alerta de si mesmo. Cada um lê só as próprias menções (RLS) → sino e "@" na lista, por usuário; `nao_lidas` da conversa não muda. `POST /api/conversas/:id/lida` também marca como lidas as menções do usuário naquela conversa. `GET /api/conversas/:id/mencionaveis` lista quem pode ser mencionado.
+- **Filtros da lista**: `conversa_previas.aguardando_resposta` (pelo mesmo trigger do `tipo`, função `conversa_aguardando_resposta`; sem índice: a lista chega à prévia pela PK e o índice tiraria o update HOT da prévia) para "Aguardando resposta" (`true`) e "Respondidas" (`false`). `true` = existe mensagem do lead depois da última mensagem de pessoa; `false` = houve mensagem de pessoa e o lead não escreveu depois; `null` = nenhum dos dois (sem mensagens, ou só saídas automáticas sem mensagem do lead), fora dos dois filtros. Os outros filtros usam colunas que já existiam (`responsavel_id`, `leads.etapa_id`, `nao_lidas`, `ultima_mensagem_em`, `conexao_id`, `lead_tags`). Estado na URL.
+- **Decisão (2026-12-09): só resposta de pessoa tira a conversa de "Aguardando resposta".** Conta como resposta só a mensagem de pessoa: `origem` `crm` ou `celular`. Automação (`automacao`) e fora do horário (`fora_horario`) não contam. Exemplo: o lead escreve, sai a resposta fora do horário e a conversa continua em "Aguardando resposta". Substitui a regra anterior ("a última mensagem é do lead", com qualquer saída contando como resposta). Pedido da pessoa.
+- **Decisão (2026-12-09): quem tem `mensagens.ver` sem `mensagens.enviar` escreve nota interna.** A caixa abre direto no modo nota, sem a opção "Mensagem", com o placeholder da nota e o aviso "Seu cargo não envia mensagens ao cliente; você pode escrever notas internas." acima dela, no lugar da faixa "Seu cargo não permite responder.". Continua sem responder, reagir, reenviar, agendar nem favoritar figurinha. A API já aceitava (`POST /api/conversas/:id/notas` exige só `mensagens.ver` e a conversa visível). Pedido da pessoa.
 
 ### Dados do lead (ficha)
 Migration `20261209082403_dados_lead.sql`.
@@ -211,26 +233,32 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | POST | `/api/conexoes/:id/sincronizar` | admin | consulta o estado e atualiza `status` |
 | PUT | `/api/conexoes/:id/usuarios` | admin | `{ usuarios: [{ usuarioId, verTodas, iniciarConversa, transferir }] }` substitui as linhas da conexão. O formato antigo `{ usuarioIds: [] }` continua aceito (perfil Atendente). |
 | POST | `/webhooks/evolution/:conexaoId` (token no header `x-webhook-token` ou em `?token=`) | Evolution | eventos `messages.upsert`, `messages.update`, `connection.update`; 200 depois de gravar, 500 se falhar |
-| GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, cargo: { id, nome, acessoTotal }, nome, nomeAssinatura, assinatura, assinaturaPadrao }` (`assinatura` = nome efetivo) |
-| PATCH | `/api/eu/perfil` | membro | `{ nomeAssinatura: string \| null }` (vazio/null = usa o nome; 422 com `*` ou quebra de linha; até 60) → mesmo formato do GET |
-| PATCH | `/api/conta` | acesso total | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
-| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, assinar?, respondeA? }`. 422 `citacao_invalida` se a citada não é da conversa ou não tem `externo_id` |
-| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `assinar?` (`'true'`/`'false'`), `respondeA?`. 422 `citacao_invalida` como acima |
+| GET | `/api/eu/perfil` | membro | `{ usuarioId, contaId, cargo: { id, nome, acessoTotal }, nome, nomeAssinatura, assinatura, assinaturaPadrao, fotoPath }` (`assinatura` = nome efetivo) |
+| PATCH | `/api/eu/perfil` | membro | `{ nome?, nomeAssinatura? }` (ao menos um; `nome` 1 a 120; `nomeAssinatura` vazio/null = usa o nome, 422 com `*` ou quebra de linha, até 60) → mesmo formato do GET |
+| POST | `/api/eu/foto` | membro | multipart `arquivo` (PNG, JPG, WebP; 413 acima de 5 MB; 422 `formato_invalido`) e `recorte` (JSON; 422 `recorte_invalido`) → perfil |
+| DELETE | `/api/eu/foto` | membro | remove a foto → perfil |
+| DELETE | `/api/eu/email-pendente` | membro | cancela a troca de e-mail pendente no Auth → 204 |
+| PATCH | `/api/conta` | acesso total (conferido no servidor; 403 para os outros) | `{ assinaturaPadrao: boolean }` → `{ id, nome, assinaturaPadrao }` |
+| POST | `/api/conversas/:id/mensagens` | quem vê | `{ texto, respondeA? }` (`assinar` do cliente é ignorado: vale a regra da conta). 422 `citacao_invalida` se a citada não é da conversa ou não tem `externo_id` |
+| POST | `/api/conversas/:id/midia` | quem vê | multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `respondeA?` (`assinar` ignorado). 422 `citacao_invalida` como acima |
 | POST | `/api/conversas/:id/figurinha` | `mensagens.enviar` e vê a conversa | multipart `arquivo` (PNG/JPG/WebP até 5 MB) ou JSON `{ midiaPath }` (recente ou favorita da conta), `respondeA?` → a mensagem, como `/midia` (201). 413 acima de 5 MB, 422 `formato_invalido` / `imagem_grande` / `figurinha_grande`, 404 caminho de outra conta |
 | POST | `/api/figurinhas/favoritas` | `mensagens.enviar` e vê a conversa da mensagem | `{ mensagemId }` (figurinha) → a linha da favorita (201; repetida não duplica; 422 `mensagem_sem_figurinha`) |
 | DELETE | `/api/figurinhas/favoritas` | `mensagens.enviar` | `{ midiaPath }` → 204 (404 se não existe). Apaga a linha e o arquivo |
 | POST | `/api/mensagens/:id/reacao` | `mensagens.enviar` e vê a conversa | `{ emoji }` (`''` remove) → `{ reacao }` (linha de `mensagem_reacoes` ou `null`). 404 sem ver, 409 `mensagem_sem_id` sem `externo_id`, 422 se não é emoji, 502 se a Evolution falhar |
-| POST | `/api/conversas/:id/agendadas` | `mensagens.enviar` e vê a conversa | JSON `{ texto, agendadaPara, assinar? }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
-| PATCH | `/api/agendadas/:id` | `mensagens.enviar`, só o autor | `{ texto?, agendadaPara?, assinar? }` → a linha. 403 `agendada_de_outro` (inclusive acesso total), 404 sem ver, 409 `agendada_nao_pendente` |
+| POST | `/api/conversas/:id/agendadas` | `mensagens.enviar` e vê a conversa | JSON `{ texto, agendadaPara }` ou multipart `arquivo`, `tipo` (`imagem` \| `video` \| `documento` \| `audio`), `legenda?`, `agendadaPara`, `assinar?` → 201 com a linha. 422 `horario_no_passado`, `horario_distante`, `arquivo_ausente`, `formato_invalido` |
+| PATCH | `/api/agendadas/:id` | `mensagens.enviar`, só o autor | `{ texto?, agendadaPara? }` → a linha (`assinar` aceito e ignorado). 403 `agendada_de_outro` (inclusive acesso total), 404 sem ver, 409 `agendada_nao_pendente` |
 | DELETE | `/api/agendadas/:id` | `mensagens.enviar`, autor ou acesso total | cancela (`status = 'cancelada'`) e remove a mídia → a linha. 403/404/409 como acima |
 | POST | `/api/agendadas/:id/enviar-agora` | `mensagens.enviar`, autor ou acesso total | envia já, como quem agendou → `{ agendada, mensagem }`. 403/404/409 como acima |
 | POST | `/api/mensagens/:id/reenviar` | quem vê | `origem` `crm`, `automacao` ou `fora_horario` e `falhou`, ou `pendente` há mais de 2 min; senão 409. `fora_horario` fora do período fechado em que foi registrada: 409 `resposta_fora_horario_expirada` |
 | GET | `/api/resposta-fora-horario` | `automacoes.ver` ou `automacoes.editar` | `{ ativo, mensagem, atualizadoEm }` (`atualizadoEm: null` = nunca salva: desligada, texto padrão) |
 | PUT | `/api/resposta-fora-horario` | `automacoes.editar` | `{ ativo: boolean, mensagem }` (1–1000 depois do trim; 422 fora disso) → mesmo formato do GET |
-| POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` |
+| POST | `/api/conversas/:id/lida` | quem vê | zera `nao_lidas` e marca como lidas as menções do usuário na conversa |
+| POST | `/api/conversas/:id/notas` | `mensagens.ver` e vê a conversa | `{ texto (1–4000), mencoes?: uuid[] (até 50) }` → 201 `{ nota, mencoesIgnoradas }` (quem não vê a conversa é ignorado). Não vai ao WhatsApp |
+| GET | `/api/conversas/:id/mencionaveis` | `mensagens.ver` e vê a conversa | `{ usuarioIds }`: membros que veem a conversa |
 | POST | `/api/conversas/:id/assumir` | quem vê | só se não tem responsável |
 | POST | `/api/conversas/:id/transferir` | admin, responsável ou `transferir` na conexão (403 sem) | `{ usuarioId }` (o destino precisa ter acesso à conexão, ou ser admin) |
 | PATCH | `/api/leads/:id` | `leads.editar` e vê o lead | campos parciais `{ nome?, email?, aniversario?: { dia, mes, ano? } \| null, documento?, empresa?, cep?, logradouro?, numero?, complemento?, bairro?, cidade?, uf? }` (`""` ou `null` apaga) → o lead sem `documento`. 422 com campo inválido (CPF/CNPJ sem dígito verificador, data inexistente, UF), 409 `documento_duplicado` (com `leadId` só se o membro vê o lead que já tem o número). Com `documento` no corpo, entra no limite de 30/min |
+| PATCH | `/api/leads/:id/responsavel` | `leads.editar` e vê o lead | `{ usuarioId: uuid \| null }` → o lead. 422 `usuario_invalido` se não é membro da conta |
 | POST | `/api/leads/:id/documento/revelar` | `leads.editar` e vê o lead | → `{ documento }` (só dígitos) e evento "revelou o CPF". 404 sem documento |
 | POST | `/api/leads/busca-documento` | `mensagens.ver`, `funil.ver` ou `leads.ver` | `{ documento }` (11 ou 14 dígitos) → `{ leadId }` (`null` se não existe ou não é visível). Achou: evento "buscou pelo CPF" |
 | POST | `/api/leads/:id/telefones` | `leads.editar` e vê o lead | `{ numero, rotulo? }` → 201 com a linha. 409 se o número já está na ficha |
@@ -264,7 +292,7 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `/api/*` com resposta 401 | 300/min | IP (antes da autenticação) |
 | `POST /api/convites` e `POST /api/convites/:usuarioId/reenviar` | 20/hora (somados) | conta |
 | `POST`/`PATCH /api/conexoes` | 20/hora | conta |
-| `POST /api/conversas/:id/midia`, `/figurinha` e `/api/automacoes/midia` | 60/min (somados) | usuário |
+| `POST /api/conversas/:id/midia`, `/figurinha`, `/api/automacoes/midia` e `/api/eu/foto` | 60/min (somados) | usuário |
 | `POST`/`DELETE /api/figurinhas/favoritas` | 30/min | usuário |
 | `POST /api/leads/:id/foto/atualizar` | 10/min | usuário |
 | `POST /api/leads/:id/conversas` | 30/min | usuário |
@@ -272,6 +300,7 @@ Todas as rotas `/api/*` exigem `Authorization: Bearer <jwt do Supabase>`. Erros:
 | `POST /api/conversas/:id/agendadas` e `POST /api/agendadas/:id/enviar-agora` | 30/min (somados) | usuário |
 | `POST /api/leads/:id/documento/revelar` e `PATCH /api/leads/:id` com documento | 30/min (somados) | usuário |
 | `POST /api/leads/busca-documento` | 30/min (contador próprio) | usuário |
+| `POST /api/conversas/:id/notas` | 30/min | usuário |
 
 Passou do limite: 429 `muitas_requisicoes`. O contador é por processo; com mais de um dyno, o limite efetivo multiplica.
 

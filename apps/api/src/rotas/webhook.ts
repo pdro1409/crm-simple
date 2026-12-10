@@ -277,7 +277,7 @@ function agendarRespostaForaHorario(deps: Deps, conexao: Conexao, conversaId: st
 }
 
 /**
- * Agenda a busca da foto de perfil quando o lead acabou de ser criado ou a foto venceu (7 dias).
+ * Agenda a busca da foto de perfil quando o lead acabou de ser criado ou a última busca passou de 24 h (com ou sem foto).
  * Nunca atrasa a resposta além de uma leitura; falha da busca só vira warn.
  */
 async function talvezBuscarFoto(

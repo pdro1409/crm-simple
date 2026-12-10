@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import sharp from 'sharp';
 import request from 'supertest';
 import { inject } from 'vitest';
 import { criarApp, montarDeps, type DepsApp } from '../src/app.js';
@@ -118,14 +119,16 @@ export class ProvedorFake implements ProvedorWhatsApp {
   }
 }
 
-/** Bytes de um JPEG mínimo (só o cabeçalho importa para os testes). */
-export const JPEG_FALSO = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+/** JPEG de verdade (64×48), porque a foto passa pelo sharp antes de subir. */
+export const JPEG_TESTE = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#3366cc' } })
+  .jpeg()
+  .toBuffer();
 
 /** fetch falso do CDN da foto: registra as URLs e devolve a imagem configurada. */
 export class CdnFotoFake {
   urls: string[] = [];
   contentType = 'image/jpeg';
-  corpo: Buffer = JPEG_FALSO;
+  corpo: Buffer = JPEG_TESTE;
   status = 200;
   fetch: FetchEvolution = async (url) => {
     this.urls.push(url);
@@ -324,6 +327,8 @@ export class Ambiente {
       const { data: fotos } = await this.admin.from('leads').select('foto_path').eq('conta_id', contaId);
       const caminhosFotos = (fotos ?? []).map((f) => f.foto_path).filter((p): p is string => !!p);
       if (caminhosFotos.length > 0) await this.admin.storage.from('fotos-leads').remove(caminhosFotos);
+      const { data: avatares } = await this.admin.storage.from('avatares').list(`${contaId}/avatares`);
+      if (avatares?.length) await this.admin.storage.from('avatares').remove(avatares.map((a) => `${contaId}/avatares/${a.name}`));
       const { data: favoritas } = await this.admin.storage.from('midias').list(`${contaId}/figurinhas`);
       if (favoritas?.length) await this.admin.storage.from('midias').remove(favoritas.map((a) => `${contaId}/figurinhas/${a.name}`));
       const { data: doFluxo } = await this.admin.storage.from('midias').list(`${contaId}/automacoes`);

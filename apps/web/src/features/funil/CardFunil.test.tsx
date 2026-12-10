@@ -171,10 +171,26 @@ describe('CardFunil · conteúdo', () => {
     expect(document.querySelector('[data-bandeira]')).toBeNull()
   })
 
-  it('com responsável: nome do atendente', () => {
-    montar({}, { ...base, conversas: [conversa({ responsavel_id: 'u9' })] })
-    expect(screen.getByText('Bruno Lima')).toBeInTheDocument()
+  it('com atendente principal: foto e nome do principal', () => {
+    montar({}, { ...base, responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u9' })] })
+    const linha = screen.getByTestId('atendente-principal-card')
+    expect(within(linha).getByText('Bruno Lima')).toBeInTheDocument()
+    expect(linha).toHaveAttribute('title', 'Atendente principal: Bruno Lima')
     expect(screen.queryByText('Sem atendente')).not.toBeInTheDocument()
+  })
+
+  it('conversa com outra pessoa: a dica cita as duas', () => {
+    montar({}, { ...base, responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u7' })] })
+    expect(screen.getByTestId('atendente-principal-card')).toHaveAttribute(
+      'title',
+      'Atendente principal: Bruno Lima · Conversa com Ex-membro',
+    )
+  })
+
+  it('a linha mostra o principal, não o responsável da conversa', () => {
+    montar({ podeTransferir: () => false }, { ...base, conversas: [conversa({ responsavel_id: 'u9' })] })
+    expect(screen.queryByText('Bruno Lima')).not.toBeInTheDocument()
+    expect(screen.getByText('Sem atendente')).toHaveAttribute('title', 'Sem atendente principal · Conversa com Bruno Lima')
   })
 })
 

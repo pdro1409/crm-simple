@@ -9,61 +9,27 @@ import { corpoEnvio, type MensagemVista } from './hooks-mensagens'
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 describe('corpoEnvio', () => {
-  it('texto leva assinar no JSON; sem escolha, fica de fora (padrão da conta)', () => {
-    expect(corpoEnvio({ tipo: 'texto', texto: 'Oi', assinar: true })).toEqual({
-      caminho: 'mensagens',
-      corpo: { texto: 'Oi', assinar: true },
-    })
-    expect(corpoEnvio({ tipo: 'texto', texto: 'Oi' }).corpo).toEqual({ texto: 'Oi' })
-  })
-
-  it('mídia leva assinar como "true"/"false" no multipart; áudio sempre "false"', () => {
+  it('não manda `assinar`: a API segue a regra da conta', () => {
+    expect(corpoEnvio({ tipo: 'texto', texto: 'Oi', assinatura: 'Pedro' })).toEqual({ caminho: 'mensagens', corpo: { texto: 'Oi' } })
     const arquivo = new File(['x'], 'a.png', { type: 'image/png' })
-    const img = corpoEnvio({ tipo: 'imagem', arquivo, legenda: 'oi', assinar: true }).corpo as FormData
-    expect(img.get('assinar')).toBe('true')
+    const img = corpoEnvio({ tipo: 'imagem', arquivo, legenda: 'oi', assinatura: 'Pedro' }).corpo as FormData
+    expect(img.has('assinar')).toBe(false)
     expect(img.get('legenda')).toBe('oi')
-    const audio = corpoEnvio({ tipo: 'audio', arquivo, assinar: true }).corpo as FormData
-    expect(audio.get('assinar')).toBe('false')
   })
 })
 
-function Caixa({ assinatura, aoEnviarTexto = vi.fn() }: { assinatura: AssinaturaCaixa; aoEnviarTexto?: () => void }) {
-  return (
-    <TooltipProvider>
-      <CaixaEnvio aoEnviarTexto={aoEnviarTexto} aoEnviarArquivo={vi.fn()} assinatura={assinatura} />
-    </TooltipProvider>
-  )
-}
-
-describe('botão de assinar', () => {
-  it('perfil carregando: desabilitado, com a dica "Carregando perfil…"', async () => {
-    const alternar = vi.fn()
-    render(<Caixa assinatura={{ ligado: false, nome: null, alternar, estado: 'carregando' }} />)
-    const botao = screen.getByRole('button', { name: 'Carregando perfil…' })
-    expect(botao).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(botao)
-    expect(alternar).not.toHaveBeenCalled()
-  })
-
-  it('perfil com erro: a dica avisa e o clique tenta de novo', async () => {
-    const alternar = vi.fn()
-    const tentarDeNovo = vi.fn()
-    render(<Caixa assinatura={{ ligado: false, nome: null, alternar, estado: 'erro', tentarDeNovo }} />)
-    const botao = screen.getByRole('button', { name: 'Não foi possível carregar o perfil. Tentar de novo' })
-    await userEvent.click(botao)
-    expect(tentarDeNovo).toHaveBeenCalled()
-    expect(alternar).not.toHaveBeenCalled()
-  })
-
-  it('mostra o estado e alterna', async () => {
-    const alternar = vi.fn()
-    const { rerender } = render(<Caixa assinatura={{ ligado: true, nome: 'Pedro · Suporte', alternar }} />)
-    const botao = screen.getByRole('button', { name: 'Assinar como Pedro · Suporte' })
-    expect(botao).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(botao)
-    expect(alternar).toHaveBeenCalled()
-    rerender(<Caixa assinatura={{ ligado: false, nome: 'Pedro · Suporte', alternar }} />)
-    expect(screen.getByRole('button', { name: 'Assinar como Pedro · Suporte' })).toHaveAttribute('aria-pressed', 'false')
+describe('caixa de envio sem botão de assinar', () => {
+  it('nem no botão solto nem no menu "+"', async () => {
+    const assinatura: AssinaturaCaixa = { ligado: true, nome: 'Pedro' }
+    render(
+      <TooltipProvider>
+        <CaixaEnvio aoEnviarTexto={vi.fn()} aoEnviarArquivo={vi.fn()} assinatura={assinatura} />
+      </TooltipProvider>,
+    )
+    expect(screen.queryByRole('button', { name: /Assinar/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Mais opções' }))
+    expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Assinar como/)).not.toBeInTheDocument()
   })
 })
 

@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
 import { Building2, LogOut, UserRound, WifiOff } from 'lucide-react'
 import { Logo } from '@/components/logo'
-import { Avatar } from '@/components/ui/avatar'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { Contador } from '@/components/ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dica } from '@/components/ui/tooltip'
@@ -11,10 +11,13 @@ import { cn } from '@/lib/utils'
 import { pode } from '@/lib/permissoes'
 import { sair, useEuObrigatorio, useEuTempoReal, useNomeConta, useSessao, type Eu } from '@/features/auth/sessao'
 import { useConexoes, useConexoesTempoReal } from '@/features/conexoes/hooks'
+import { useMapaMembros } from '@/features/config/hooks'
 import { CAMINHO_PERFIL } from '@/features/config/secoes'
 import { useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
 import { useTituloNaoLidas } from '@/features/alertas/titulo'
 import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
+import { useMencoesTempoReal } from '@/features/notas/hooks'
+import { SinoMencoes } from '@/features/notas/Sino'
 import { itensPrincipais, rotuloItem, type ItemNavegacao } from './navegacao'
 
 type Item = ItemNavegacao
@@ -30,6 +33,9 @@ export function AppLayout() {
   useTituloNaoLidas(naoLidas)
   const [som] = useSomNovasMensagens(eu.usuarioId)
   useAlertaNovasMensagens({ ligado: som, conversaAberta: emConversa?.params.conversaId })
+  // Menções a quem vê Mensagens (a nota vive na conversa): sino, selo "@" da lista e plim.
+  const veMensagens = pode(eu, 'mensagens.ver')
+  useMencoesTempoReal({ usuarioId: eu.usuarioId, som, conversaAberta: emConversa?.params.conversaId, ativo: veMensagens })
 
   const marcador = (to: string) =>
     to === '/mensagens' ? { naoLidas } : to === '/configuracoes' ? { alerta: conexaoCaida } : {}
@@ -50,7 +56,8 @@ export function AppLayout() {
             </li>
           ))}
         </ul>
-        <div className="mt-auto">
+        <div className="mt-auto flex flex-col items-center gap-1">
+          {veMensagens ? <SinoMencoes variante="lateral" /> : null}
           <MenuConta eu={eu} lado="right" />
         </div>
       </nav>
@@ -72,6 +79,7 @@ export function AppLayout() {
         {itens.map((item) => (
           <ItemInferior key={item.to} item={item} {...marcador(item.to)} />
         ))}
+        {veMensagens ? <SinoMencoes variante="inferior" /> : null}
         <div className="flex min-w-11 flex-1 items-center justify-center">
           <MenuConta eu={eu} lado="top" />
         </div>
@@ -161,6 +169,7 @@ function MenuConta({
   const { sessao } = useSessao()
   const navegar = useNavigate()
   const conta = useNomeConta()
+  const euMembro = useMapaMembros().get(eu.usuarioId) ?? { usuario_id: eu.usuarioId, nome: eu.nome, foto_path: null }
   return (
     <Menu>
       <Dica texto="Sua conta" lado={lado === 'right' ? 'right' : 'top'}>
@@ -170,13 +179,13 @@ function MenuConta({
             aria-label={`Conta de ${eu.nome}`}
             className="inline-flex size-11 items-center justify-center rounded-full hover:bg-hover"
           >
-            <Avatar nome={eu.nome} semente={eu.usuarioId} className="size-8" />
+            <AvatarMembro membro={euMembro} className="size-8" />
           </button>
         </MenuTrigger>
       </Dica>
       <MenuContent side={lado} align="end" className="w-64">
         <MenuLabel className="flex items-center gap-2.5 py-2">
-          <Avatar nome={eu.nome} semente={eu.usuarioId} className="size-9" />
+          <AvatarMembro membro={euMembro} className="size-9" />
           <span className="min-w-0">
             <span className="block truncate text-[13px] font-semibold">{eu.nome}</span>
             <span className="block truncate text-xs font-normal text-texto-3">{sessao?.user.email}</span>

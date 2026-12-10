@@ -59,7 +59,7 @@ vi.mock('../auth/sessao', () => ({
   useEu: () => ({ data: { usuarioId: 'u1' } }),
 }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map() }))
-vi.mock('../perfil/hooks', () => ({ useAssinar: () => ({ ligado: true, nome: 'Pedro', alternar: () => {} }) }))
+vi.mock('../perfil/hooks', () => ({ useAssinar: () => ({ estado: 'pronto', ligado: true, nome: 'Pedro' }) }))
 // O seletor de emoji busca dados na rede.
 vi.mock('../emoji/SeletorEmoji', () => ({ SeletorEmoji: () => null }))
 
@@ -154,18 +154,14 @@ describe('lista e faixa', () => {
     expect(agendadaVisivel(ag({ status: 'falhou', tentado_em: new Date(2026, 11, 8, 13).toISOString() }), AGORA)).toBe(true)
   })
 
-  it('corpo: JSON para texto; multipart para mídia', () => {
+  it('corpo: JSON para texto; multipart para mídia; sem `assinar` (regra da conta)', () => {
     const quando = new Date(2026, 11, 9, 9, 0)
-    expect(corpoAgendada({ texto: 'Oi', quando, assinar: true })).toEqual({
-      texto: 'Oi',
-      agendadaPara: quando.toISOString(),
-      assinar: true,
-    })
+    expect(corpoAgendada({ texto: 'Oi', quando })).toEqual({ texto: 'Oi', agendadaPara: quando.toISOString() })
     const arquivo = new File(['x'], 'a.pdf', { type: 'application/pdf' })
-    const form = corpoAgendada({ texto: 'veja', quando, assinar: false, anexo: { arquivo, tipo: 'documento' } }) as FormData
+    const form = corpoAgendada({ texto: 'veja', quando, anexo: { arquivo, tipo: 'documento' } }) as FormData
     expect(form.get('tipo')).toBe('documento')
     expect(form.get('legenda')).toBe('veja')
-    expect(form.get('assinar')).toBe('false')
+    expect(form.has('assinar')).toBe(false)
     expect(form.get('agendadaPara')).toBe(quando.toISOString())
   })
 })
@@ -178,7 +174,7 @@ describe('DialogoAgendar', () => {
         aberto
         aoMudar={aoMudar}
         modo="criar"
-        inicial={{ texto: 'Bom dia!', assinar: true }}
+        inicial={{ texto: 'Bom dia!' }}
         nomeAssinatura="Pedro"
         aoConfirmar={aoConfirmar}
         agora={() => AGORA}
@@ -188,13 +184,13 @@ describe('DialogoAgendar', () => {
     return { aoConfirmar, aoMudar }
   }
 
-  it('atalho preenche o campo e cria com texto, hora e assinatura', async () => {
+  it('atalho preenche o campo e cria com texto e hora; a prévia mostra a assinatura da conta', async () => {
     const { aoConfirmar, aoMudar } = abrir()
     expect(screen.getByTestId('previa-agendada')).toHaveTextContent('Pedro:')
     await userEvent.click(screen.getByRole('button', { name: 'Amanhã às 9h' }))
     expect(screen.getByLabelText('Data e hora')).toHaveValue('2026-12-09T09:00')
     await userEvent.click(screen.getByRole('button', { name: 'Agendar' }))
-    expect(aoConfirmar).toHaveBeenCalledWith({ texto: 'Bom dia!', quando: new Date(2026, 11, 9, 9, 0), assinar: true })
+    expect(aoConfirmar).toHaveBeenCalledWith({ texto: 'Bom dia!', quando: new Date(2026, 11, 9, 9, 0) })
     await waitFor(() => expect(aoMudar).toHaveBeenCalledWith(false))
   })
 
@@ -214,13 +210,10 @@ describe('DialogoAgendar', () => {
     expect(aoMudar).not.toHaveBeenCalledWith(false)
   })
 
-  it('desligar a assinatura tira o nome da prévia e do envio', async () => {
-    const { aoConfirmar } = abrir()
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Assinar como Pedro' }))
+  it('sem assinatura na conta: sem nome na prévia e sem caixa de assinar', () => {
+    abrir(undefined, { nomeAssinatura: null })
     expect(screen.getByTestId('previa-agendada')).not.toHaveTextContent('Pedro:')
-    await userEvent.click(screen.getByRole('button', { name: 'Segunda às 9h' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Agendar' }))
-    expect(aoConfirmar).toHaveBeenCalledWith(expect.objectContaining({ assinar: false }))
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })
 
@@ -267,7 +260,6 @@ describe('FaixaAgendadas', () => {
       expect(h.patch).toHaveBeenCalledWith('/api/agendadas/a1', {
         texto: 'Lembrete novo',
         agendadaPara: new Date(2026, 11, 14, 9, 0).toISOString(),
-        assinar: true,
       }),
     )
   })

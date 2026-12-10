@@ -113,6 +113,7 @@ export function criarApp(entrada: DepsApp) {
   api.post('/conversas/:id/figurinha', limiteMidia);
   api.use('/figurinhas/favoritas', limitador(limites.favoritasPorMinuto, MINUTO, chaveUsuario));
   api.post('/automacoes/midia', limiteMidia);
+  api.post('/eu/foto', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
   // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
   // tem contador separado: buscar (o web guarda o resultado por termo na sessão) não gasta o do revelar.
@@ -130,6 +131,7 @@ export function criarApp(entrada: DepsApp) {
   });
   api.post('/leads/:id/conversas', limitador(limites.iniciarConversaPorMinuto, MINUTO, chaveUsuario));
   api.post('/mensagens/:id/reacao', limitador(limites.reacaoPorMinuto, MINUTO, chaveUsuario));
+  api.post('/conversas/:id/notas', limitador(limites.notasPorMinuto, MINUTO, chaveUsuario));
   const limiteAgendadas = limitador(limites.agendadasPorMinuto, MINUTO, chaveUsuario);
   api.post('/conversas/:id/agendadas', limiteAgendadas);
   api.post('/agendadas/:id/enviar-agora', limiteAgendadas);

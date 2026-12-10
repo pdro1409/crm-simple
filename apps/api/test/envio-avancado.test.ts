@@ -33,6 +33,12 @@ describe('envio avançado', () => {
     return { ...base, webhook, conexao, conversa: conversa! };
   }
 
+  /** Liga a regra de assinatura da conta (o que o cargo com acesso total faz em Configurações › Empresa). */
+  async function ligarAssinatura(contaId: string) {
+    const { error } = await amb.admin.from('contas').update({ assinatura_padrao: true }).eq('id', contaId);
+    if (error) throw error;
+  }
+
   describe('assinatura', () => {
     it('perfil, assinatura padrão da conta (só admin) e nome de assinatura do membro', async () => {
       const { admin, contaId, conexao } = await cenario();
@@ -74,37 +80,33 @@ describe('envio avançado', () => {
       expect(eu).toEqual({ nome_assinatura: null });
     });
 
-    it('texto assinado: prefixo vai ao WhatsApp, o banco guarda o texto sem ele e a assinatura à parte', async () => {
+    it('texto assinado pela regra da conta: prefixo vai ao WhatsApp, o banco guarda o texto sem ele', async () => {
       const { admin, contaId, conversa, conexao } = await cenario();
       const atendente = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       await amb.api(atendente).patch('/api/eu/perfil').send({ nomeAssinatura: 'Ana' });
 
-      const r = await amb
+      // Regra desligada: nada sai assinado, nem pedindo `assinar: true` (campo do cliente ignorado).
+      const desligada = await amb
         .api(atendente)
         .post(`/api/conversas/${conversa.id}/mensagens`)
         .send({ texto: 'Bom dia!', assinar: true });
-      expect(r.status).toBe(201);
-      expect(r.body).toMatchObject({ texto: 'Bom dia!', assinatura: 'Ana', status: 'enviada' });
-      expect(amb.fake.enviosTexto.at(-1)).toEqual({ numero: NUMERO, texto: '*Ana:*\nBom dia!' });
+      expect(desligada.status).toBe(201);
+      expect(desligada.body).toMatchObject({ texto: 'Bom dia!', assinatura: null, status: 'enviada' });
+      expect(amb.fake.enviosTexto.at(-1)).toEqual({ numero: NUMERO, texto: 'Bom dia!' });
 
-      // Sem `assinar`: vale o padrão da conta.
-      const semPadrao = await amb.api(atendente).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'a' });
-      expect(semPadrao.body.assinatura).toBeNull();
-      expect(amb.fake.enviosTexto.at(-1)!.texto).toBe('a');
+      // Regra ligada: tudo sai assinado, nem pedindo `assinar: false`.
       await amb.api(admin).patch('/api/conta').send({ assinaturaPadrao: true });
-      const comPadrao = await amb.api(atendente).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'b' });
-      expect(comPadrao.body.assinatura).toBe('Ana');
+      const ligada = await amb.api(atendente).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'b', assinar: false });
+      expect(ligada.body).toMatchObject({ texto: 'b', assinatura: 'Ana' });
       expect(amb.fake.enviosTexto.at(-1)!.texto).toBe('*Ana:*\nb');
-      const desligado = await amb
-        .api(atendente)
-        .post(`/api/conversas/${conversa.id}/mensagens`)
-        .send({ texto: 'c', assinar: false });
-      expect(desligado.body.assinatura).toBeNull();
-      expect(amb.fake.enviosTexto.at(-1)!.texto).toBe('c');
+      const semCampo = await amb.api(atendente).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'c' });
+      expect(semCampo.body.assinatura).toBe('Ana');
+      expect(amb.fake.enviosTexto.at(-1)!.texto).toBe('*Ana:*\nc');
     });
 
     it('mídia: assinatura na legenda (legenda vazia fica só o prefixo); áudio não assina', async () => {
-      const { admin, conversa } = await cenario();
+      const { admin, contaId, conversa } = await cenario();
+      await ligarAssinatura(contaId);
       const img = await amb
         .api(admin)
         .post(`/api/conversas/${conversa.id}/midia`)
@@ -136,7 +138,8 @@ describe('envio avançado', () => {
     });
 
     it('eco assinado de envio que ficou pendente (timeout) é conciliado, sem duplicar', async () => {
-      const { admin, conversa, webhook } = await cenario();
+      const { admin, contaId, conversa, webhook } = await cenario();
+      await ligarAssinatura(contaId);
       amb.fake.falharEnvio = true;
       amb.fake.tipoFalha = 'timeout';
       const r = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'linha 1', assinar: true });
@@ -154,7 +157,8 @@ describe('envio avançado', () => {
     });
 
     it('eco assinado que chega antes da confirmação: fica uma mensagem só', async () => {
-      const { admin, conversa, webhook } = await cenario();
+      const { admin, contaId, conversa, webhook } = await cenario();
+      await ligarAssinatura(contaId);
       amb.fake.antesDeConfirmar = async (externoId, numero, texto) => {
         await amb.webhook(webhook, mensagemTexto(numero, texto, { id: externoId, fromMe: true }));
       };
@@ -291,7 +295,7 @@ describe('envio avançado', () => {
     }
 
     it('texto e mídia com respondeA mandam a citação ao provedor e gravam a referência; reenvio mantém', async () => {
-      const { admin, conversa } = await cenario();
+      const { admin, contaId, conversa } = await cenario();
       const { data: original } = await amb.admin
         .from('mensagens')
         .select('id')
@@ -312,10 +316,8 @@ describe('envio avançado', () => {
       });
 
       // Citar a própria mensagem enviada (assinada): fromMe e o texto com o prefixo, como o lead recebeu.
-      const assinada = await amb
-        .api(admin)
-        .post(`/api/conversas/${conversa.id}/mensagens`)
-        .send({ texto: 'primeira', assinar: true });
+      await ligarAssinatura(contaId);
+      const assinada = await amb.api(admin).post(`/api/conversas/${conversa.id}/mensagens`).send({ texto: 'primeira' });
       const img = await amb
         .api(admin)
         .post(`/api/conversas/${conversa.id}/midia`)
@@ -416,6 +418,7 @@ describe('envio avançado', () => {
 
     it('cria texto e mídia; valida horário, arquivo e visibilidade', async () => {
       const { admin, contaId, conversa } = await cenario();
+      // `assinar` do cliente é ignorado: a coluna registra a regra da conta (desligada).
       const r = await agendarTexto(admin, conversa.id, { assinar: true });
       expect(r.status).toBe(201);
       expect(r.body).toMatchObject({
@@ -423,12 +426,12 @@ describe('envio avançado', () => {
         usuario_id: admin.id,
         tipo: 'texto',
         texto: 'lembrete',
-        assinar: true,
+        assinar: false,
         status: 'pendente',
         mensagem_id: null,
       });
-      // Sem `assinar`: padrão da conta (false).
-      expect((await agendarTexto(admin, conversa.id)).body.assinar).toBe(false);
+      await ligarAssinatura(contaId);
+      expect((await agendarTexto(admin, conversa.id, { assinar: false })).body.assinar).toBe(true);
 
       expect((await agendarTexto(admin, conversa.id, { agendadaPara: daqui(-2 * MINUTO) })).status).toBe(422);
       expect((await agendarTexto(admin, conversa.id, { agendadaPara: daqui(-30_000) })).status).toBe(201);
@@ -446,6 +449,13 @@ describe('envio avançado', () => {
         .attach('arquivo', Buffer.from('png-falso'), { filename: 'promo.png', contentType: 'image/png' });
       expect(img.status).toBe(201);
       expect(img.body).toMatchObject({ tipo: 'imagem', texto: 'promo', midia_mime: 'image/png', midia_nome: 'promo.png', assinar: true });
+      const audio = await amb
+        .api(admin)
+        .post(`/api/conversas/${conversa.id}/agendadas`)
+        .field('tipo', 'audio')
+        .field('agendadaPara', daqui(10 * MINUTO))
+        .attach('arquivo', Buffer.from('ogg'), { filename: 'a.ogg', contentType: 'audio/ogg' });
+      expect(audio.body).toMatchObject({ tipo: 'audio', assinar: false });
       expect(img.body.midia_path).toMatch(new RegExp(`^${contaId}/${conversa.id}/.+\\.png$`));
       const { data: arquivo } = await amb.admin.storage.from('midias').download(img.body.midia_path);
       expect(Buffer.from(await arquivo!.arrayBuffer()).toString()).toBe('png-falso');
@@ -497,7 +507,11 @@ describe('envio avançado', () => {
         .patch(`/api/agendadas/${a.id}`)
         .send({ texto: 'lembrete novo', agendadaPara: novoHorario, assinar: true });
       expect(editada.status).toBe(200);
-      expect(editada.body).toMatchObject({ texto: 'lembrete novo', assinar: true });
+      // `assinar` do cliente é ignorado na edição também.
+      expect(editada.body).toMatchObject({ texto: 'lembrete novo', assinar: false });
+      const soAssinar = await amb.api(autor).patch(`/api/agendadas/${a.id}`).send({ assinar: true });
+      expect(soAssinar.status).toBe(200);
+      expect(soAssinar.body).toMatchObject({ texto: 'lembrete novo', assinar: false });
       expect(new Date(editada.body.agendada_para).toISOString()).toBe(novoHorario);
       expect((await amb.api(autor).patch(`/api/agendadas/${a.id}`).send({ texto: null })).status).toBe(422);
       expect((await amb.api(autor).patch(`/api/agendadas/${a.id}`).send({})).status).toBe(422);
@@ -510,7 +524,7 @@ describe('envio avançado', () => {
         expect(r.body.erro.codigo).toBe('agendada_de_outro');
       }
       const { data: intacta } = await amb.admin.from('mensagens_agendadas').select('texto, assinar').eq('id', a.id).single();
-      expect(intacta).toEqual({ texto: 'lembrete novo', assinar: true });
+      expect(intacta).toEqual({ texto: 'lembrete novo', assinar: false });
 
       const cancelada = await amb.api(admin).delete(`/api/agendadas/${a.id}`);
       expect(cancelada.status).toBe(200);
@@ -539,7 +553,10 @@ describe('envio avançado', () => {
       const { admin, contaId, conexao, conversa } = await cenario();
       const autor = await amb.criarMembro(contaId, 'Atendente', [conexao.id]);
       await amb.api(autor).patch('/api/eu/perfil').send({ nomeAssinatura: 'Bia' });
-      const a = (await agendarTexto(autor, conversa.id, { texto: 'agora vai', assinar: true })).body;
+      // Agendada com a regra desligada; ligada antes do envio: vale a regra da hora do envio.
+      const a = (await agendarTexto(autor, conversa.id, { texto: 'agora vai' })).body;
+      expect(a.assinar).toBe(false);
+      await ligarAssinatura(contaId);
 
       const r = await amb.api(admin).post(`/api/agendadas/${a.id}/enviar-agora`);
       expect(r.status).toBe(200);
@@ -584,7 +601,8 @@ describe('envio avançado', () => {
       const relogio = () => new Date(Date.now() + 6 * MINUTO);
       expect(await executarCicloAgendadas(deps, { contaId, agora: relogio })).toEqual({ enviadas: 2, falhas: 0, recuperadas: 0 });
       expect(amb.fake.enviosTexto.map((e) => e.texto)).toEqual(['vencida']);
-      expect(amb.fake.enviosMidia[0]!.midia).toMatchObject({ tipo: 'imagem', legenda: '*Admin Teste:*' });
+      // Regra da conta desligada: nada assinado, nem a imagem que pediu `assinar` (campo ignorado).
+      expect(amb.fake.enviosMidia[0]!.midia).toMatchObject({ tipo: 'imagem', legenda: null });
       expect(Buffer.from(amb.fake.enviosMidia[0]!.midia.base64, 'base64').toString()).toBe('png-agendado');
 
       const { data: linhas } = await amb.admin

@@ -12,7 +12,7 @@ import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '
 import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
-import { booleanoForm, esquemaUuid, idDe, validar } from '../validacao.js';
+import { esquemaUuid, idDe, validar } from '../validacao.js';
 
 export const LIMITE_UPLOAD = 50 * 1024 * 1024;
 export type TipoMidiaEnvio = 'imagem' | 'video' | 'documento' | 'audio';
@@ -26,18 +26,23 @@ const ORIGENS_REENVIAVEIS: Enum<'mensagem_origem'>[] = ['crm', 'automacao', 'for
 
 const MSG_NAO_REENVIAVEL = 'Só é possível reenviar mensagens que falharam ou que estão pendentes há mais de 2 minutos.';
 
+// `assinar` não faz mais parte do contrato: a assinatura segue a regra da conta. Cliente antigo que ainda mande o
+// campo não quebra (o zod descarta chaves desconhecidas) e a escolha dele é ignorada.
 const corpoTexto = z.object({
   texto: z.string().trim().min(1).max(4096),
-  assinar: z.boolean().optional(),
   respondeA: esquemaUuid.optional(),
 });
 const corpoMidia = z.object({
   tipo: z.enum(['imagem', 'video', 'documento', 'audio']),
   legenda: z.string().trim().max(1024).optional(),
-  assinar: booleanoForm.optional(),
   respondeA: esquemaUuid.optional(),
 });
 const corpoTransferir = z.object({ usuarioId: esquemaUuid });
+/** Nota interna: só texto (até 4000) e os ids mencionados com "@". */
+const corpoNota = z.object({
+  texto: z.string().trim().min(1, 'Escreva a nota.').max(4000, 'Até 4000 caracteres.'),
+  mencoes: z.array(esquemaUuid).max(50).default([]),
+});
 /** Um emoji (com modificadores, ZWJ, bandeiras e keycaps). String vazia remove a reação. */
 const corpoReacao = z.object({
   emoji: z
@@ -55,9 +60,9 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/mensagens', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    const { texto, assinar, respondeA } = validar(corpoTexto, req.body);
+    const { texto, respondeA } = validar(corpoTexto, req.body);
     if (respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, respondeA);
-    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto', assinar);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto');
     const mensagemId = ok(
       await registrarEnvio(deps, membro.contaId, {
         conversaId: conversa.id,
@@ -80,7 +85,7 @@ export function rotasConversas(deps: Deps): Router {
 
     const mime = conferirMime(corpo.tipo, arquivo.mimetype);
     if (corpo.respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, corpo.respondeA);
-    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo, corpo.assinar);
+    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, corpo.tipo);
 
     // O nome original só vai para midia_nome (exibição e envio ao WhatsApp).
     const nome = nomeOriginal(arquivo.originalname);
@@ -216,21 +221,71 @@ export function rotasConversas(deps: Deps): Router {
     ok(
       await deps.supabase.from('conversas').update({ nao_lidas: 0 }).eq('id', conversa.id).eq('conta_id', membro.contaId),
     );
+    // Menções ao próprio usuário nesta conversa (o "@" da lista e o sino) também ficam lidas.
+    ok(
+      await deps.supabase
+        .from('nota_mencoes')
+        .update({ lida_em: new Date().toISOString() })
+        .eq('conta_id', membro.contaId)
+        .eq('conversa_id', conversa.id)
+        .eq('usuario_id', membro.usuarioId)
+        .is('lida_em', null),
+    );
     res.status(204).end();
+  });
+
+  /**
+   * Nota interna: só a equipe vê. Não vai à Evolution e não mexe em prévia, não lidas, responsável, funil nem
+   * automações (tabela própria). Menção de quem não vê a conversa é ignorada e volta em `mencoesIgnoradas`.
+   */
+  r.post('/conversas/:id/notas', exigir('mensagens.ver'), async (req, res) => {
+    const membro = membroDe(res);
+    const conversa = await conversaVisivel(deps, membro, idDe(req));
+    const { texto, mencoes } = validar(corpoNota, req.body);
+    const linhas = ok(
+      await deps.supabase.rpc('registrar_nota_interna', {
+        p_conta_id: membro.contaId,
+        p_conversa_id: conversa.id,
+        p_autor_id: membro.usuarioId,
+        p_texto: texto,
+        p_mencoes: mencoes,
+      }),
+    );
+    const resultado = linhas[0];
+    if (!resultado) throw new Error('registrar_nota_interna não devolveu a nota');
+    const nota = ok(
+      await deps.supabase
+        .from('notas_internas')
+        .select('*')
+        .eq('id', resultado.nota_id)
+        .eq('conta_id', membro.contaId)
+        .single(),
+    );
+    res.status(201).json({ nota, mencoesIgnoradas: resultado.ignoradas ?? [] });
+  });
+
+  /** Membros que podem ser mencionados numa nota desta conversa (veem a conversa e têm Mensagens). */
+  r.get('/conversas/:id/mencionaveis', exigir('mensagens.ver'), async (req, res) => {
+    const membro = membroDe(res);
+    const conversa = await conversaVisivel(deps, membro, idDe(req));
+    const ids = ok(
+      await deps.supabase.rpc('mencionaveis_da_conversa', { p_conta_id: membro.contaId, p_conversa_id: conversa.id }),
+    );
+    res.json({ usuarioIds: ids });
   });
 
   r.post('/conversas/:id/assumir', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
     if (conversa.responsavel_id) throw conflito('conversa_com_responsavel', 'A conversa já tem responsável.');
+    // Pela função: trava advisory → lead → conversa (o trigger do atendente principal do lead mexe no lead).
     const linhas = ok(
-      await deps.supabase
-        .from('conversas')
-        .update({ responsavel_id: membro.usuarioId })
-        .eq('id', conversa.id)
-        .eq('conta_id', membro.contaId)
-        .is('responsavel_id', null)
-        .select('*'),
+      await deps.supabase.rpc('atribuir_responsavel_conversa', {
+        p_conta_id: membro.contaId,
+        p_conversa_id: conversa.id,
+        p_usuario_id: membro.usuarioId,
+        p_so_sem_responsavel: true,
+      }),
     );
     if (linhas.length === 0) throw conflito('conversa_com_responsavel', 'A conversa já tem responsável.');
     res.json(linhas[0]);
@@ -249,15 +304,14 @@ export function rotasConversas(deps: Deps): Router {
     if (!podeAtender(await carregarAcesso(deps, destino), conversa.conexao_id)) {
       throw invalido('usuario_sem_acesso', 'O usuário de destino não atende este número ou o cargo dele não dá acesso a Mensagens.');
     }
-    const atualizada = ok(
-      await deps.supabase
-        .from('conversas')
-        .update({ responsavel_id: usuarioId })
-        .eq('id', conversa.id)
-        .eq('conta_id', membro.contaId)
-        .select('*')
-        .single(),
+    const [atualizada] = ok(
+      await deps.supabase.rpc('atribuir_responsavel_conversa', {
+        p_conta_id: membro.contaId,
+        p_conversa_id: conversa.id,
+        p_usuario_id: usuarioId,
+      }),
     );
+    if (!atualizada) throw naoEncontrado('Conversa não encontrada.');
     res.json(atualizada);
   });
 

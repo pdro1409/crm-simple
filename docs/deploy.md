@@ -113,6 +113,17 @@ O `repair` só marca a migration como aplicada; ele não executa SQL. Não marqu
 - Uma migration nova precisa de timestamp maior que todas as que já estão na `main`.
 - Os deploys do Heroku e da Vercel são independentes da integração. Se o código novo depende de uma migration, confira no painel do Supabase que ela foi aplicada antes de usar a versão nova.
 
+### Ordem de publicação quando há migration nova
+
+A web lê colunas novas direto do Supabase (por exemplo, a lista de conversas e o funil pedem `conversa_previas.tipo`, `conversa_previas.aguardando_resposta`, `leads.responsavel_id` e `membros.foto_path`). Se a Vercel publicar antes da migration, a consulta falha e a lista e o funil ficam em erro até a migration entrar. A web não tem consulta reserva para isso: a ordem abaixo resolve.
+
+1. Faça o merge na `main` e espere a integração do Supabase aplicar as migrations.
+2. Confira no painel (**Database → Migrations**, ou `npx supabase migration list`) que todas as migrations novas aparecem como aplicadas, e que nenhuma falhou.
+3. Só então publique a API no Heroku (`git push heroku main`) e promova o deploy da Vercel para produção.
+4. Se a Vercel publicou sozinha antes do passo 2 e a lista ficou em erro, use **Instant Rollback** para o deploy anterior e promova o novo depois que a migration entrar.
+
+A API tolera a ordem inversa no envio de mensagens (a assinatura não lê colunas novas), mas não conte com isso para o resto: siga a ordem.
+
 ## CI
 
 `.github/workflows/ci.yml` roda em todo PR e em todo push na `main`: lint, typecheck, testes, build e pgTAP contra um Supabase local no runner. Não toca em nada remoto.

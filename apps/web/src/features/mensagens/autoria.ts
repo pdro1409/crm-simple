@@ -37,7 +37,7 @@ export function chaveAutor(m: MensagemAutoria, euId: string): string {
   return m.origem
 }
 
-/** Rótulo do autor no topo da bolha enviada; null quando não há o que mostrar. */
+/** Nome do autor na linha da hora (última bolha enviada do bloco); null quando não há o que mostrar. */
 export function rotuloAutor(m: MensagemAutoria, ctx: ContextoAutoria): RotuloAutor | null {
   if (m.direcao !== 'saida') return null
   if (m.origem === 'automacao') return { tipo: 'automacao', texto: 'Automação' }
@@ -48,4 +48,19 @@ export function rotuloAutor(m: MensagemAutoria, ctx: ContextoAutoria): RotuloAut
   const nome = usuarioId ? ctx.nomeMembro(usuarioId) : null
   if (nome) return { tipo: 'membro', texto: nome }
   return ctx.membrosCarregados ? { tipo: 'ex', texto: TEXTO_EX_ATENDENTE } : null
+}
+
+/** O que vai no lugar da foto, ao lado da última bolha enviada de um bloco. */
+export type AvatarAutor =
+  | { tipo: 'membro'; usuarioId: string }
+  | { tipo: 'ex' | 'automacao' | 'fora_horario' | 'celular' }
+
+/** Foto do atendente (mesmo com a mensagem assinada) ou o ícone da origem; null enquanto os membros carregam. */
+export function avatarAutor(m: MensagemAutoria, ctx: ContextoAutoria): AvatarAutor | null {
+  if (m.direcao !== 'saida') return null
+  if (m.origem === 'automacao' || m.origem === 'fora_horario' || m.origem === 'celular') return { tipo: m.origem }
+  if (m.origem !== 'crm') return null
+  const usuarioId = quemEnviou(m, ctx.euId)
+  if (usuarioId && ctx.nomeMembro(usuarioId)) return { tipo: 'membro', usuarioId }
+  return ctx.membrosCarregados ? { tipo: 'ex' } : null
 }

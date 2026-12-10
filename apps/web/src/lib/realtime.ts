@@ -19,6 +19,8 @@ type Tabela =
   | 'automacao_grupos'
   | 'automacao_rascunhos'
   | 'figurinhas_favoritas'
+  | 'notas_internas'
+  | 'nota_mencoes'
   | 'funis'
   | 'etapas'
   | 'funil_grupos'

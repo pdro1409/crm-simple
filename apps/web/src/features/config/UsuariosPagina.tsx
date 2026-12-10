@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Send, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { EstadoErro } from '@/components/estado'
-import { Avatar } from '@/components/ui/avatar'
+import { AvatarMembro } from '@/components/avatar-membro'
 import { ConfirmarDialog } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError, mensagemDeErro } from '@/lib/api'
 import { useEuObrigatorio } from '../auth/sessao'
 import { cargoPadraoConvite, useCargos, type Cargo } from '../cargos/hooks'
-import { useConvidar, useMembrosAdmin, useReenviarConvite, useTrocarCargo, type MembroAdmin } from './hooks'
+import { useConvidar, useMapaMembros, useMembrosAdmin, useReenviarConvite, useTrocarCargo, type MembroAdmin } from './hooks'
 import { Cartao, TituloSecao } from './partes'
 
 export const AVISO_SEM_ADMINISTRADOR = 'A conta precisa de pelo menos um Administrador.'
@@ -155,9 +155,10 @@ export function LinhaMembro({
   aoReenviar: () => void
 }) {
   const pendente = m.status === 'pendente'
+  const fotoPath = useMapaMembros().get(m.usuarioId)?.foto_path ?? null
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-      <Avatar nome={m.nome} semente={m.usuarioId} />
+      <AvatarMembro membro={{ usuario_id: m.usuarioId, nome: m.nome, foto_path: fotoPath }} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium" title={m.nome}>
           {m.nome}

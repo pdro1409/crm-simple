@@ -54,6 +54,14 @@
   --color-aviso-texto: var(--color-amber-900);
   --color-aviso-borda: var(--color-amber-200);
 
+  /* Nota interna (só a equipe vê): caixa de envio no modo nota, balão no chat e selo "@" da lista.
+     Texto `texto` (zinc-900) e `nota-texto` (amber-900, ~8:1) sobre `nota` (amber-100); menção em
+     `nota-mencao` (blue-800, ~8:1). */
+  --color-nota: var(--color-amber-100);
+  --color-nota-borda: var(--color-amber-300);
+  --color-nota-texto: var(--color-amber-900);
+  --color-nota-mencao: var(--color-blue-800);
+
   /* Chat estilo WhatsApp (bolha enviada em azul claro Atendy) */
   --color-chat-fundo: #efeae2;
   --color-chat-pilula: rgb(255 255 255 / 0.92);

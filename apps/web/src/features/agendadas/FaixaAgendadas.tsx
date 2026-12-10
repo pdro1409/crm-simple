@@ -88,7 +88,7 @@ function ItemAgendada({
 }) {
   const eu = useEuObrigatorio()
   const membros = useMapaMembros()
-  const { nome } = useAssinar()
+  const assinatura = useAssinar()
   const editar = useEditarAgendada(conversaId)
   const cancelar = useCancelarAgendada(conversaId)
   const enviarAgora = useEnviarAgora(conversaId)
@@ -114,7 +114,6 @@ function ItemAgendada({
             {rotuloQuando(a.agendada_para, agora)}
           </span>
           {autor ? <span>por {autor}</span> : null}
-          {a.assinar ? <span>· assinada</span> : null}
         </p>
         {a.midia_nome ? (
           <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-texto-2">
@@ -190,15 +189,14 @@ function ItemAgendada({
         aberto={editando}
         aoMudar={setEditando}
         modo="editar"
-        inicial={{ texto: a.texto ?? '', assinar: a.assinar, quando: new Date(a.agendada_para) }}
+        inicial={{ texto: a.texto ?? '', quando: new Date(a.agendada_para) }}
         anexo={a.midia_nome ? { nome: a.midia_nome, tipo: a.tipo } : null}
-        nomeAssinatura={nome}
+        nomeAssinatura={assinatura.ligado ? assinatura.nome : null}
         aoConfirmar={(v) =>
           editar.mutateAsync({
             id: a.id,
             texto: a.tipo === 'audio' ? undefined : v.texto || null,
             quando: v.quando,
-            assinar: a.tipo === 'audio' ? undefined : v.assinar,
           })
         }
       />

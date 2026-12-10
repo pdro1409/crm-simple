@@ -9,3 +9,15 @@ describe('previaDoEmbed', () => {
     expect(previaDoEmbed(null)).toBeNull()
   })
 })
+
+describe('tipoPrevia e textoPrevia', () => {
+  it('lê o tipo do embed e tira o emoji só da mídia', async () => {
+    const { textoPrevia, tipoPrevia } = await import('./previas')
+    expect(tipoPrevia([{ previa: '🎤 Áudio', tipo: 'audio' }])).toBe('audio')
+    expect(tipoPrevia(null)).toBeNull()
+    expect(textoPrevia('🎤 Áudio', 'audio')).toBe('Áudio')
+    expect(textoPrevia('📷 Visualização única', 'visualizacao_unica')).toBe('Visualização única')
+    expect(textoPrevia('📷 é meu emoji favorito', 'texto')).toBe('📷 é meu emoji favorito')
+    expect(textoPrevia('🚫 Mensagem apagada', 'imagem')).toBe('🚫 Mensagem apagada')
+  })
+})
