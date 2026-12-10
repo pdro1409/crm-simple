@@ -2,8 +2,10 @@ import { ROTULO_TESTE, ROTULO_UNIDADE } from './catalogo'
 import {
   ESPERA_MAX_MS,
   ESPERA_MIN_MS,
+  MAX_OPCOES_MENU,
   MAX_TEXTO,
   MS_UNIDADE,
+  opcoesDoMenu,
   type Config,
   type NoGrafo,
   type Unidade,
@@ -110,7 +112,12 @@ export function resumoNo(no: Pick<NoGrafo, 'tipo' | 'config'>, refs: Referencias
       const midia = c.midia as { nome?: string } | null | undefined
       if (c.tipo === 'imagem' || c.tipo === 'documento') {
         const rot = c.tipo === 'imagem' ? 'Imagem' : 'Documento'
-        const base = midia?.nome ? `${rot} · ${midia.nome}` : `${rot} · arquivo não escolhido`
+        const faltando = texto(c.arquivoFaltando)
+        const base = midia?.nome
+          ? `${rot} · ${midia.nome}`
+          : faltando
+            ? `${rot} · arquivo faltando (${faltando})`
+            : `${rot} · arquivo não escolhido`
         return corpo ? `${base} · ${corpo}` : base
       }
       return corpo ?? 'Mensagem sem texto'
@@ -149,6 +156,11 @@ export function resumoNo(no: Pick<NoGrafo, 'tipo' | 'config'>, refs: Referencias
     }
     case 'esperar_horario_comercial':
       return 'Até abrir o horário comercial'
+    case 'menu': {
+      const n = opcoesDoMenu(c).length
+      const corpo = texto(c.texto)?.replace(/\s+/g, ' ').trim() ?? 'Menu sem texto'
+      return `${corpo} · ${n} ${n === 1 ? 'opção' : 'opções'}`
+    }
     case 'condicao': {
       const rot = ROTULO_TESTE[String(c.teste)]
       if (!rot) return 'Teste não escolhido'
@@ -213,7 +225,10 @@ export function pendenciasNo(no: Pick<NoGrafo, 'tipo' | 'config'>): string[] {
     case 'enviar_mensagem': {
       const r: string[] = []
       if (c.tipo === 'texto' && falta(c.texto)) r.push('Escreva o texto da mensagem')
-      if ((c.tipo === 'imagem' || c.tipo === 'documento') && !c.midia) r.push('Escolha o arquivo da mensagem')
+      if ((c.tipo === 'imagem' || c.tipo === 'documento') && !c.midia) {
+        const faltando = texto(c.arquivoFaltando)
+        r.push(faltando ? `Arquivo faltando (${faltando}): escolha de novo` : 'Escolha o arquivo da mensagem')
+      }
       if (typeof c.texto === 'string' && c.texto.length > MAX_TEXTO) r.push('Texto longo demais')
       return r
     }
@@ -231,6 +246,20 @@ export function pendenciasNo(no: Pick<NoGrafo, 'tipo' | 'config'>): string[] {
       const e = erroEspera(c)
       return e ? [e] : []
     }
+    case 'menu': {
+      const r: string[] = []
+      const opcoes = opcoesDoMenu(c)
+      if (falta(c.texto)) r.push('Escreva o texto do menu')
+      if (typeof c.texto === 'string' && c.texto.length > MAX_TEXTO) r.push('Texto longo demais')
+      if (opcoes.length === 0) r.push('Crie ao menos 1 opção')
+      if (opcoes.length > MAX_OPCOES_MENU) r.push(`No máximo ${MAX_OPCOES_MENU} opções`)
+      if (opcoes.some((o) => !o.texto.trim())) r.push('Escreva o texto de cada opção')
+      const normais = opcoes.map((o) => normalizarComparacao(o.texto)).filter(Boolean)
+      if (new Set(normais).size !== normais.length) r.push('Há opções repetidas')
+      const e = erroEspera({ quantidade: c.quantidade ?? 1, unidade: c.unidade ?? 'dias' })
+      if (e) r.push(e)
+      return r
+    }
     case 'condicao':
       if (c.teste === 'tem_tag' && falta(c.tagId)) return ['Escolha a tag da condição']
       if (c.teste === 'esta_na_etapa' && falta(c.etapaId)) return ['Escolha a etapa da condição']
@@ -241,6 +270,19 @@ export function pendenciasNo(no: Pick<NoGrafo, 'tipo' | 'config'>): string[] {
   }
 }
 
+
+/** Igual à API: sem maiúsculas, acentos e espaços (opções repetidas do menu). */
+export function normalizarComparacao(t: string): string {
+  return t.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, '')
+}
+
+/**
+ * Pendências que o editor mostra já ao abrir: só nos passos que vieram incompletos de uma importação
+ * (`importado` na config, que a publicação descarta). Nos outros, só depois de tentar publicar.
+ */
+export function pendenciasImportadas(no: Pick<NoGrafo, 'tipo' | 'config'>): string[] {
+  return no.config?.importado === true ? pendenciasNo(no) : []
+}
 
 /** Mensagem da validação de forma (zod, "campo: …") que o editor troca por `pendenciasNo`. */
 export function ehMensagemDeCampo(mensagem: string): boolean {

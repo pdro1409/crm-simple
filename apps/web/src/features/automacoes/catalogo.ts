@@ -2,6 +2,7 @@ import {
   ArrowRightLeft,
   CalendarClock,
   Hourglass,
+  ListOrdered,
   MessageCircleReply,
   MessageSquareText,
   Repeat,
@@ -12,7 +13,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import type { Config, ConfigGatilho, Reentrada, Saida, TipoGatilho, TipoNo } from './tipos'
+import { opcoesDoMenu, type Config, type ConfigGatilho, type Reentrada, type Saida, type SaidaFixa, type TipoGatilho, type TipoNo } from './tipos'
 
 export type GrupoPaleta = 'acoes' | 'controle'
 
@@ -73,23 +74,49 @@ export const CATALOGO: Readonly<Record<TipoNo, ItemCatalogo>> = {
     padrao: () => ({}),
   },
   condicao: { tipo: 'condicao', rotulo: 'Condição', icone: Split, grupo: 'controle', padrao: () => ({ teste: 'tem_tag' }) },
+  menu: {
+    tipo: 'menu',
+    rotulo: 'Menu de opções',
+    icone: ListOrdered,
+    grupo: 'acoes',
+    padrao: () => ({
+      texto: '',
+      opcoes: [
+        { id: 'o1', texto: '' },
+        { id: 'o2', texto: '' },
+      ],
+      quantidade: 1,
+      unidade: 'dias',
+      soHorarioComercial: true,
+    }),
+  },
 }
 
 export const PALETA: { grupo: GrupoPaleta; titulo: string; tipos: TipoNo[] }[] = [
   {
     grupo: 'acoes',
     titulo: 'Ações',
-    tipos: ['enviar_mensagem', 'mover_etapa', 'rodizio', 'definir_responsavel', 'aplicar_tag', 'remover_tag'],
+    tipos: ['enviar_mensagem', 'menu', 'mover_etapa', 'rodizio', 'definir_responsavel', 'aplicar_tag', 'remover_tag'],
   },
   { grupo: 'controle', titulo: 'Controle', tipos: ['esperar_tempo', 'esperar_resposta', 'esperar_horario_comercial', 'condicao'] },
 ]
 
-export const ROTULO_SAIDA: Record<Saida, string> = {
+export const ROTULO_SAIDA: Record<SaidaFixa, string> = {
   padrao: 'Próximo',
   sim: 'Sim',
   nao: 'Não',
   respondeu: 'Respondeu',
   nao_respondeu: 'Não respondeu',
+  nao_entendeu: 'Não entendeu / não respondeu',
+}
+
+/** Rótulo da saída; a de uma opção do menu é "N · texto da opção". */
+export function rotuloSaida(saida: Saida, config?: Config | null): string {
+  if (!saida.startsWith('opcao:')) return ROTULO_SAIDA[saida as SaidaFixa] ?? saida
+  const opcoes = opcoesDoMenu(config)
+  const i = opcoes.findIndex((o) => `opcao:${o.id}` === saida)
+  if (i < 0) return 'Opção removida'
+  return `${i + 1} · ${opcoes[i]!.texto.trim() || 'opção sem texto'}`
 }
 
 export const GATILHOS: { tipo: TipoGatilho; rotulo: string; descricao: string }[] = [

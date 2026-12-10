@@ -12,6 +12,7 @@ import { descreverErro, logConsole } from './log.js';
 import { rotasAgendadas } from './rotas/agendadas.js';
 import { rotasAutomacoes } from './rotas/automacoes.js';
 import { rotasCardNegocio } from './rotas/card-negocio.js';
+import { rotasImportacaoAutomacoes } from './rotas/automacoes-importacao.js';
 import { rotasCargos } from './rotas/cargos.js';
 import { rotasConexoes } from './rotas/conexoes.js';
 import { rotasContas } from './rotas/contas.js';
@@ -130,6 +131,10 @@ export function criarApp(entrada: DepsApp) {
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
   // Dashboard: consulta pesada (até 366 dias de mensagens e negócios); limite próprio por usuário.
   api.get('/dashboard', limitador(limites.dashboardPorMinuto, MINUTO, chaveUsuario));
+  // Importar automações: ler e gravar um arquivo de até 900 KB é caro; limite próprio por conta.
+  const limiteImportacao = limitador(limites.importacaoPorMinuto, MINUTO, chaveConta);
+  api.post('/automacoes/importar', limiteImportacao);
+  api.post('/automacoes/importar/analisar', limiteImportacao);
   // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
   // tem contador separado: buscar (o web guarda o resultado por termo na sessão) não gasta o do revelar.
   const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
@@ -171,6 +176,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasFunilCampos(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));
+  api.use(rotasImportacaoAutomacoes(deps));
   api.use(rotasAutomacoes(deps));
   api.use(rotasForaHorario(deps));
   api.use(rotasIa(deps));

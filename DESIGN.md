@@ -132,6 +132,9 @@ Nunca parecer: tema de template genérico, dashboard poluído com gráficos deco
 - 2026-12-10: acesso por funil. Fluxo disparado à mão pelo lead não confere o alcance de funis de quem disparou: o nó "mover etapa" leva o negócio ao funil que o editor do fluxo escolheu, mesmo fora do alcance. Motivo: quem dispara escolhe o fluxo, não o destino; restringir isso fica para quando houver pedido.
 - 2026-12-10: acesso por funil no Dashboard. Para cargo com "Só os funis em que está", os números de negócio (ganhos, perdidos, em aberto, ticket médio, conversão, ganhos por atendente e "Funil agora") ficam nos funis do alcance; os de atendimento (mensagens, conversas, leads novos, primeira resposta, por dia) continuam sendo da empresa inteira. Decisão do usuário.
 
+- 2026-12-10: nó "Menu de opções" com uma linha por opção (número + texto) e o ponto de ligação à direita de cada linha; a última linha é "Não entendeu / não respondeu". Motivo: até 11 saídas não cabem como pontos embaixo do nó.
+- 2026-12-10: importação passa por uma tela de correspondência (diálogo largo): cada etapa, atendente, conexão e tag do arquivo numa linha com um seletor (registro daqui, "Criar" ou vazio), agrupadas por tipo, e um bloco âmbar "O que foi ignorado". Motivo: nada é gravado sem a pessoa ver o que vai ser ligado ou criado.
+- 2026-12-10: exportar na lista por caixa de seleção nas linhas (só para quem edita) e barra "N selecionadas · Exportar" na faixa de filtros; uma só também pelo menu da linha. Motivo: exportar várias de uma vez sem um modo de seleção separado.
 ## Perguntas em aberto
 - Tom exato do azul (hoje `#2563EB`, assumido). Há hex da marca?
 - "Nunca parecer": confirmar a lista acima.

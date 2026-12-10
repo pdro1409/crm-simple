@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
-import { SAIDAS, SAIDAS_POR_TIPO, TIPOS_NO, type Config, type Grafo, type Saida, type TipoNo } from './tipos'
+import { TIPOS_NO, ehSaida, saidasDoNo, type Config, type Grafo, type Saida, type TipoNo } from './tipos'
 
 export type DadosNo = { tipo: TipoNo; config: Config }
 export type NoFlow = Node<DadosNo, 'fluxo'>
@@ -48,8 +48,8 @@ export function paraGrafo(nodes: readonly NoFlow[], edges: readonly ArestaFlow[]
 }
 
 export function saidaDaAresta(e: Pick<ArestaFlow, 'sourceHandle' | 'data'>): Saida {
-  const s = (e.sourceHandle ?? e.data?.saida ?? 'padrao') as Saida
-  return SAIDAS.includes(s) ? s : 'padrao'
+  const s = e.sourceHandle ?? e.data?.saida ?? 'padrao'
+  return ehSaida(s) ? s : 'padrao'
 }
 
 /** Aceita o JSON do banco e devolve só nós/arestas de formato válido. */
@@ -67,7 +67,7 @@ export function normalizarGrafo(grafo: unknown): Grafo {
       typeof a.id === 'string' &&
       ids.has(a.origem) &&
       ids.has(a.destino) &&
-      SAIDAS.includes(a.saida),
+      ehSaida(a.saida),
   )
   return { nos, arestas }
 }
@@ -109,7 +109,7 @@ export function conferirLigacao(
   const noOrigem = grafo.nos.find((n) => n.id === origem)
   const noDestino = grafo.nos.find((n) => n.id === destino)
   if (!noOrigem || !noDestino) return 'saida_invalida'
-  if (!SAIDAS_POR_TIPO[noOrigem.tipo].includes(saida)) return 'saida_invalida'
+  if (!saidasDoNo(noOrigem.tipo, noOrigem.config).includes(saida)) return 'saida_invalida'
   if (noDestino.tipo === 'gatilho') return 'gatilho'
   if (grafo.arestas.some((a) => a.origem === origem && a.saida === saida)) return 'ocupada'
   if (criaCiclo(grafo.arestas, origem, destino)) return 'ciclo'
@@ -122,6 +122,17 @@ export const MENSAGEM_LIGACAO: Record<Exclude<ResultadoLigacao, 'ok'>, string> =
   gatilho: 'Nenhuma ligação pode chegar ao gatilho.',
   mesmo_no: 'Um passo não pode ligar nele mesmo.',
   saida_invalida: 'Essa ligação não é válida.',
+}
+
+/** Arestas que saem por uma saída que o nó não tem mais (ex.: opção do menu removida). */
+export function arestasSemSaida<A extends { source: string; sourceHandle?: string | null }>(
+  arestas: readonly A[],
+  noId: string,
+  tipo: TipoNo,
+  config: Config,
+): A[] {
+  const validas = saidasDoNo(tipo, config)
+  return arestas.filter((a) => a.source === noId && !validas.includes((a.sourceHandle ?? 'padrao') as Saida))
 }
 
 /** Id curto e único para um nó novo (até 64 caracteres, como a API exige). */

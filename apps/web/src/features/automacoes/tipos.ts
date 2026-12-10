@@ -18,13 +18,26 @@ export const TIPOS_NO = [
   'esperar_resposta',
   'esperar_horario_comercial',
   'condicao',
+  'menu',
 ] as const
 export type TipoNo = (typeof TIPOS_NO)[number]
 
-export const SAIDAS = ['padrao', 'sim', 'nao', 'respondeu', 'nao_respondeu'] as const
-export type Saida = (typeof SAIDAS)[number]
+/** Saídas fixas. O nó `menu` tem também uma saída por opção: `opcao:<id da opção>`. */
+export const SAIDAS = ['padrao', 'sim', 'nao', 'respondeu', 'nao_respondeu', 'nao_entendeu'] as const
+export type SaidaFixa = (typeof SAIDAS)[number]
+export type SaidaOpcao = `opcao:${string}`
+export type Saida = SaidaFixa | SaidaOpcao
 
-export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly Saida[]>> = {
+export const RE_ID_OPCAO = /^[A-Za-z0-9_-]{1,32}$/
+const RE_SAIDA_OPCAO = /^opcao:[A-Za-z0-9_-]{1,32}$/
+
+export function ehSaida(s: unknown): s is Saida {
+  return typeof s === 'string' && ((SAIDAS as readonly string[]).includes(s) || RE_SAIDA_OPCAO.test(s))
+}
+
+export const saidaDaOpcao = (id: string): SaidaOpcao => `opcao:${id}`
+
+export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly SaidaFixa[]>> = {
   gatilho: ['padrao'],
   enviar_mensagem: ['padrao'],
   mover_etapa: ['padrao'],
@@ -36,6 +49,24 @@ export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly Saida[]>> = {
   esperar_resposta: ['respondeu', 'nao_respondeu'],
   esperar_horario_comercial: ['padrao'],
   condicao: ['sim', 'nao'],
+  menu: ['nao_entendeu'],
+}
+
+export type OpcaoMenu = { id: string; texto: string }
+
+/** Opções do menu lidas da config solta (só as de id válido). */
+export function opcoesDoMenu(config: Config | null | undefined): OpcaoMenu[] {
+  const l = Array.isArray(config?.opcoes) ? (config.opcoes as unknown[]) : []
+  return l.flatMap((o) => {
+    const x = o as Partial<OpcaoMenu> | null
+    return x && typeof x.id === 'string' && RE_ID_OPCAO.test(x.id) ? [{ id: x.id, texto: typeof x.texto === 'string' ? x.texto : '' }] : []
+  })
+}
+
+/** Saídas do nó: as fixas do tipo e, no menu, uma por opção (na ordem das opções) + "não entendeu". */
+export function saidasDoNo(tipo: TipoNo, config?: Config | null): readonly Saida[] {
+  if (tipo !== 'menu') return SAIDAS_POR_TIPO[tipo]
+  return [...opcoesDoMenu(config).map((o) => saidaDaOpcao(o.id)), ...SAIDAS_POR_TIPO.menu]
 }
 
 export const TIPOS_GATILHO = ['lead_entrou_etapa', 'lead_novo', 'mensagem_recebida', 'tag_aplicada', 'manual'] as const
@@ -51,6 +82,8 @@ export const MAX_TEXTO = 4096
 export const MAX_TEXTO_SEM_NOME = 200
 export const MAX_RODIZIO = 50
 export const MAX_PALAVRA_CHAVE = 100
+export const MAX_OPCOES_MENU = 10
+export const MAX_TEXTO_OPCAO = 100
 export const ESPERA_MIN_MS = 60_000
 export const ESPERA_MAX_MS = 30 * 24 * 60 * 60_000
 
@@ -94,6 +127,16 @@ export type ConfigPorTipo = {
   esperar_resposta: ConfigEspera
   esperar_horario_comercial: Record<string, never>
   condicao: ConfigCondicao
+  menu: ConfigMenu
+}
+
+export type ConfigMenu = {
+  texto: string
+  textoSemNome?: string | null
+  opcoes: OpcaoMenu[]
+  quantidade: number
+  unidade: Unidade
+  soHorarioComercial: boolean
 }
 
 /** Config solta, como vem do banco (o rascunho pode estar incompleto). */

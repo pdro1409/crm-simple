@@ -271,3 +271,96 @@ export function enviarMidia(arquivo: File, tipo: 'imagem' | 'documento') {
   fd.append('arquivo', arquivo)
   return api.post<Midia>('/api/automacoes/midia', fd)
 }
+
+// ---------------------------------------------------------------------------
+// Exportar e importar
+// ---------------------------------------------------------------------------
+
+export type TipoReferencia = 'etapa' | 'tag' | 'membro' | 'conexao'
+
+/** Registro citado no arquivo, com a sugestão da API: id de um registro da conta, "criar" ou null (vazio). */
+export type ReferenciaImportacao = {
+  chave: string
+  tipo: TipoReferencia
+  nome: string
+  funil?: string
+  usos: number
+  sugestao: string | null
+}
+
+export type AnaliseImportacao = {
+  formato: 'atendy' | 'datacrazy'
+  automacoes: { nome: string; grupo: string | null; passos: number }[]
+  avisos: string[]
+  referencias: ReferenciaImportacao[]
+  podeCriar: { etapa: boolean; tag: boolean }
+}
+
+/** Escolha por chave: id, "criar" (etapa e tag) ou null (deixar vazio). */
+export type Correspondencias = Record<string, string | null>
+
+/** Limite do arquivo (igual ao da API). */
+export const MAX_BYTES_IMPORTACAO = 900 * 1024
+
+/** Lê o arquivo escolhido como JSON (com as mensagens de erro para a pessoa). */
+export async function lerArquivoJson(arquivo: File): Promise<unknown> {
+  if (arquivo.size > MAX_BYTES_IMPORTACAO) throw new Error('O arquivo passa do limite de 900 KB.')
+  const texto = await arquivo.text()
+  try {
+    return JSON.parse(texto)
+  } catch {
+    throw new Error('O arquivo não é um JSON válido.')
+  }
+}
+
+export function useAnalisarImportacao() {
+  return useMutation({
+    mutationFn: (arquivo: unknown) => api.post<AnaliseImportacao>('/api/automacoes/importar/analisar', { arquivo }),
+  })
+}
+
+export function useImportarAutomacoes() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (corpo: { arquivo: unknown; correspondencias: Correspondencias }) =>
+      api.post<{ ids: string[]; avisos: string[] }>('/api/automacoes/importar', corpo),
+    onSuccess: () => {
+      // A importação pode ter criado funis, etapas, tags e grupos.
+      for (const queryKey of [CHAVE_LISTA, CHAVE_GRUPOS, ['funis'], ['tags']]) void qc.invalidateQueries({ queryKey })
+    },
+  })
+}
+
+/** Nome do arquivo exportado: `automacoes-AAAA-MM-DD.json` (uma só: o nome dela). */
+export function nomeArquivoExportado(nomes: string[], hoje = new Date()): string {
+  const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`
+  const base =
+    nomes.length === 1
+      ? nomes[0]!
+          .normalize('NFD')
+          .replace(/\p{M}/gu, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 60) || 'automacao'
+      : 'automacoes'
+  return `${base}-${data}.json`
+}
+
+export function useExportarAutomacoes() {
+  return useMutation({
+    mutationFn: async (alvo: { ids: string[]; nomes: string[] }) => {
+      const arquivo = await api.post<unknown>('/api/automacoes/exportar', { ids: alvo.ids })
+      const blob = new Blob([JSON.stringify(arquivo)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = nomeArquivoExportado(alvo.nomes)
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    },
+    onError: avisarErro,
+  })
+}
