@@ -11,6 +11,7 @@ import { useConexoes } from '../conexoes/hooks'
 import { EditarFunilDialog, NovoFunilDialog } from '../funil/EditarFunil'
 import { useExcluirFunil, useFunis, type FunilComEtapas } from '../funil/hooks-funis'
 import { useNegociosNoFunil } from './hooks'
+import { BotaoPessoasFunil } from './PessoasFunil'
 import { motivoBloqueio, resumoUso } from './uso-funil'
 import { Cartao, TituloSecao } from './partes'
 
@@ -141,6 +142,7 @@ function LinhaFunil({
         </ol>
       </div>
       <div className="flex shrink-0 items-center gap-1 self-end sm:self-start">
+        <BotaoPessoasFunil funil={f} />
         <Button variant="secundaria" tamanho="sm" onClick={aoEditar}>
           Editar
         </Button>

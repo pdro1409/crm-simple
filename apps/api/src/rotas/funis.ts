@@ -1,11 +1,11 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { exigir, membroDe } from '../auth.js';
+import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao } from '../db/cliente.js';
 import type { TablesInsert } from '../db/tipos.js';
 import { corEtapa, corPadraoEtapa } from '../cores-etapa.js';
-import { conflito, invalido, naoEncontrado } from '../erros.js';
+import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 
 const tipoEtapa = z.enum(['normal', 'ganho', 'perdido']);
@@ -28,6 +28,7 @@ const corpoOrdem = z.object({ etapaIds: z.array(esquemaUuid).min(1).max(200) });
 const corpoOrdemFunis = z.object({ funilIds: z.array(esquemaUuid).min(1).max(500) });
 const corpoGrupo = z.object({ nome: texto(60) });
 const corpoOrdemGrupos = z.object({ grupoIds: z.array(esquemaUuid).min(1).max(500) });
+const corpoMembroFunil = z.object({ usuarioId: esquemaUuid });
 
 interface RespostaDb {
   data: unknown;
@@ -264,6 +265,58 @@ export function rotasFunis(deps: Deps): Router {
         p_mover_para: moverPara as string,
         p_usuario_id: membro.usuarioId,
       }),
+    );
+    res.status(204).end();
+  });
+
+  /**
+   * Só o Administrador inclui ou tira a si mesmo de um funil: quem tem funis.gerenciar sem acesso total não amplia
+   * (nem mexe) no próprio alcance.
+   */
+  function conferirProprioVinculo(membro: Membro, usuarioId: string) {
+    if (usuarioId === membro.usuarioId && !membro.acessoTotal) {
+      throw proibido('Só o Administrador muda os funis em que você está.');
+    }
+  }
+
+  // Pessoas neste funil (cargos com alcance "só os funis em que a pessoa está"). A lista o front lê pela RLS.
+  r.post('/funis/:id/membros', async (req, res) => {
+    const membro = membroDe(res);
+    const funil = await funilDaConta(membro.contaId, req);
+    const { usuarioId } = validar(corpoMembroFunil, req.body);
+    conferirProprioVinculo(membro, usuarioId);
+    const pessoa = talvez(
+      await deps.supabase
+        .from('membros')
+        .select('usuario_id')
+        .eq('conta_id', membro.contaId)
+        .eq('usuario_id', usuarioId)
+        .maybeSingle(),
+    );
+    if (!pessoa) throw invalido('membro_invalido', 'Usuário não encontrado nesta conta.');
+    ok(
+      await deps.supabase
+        .from('funil_membros')
+        .upsert(
+          { conta_id: membro.contaId, funil_id: funil.id, usuario_id: pessoa.usuario_id },
+          { onConflict: 'funil_id,usuario_id', ignoreDuplicates: true },
+        ),
+      { '23503': 'Usuário ou funil não encontrado nesta conta.' },
+    );
+    res.status(201).json({ funilId: funil.id, usuarioId: pessoa.usuario_id });
+  });
+
+  r.delete('/funis/:id/membros/:usuarioId', async (req, res) => {
+    const membro = membroDe(res);
+    const funil = await funilDaConta(membro.contaId, req);
+    conferirProprioVinculo(membro, idDe(req, 'usuarioId'));
+    ok(
+      await deps.supabase
+        .from('funil_membros')
+        .delete()
+        .eq('funil_id', funil.id)
+        .eq('usuario_id', idDe(req, 'usuarioId'))
+        .eq('conta_id', membro.contaId),
     );
     res.status(204).end();
   });

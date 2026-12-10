@@ -21,7 +21,11 @@ vi.mock('./hooks', () => ({
 vi.mock('../auth/sessao', () => ({ useEhAdmin: () => ehAdmin.valor, usePode: (c: string) => h.chaves.has(c) }))
 vi.mock('../config/hooks', () => ({ useMapaMembros: () => new Map() }))
 vi.mock('../conexoes/hooks', () => ({ useMapaConexoes: () => new Map() }))
-vi.mock('../funil/hooks-funis', () => ({ useFunis: () => ({ data: [] }), useMapaEtapas: () => new Map() }))
+vi.mock('../funil/hooks-funis', () => ({
+  useFunis: () => ({ data: [] }),
+  useFunisDoAlcance: () => ({ data: [] }),
+  useMapaEtapas: () => new Map(),
+}))
 vi.mock('../tags/hooks', () => ({ useTags: () => ({ data: [] }), useMapaTags: () => new Map() }))
 
 function lead(i: number): LinhaLeadDados {

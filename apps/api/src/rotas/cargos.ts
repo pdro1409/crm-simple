@@ -3,14 +3,32 @@ import { z } from 'zod';
 import { exigirAdmin, membroDe } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
+import {
+  alcanceFunis,
+  alcanceLeads,
+  esquemaAlcanceFunis,
+  esquemaAlcanceLeads,
+  type AlcanceFunis,
+  type AlcanceLeads,
+} from '../alcance.js';
 import { ErroApi, conflito, naoEncontrado } from '../erros.js';
 import { CHAVES, ehChave, validarChaves, type Chave } from '../permissoes.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 
 const NOME_MAX = 60;
 const chaves = z.array(z.string()).max(100);
-const corpoCriar = z.object({ nome: texto(NOME_MAX), chaves });
-const corpoEditar = z.object({ nome: texto(NOME_MAX).optional(), chaves: chaves.optional() });
+const corpoCriar = z.object({
+  nome: texto(NOME_MAX),
+  chaves,
+  alcanceFunis: esquemaAlcanceFunis.default('todos'),
+  alcanceLeads: esquemaAlcanceLeads.default('todos'),
+});
+const corpoEditar = z.object({
+  nome: texto(NOME_MAX).optional(),
+  chaves: chaves.optional(),
+  alcanceFunis: esquemaAlcanceFunis.optional(),
+  alcanceLeads: esquemaAlcanceLeads.optional(),
+});
 const corpoExcluir = z.object({ substitutoId: esquemaUuid.nullish() });
 
 const DUPLICADO = { '23505': 'Já existe um cargo com esse nome.' };
@@ -22,12 +40,17 @@ export interface CargoResposta {
   acessoTotal: boolean;
   /** Chaves do cargo, na ordem do catálogo. Acesso total: todas. */
   chaves: Chave[];
+  /** Funis que o cargo vê: todos ou só os em que a pessoa está. Acesso total: sempre todos. */
+  alcanceFunis: AlcanceFunis;
+  /** Leads da listagem: todos, os dos funis do alcance ou só os de que é o atendente principal. */
+  alcanceLeads: AlcanceLeads;
   membros: number;
   criadoEm: string;
   atualizadoEm: string;
 }
 
-const SELECAO = 'id, nome, sistema, acesso_total, criado_em, atualizado_em, cargo_permissoes(chave)';
+const SELECAO =
+  'id, nome, sistema, acesso_total, alcance_funis, alcance_leads, criado_em, atualizado_em, cargo_permissoes(chave)';
 
 export function rotasCargos(deps: Deps): Router {
   const r = Router();
@@ -51,6 +74,8 @@ export function rotasCargos(deps: Deps): Router {
           sistema: c.sistema,
           acessoTotal: c.acesso_total,
           chaves: c.acesso_total ? [...CHAVES] : CHAVES.filter((k) => deles.has(k)),
+          alcanceFunis: c.acesso_total ? 'todos' : alcanceFunis(c.alcance_funis),
+          alcanceLeads: c.acesso_total ? 'todos' : alcanceLeads(c.alcance_leads),
           membros: contagem.get(c.id) ?? 0,
           criadoEm: c.criado_em,
           atualizadoEm: c.atualizado_em,
@@ -65,13 +90,26 @@ export function rotasCargos(deps: Deps): Router {
     return cargo;
   }
 
-  async function salvar(contaId: string, cargoId: string | null, nome: string, lista: Chave[]): Promise<string> {
+  interface Alcances {
+    alcanceFunis: AlcanceFunis;
+    alcanceLeads: AlcanceLeads;
+  }
+
+  async function salvar(
+    contaId: string,
+    cargoId: string | null,
+    nome: string,
+    lista: Chave[],
+    alcance: Alcances,
+  ): Promise<string> {
     return ok(
       await deps.supabase.rpc('salvar_cargo', {
         p_conta_id: contaId,
         p_cargo_id: cargoId as string,
         p_nome: nome,
         p_chaves: lista,
+        p_alcance_funis: alcance.alcanceFunis,
+        p_alcance_leads: alcance.alcanceLeads,
       }),
       DUPLICADO,
     );
@@ -84,22 +122,25 @@ export function rotasCargos(deps: Deps): Router {
   r.post('/cargos', async (req, res) => {
     const membro = membroDe(res);
     const corpo = validar(corpoCriar, req.body);
-    const id = await salvar(membro.contaId, null, corpo.nome, validarChaves(corpo.chaves));
+    const id = await salvar(membro.contaId, null, corpo.nome, validarChaves(corpo.chaves), corpo);
     res.status(201).json(await umCargo(membro.contaId, id));
   });
 
-  /** Edita nome e/ou chaves (a lista substitui as chaves). O Administrador não se edita (409). */
+  /** Edita nome, chaves (a lista substitui as chaves) e/ou alcance. O Administrador não se edita (409). */
   r.patch('/cargos/:id', async (req, res) => {
     const membro = membroDe(res);
     const atual = await umCargo(membro.contaId, idDe(req));
     if (atual.sistema) throw conflito('cargo_sistema', 'O cargo Administrador não pode ser alterado nem excluído.');
     const corpo = validar(corpoEditar, req.body);
     const lista = corpo.chaves !== undefined ? validarChaves(corpo.chaves) : atual.chaves;
-    await salvar(membro.contaId, atual.id, corpo.nome ?? atual.nome, lista);
+    await salvar(membro.contaId, atual.id, corpo.nome ?? atual.nome, lista, {
+      alcanceFunis: corpo.alcanceFunis ?? atual.alcanceFunis,
+      alcanceLeads: corpo.alcanceLeads ?? atual.alcanceLeads,
+    });
     res.json(await umCargo(membro.contaId, atual.id));
   });
 
-  /** Copia nome e chaves: "<nome> (cópia)", ou "(cópia 2)", "(cópia 3)"… até achar um nome livre. */
+  /** Copia nome, chaves e alcance: "<nome> (cópia)", ou "(cópia 2)", "(cópia 3)"… até achar um nome livre. */
   r.post('/cargos/:id/duplicar', async (req, res) => {
     const membro = membroDe(res);
     const origem = await umCargo(membro.contaId, idDe(req));
@@ -111,7 +152,7 @@ export function rotasCargos(deps: Deps): Router {
         new Set(nomes.map((n) => n.nome.trim().toLowerCase())),
       );
       try {
-        const id = await salvar(membro.contaId, null, nome, origem.chaves);
+        const id = await salvar(membro.contaId, null, nome, origem.chaves, origem);
         res.status(201).json(await umCargo(membro.contaId, id));
         return;
       } catch (e) {

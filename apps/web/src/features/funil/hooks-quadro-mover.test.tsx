@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Assinatura = { filtro: Record<string, unknown>; handler: (p: unknown) => void }
 
-const h = vi.hoisted(() => ({ assinaturas: [] as Assinatura[], post: vi.fn() }))
+const h = vi.hoisted(() => ({ assinaturas: [] as Assinatura[], post: vi.fn(), leads: 'todos' as 'todos' | 'meus' }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -26,6 +26,11 @@ vi.mock('@/lib/supabase', () => ({
 vi.mock('@/lib/api', () => ({
   api: { post: h.post },
   mensagemDeErro: (e: unknown) => String(e),
+}))
+
+vi.mock('../auth/sessao', async (original) => ({
+  ...(await original<typeof import('../auth/sessao')>()),
+  useAlcanceLeads: () => ({ alcance: { leads: h.leads, funilIds: null }, usuarioId: 'u1', chave: h.leads }),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -104,6 +109,7 @@ const mover = (negocioId: string) => ({ negocioId, leadId: negocioId, de: 'e1', 
 beforeEach(() => {
   h.assinaturas = []
   h.post.mockReset()
+  h.leads = 'todos'
 })
 
 afterEach(() => {
@@ -236,6 +242,30 @@ describe('useQuadroTempoReal', () => {
     expect(invalida(K1)).toBe(true)
     expect(invalida(K2)).toBe(true)
   })
+
+  it.each(['leads', 'conversas'])(
+    'UPDATE em %s fora do cache: ignora com leads "todos"; com "meus leads" recarrega tudo',
+    async (tabela) => {
+      vi.useFakeTimers()
+      const fora = { eventType: 'UPDATE', new: { id: 'fora-do-quadro', responsavel_id: 'u1' }, old: {} }
+      const todos = montar()
+      todos.emitir(tabela, fora)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600)
+      })
+      expect(todos.invalida(K1)).toBe(false)
+
+      h.assinaturas = []
+      h.leads = 'meus'
+      const meus = montar()
+      meus.emitir(tabela, fora)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600)
+      })
+      expect(meus.invalida(K1)).toBe(true)
+      expect(meus.invalida(K2)).toBe(true)
+    },
+  )
 
   it('tag nova num lead fora do cache invalida só as colunas filtradas por aquela tag', async () => {
     vi.useFakeTimers()

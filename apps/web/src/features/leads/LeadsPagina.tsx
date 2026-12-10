@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { useEhAdmin, usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { useMapaConexoes } from '../conexoes/hooks'
-import { useFunis, useMapaEtapas } from '../funil/hooks-funis'
+import { useFunisDoAlcance, useMapaEtapas } from '../funil/hooks-funis'
 import { useMapaTags, useTags } from '../tags/hooks'
 import {
   FILTROS_INICIAIS,
@@ -232,7 +232,7 @@ function BarraFiltros({
 }) {
   const [painel, setPainel] = useState(false)
   const ativos = contarFiltrosLeads(filtros)
-  const { data: funis = [] } = useFunis()
+  const { data: funis = [] } = useFunisDoAlcance()
   const { data: tags = [] } = useTags()
   const mapaEtapas = useMapaEtapas()
 

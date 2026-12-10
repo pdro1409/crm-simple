@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { usePode } from '../auth/sessao'
 import { useMapaMembros } from '../config/hooks'
 import { CampoEditavel } from '../ficha/CampoEditavel'
-import { useFunis } from '../funil/hooks-funis'
+import { useFunis, useFunisDoAlcance } from '../funil/hooks-funis'
 import { useCardNegocioTempoReal } from '../funil/tempo-real-card'
 import { conversaMaisRecente } from '../leads/filtros'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
@@ -148,6 +148,8 @@ function CabecalhoNegocio({ negocio: n }: { negocio: NegocioDetalhe }) {
   const editar = useEditarNegocio()
   const mover = useMoverNegocio()
   const { data: funis = [] } = useFunis()
+  // Destinos do "mover": os funis do alcance do cargo e o funil atual do negócio (a API recusa os outros).
+  const { data: destinos = [] } = useFunisDoAlcance(n.funil_id)
   const etapas = useLocalizarEtapa(funis)
   const etapa = etapas.get(n.etapa_id)
 
@@ -191,7 +193,7 @@ function CabecalhoNegocio({ negocio: n }: { negocio: NegocioDetalhe }) {
       <Linha rotulo="Etapa">
         <div className="flex min-w-0 flex-col gap-1">
           <SeletorEtapa
-            funis={funis}
+            funis={destinos}
             valor={n.etapa_id}
             desabilitado={!podeMover || mover.isPending}
             rotulo="Mover para etapa"

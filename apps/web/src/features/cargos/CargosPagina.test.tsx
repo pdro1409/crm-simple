@@ -20,6 +20,8 @@ const cargo = (over: Partial<Cargo> & Pick<Cargo, 'id' | 'nome'>): Cargo => ({
   sistema: false,
   acessoTotal: false,
   chaves: [],
+  alcanceFunis: 'todos',
+  alcanceLeads: 'todos',
   membros: 0,
   criadoEm: '',
   atualizadoEm: '',
@@ -132,6 +134,8 @@ describe('CargosPagina: editor', () => {
     expect(h.post).toHaveBeenCalledWith('/api/cargos', {
       nome: 'Vendas',
       chaves: ['mensagens.ver', 'leads.ver', 'leads.excluir', 'tags.gerenciar'],
+      alcanceFunis: 'todos',
+      alcanceLeads: 'todos',
     })
     await vi.waitFor(() => expect(h.sucesso).toHaveBeenCalledWith('Cargo criado', expect.anything()))
   })
@@ -144,10 +148,44 @@ describe('CargosPagina: editor', () => {
     await userEvent.clear(nome)
     await userEvent.type(nome, 'Supervisor')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(h.patch).toHaveBeenCalledWith('/api/cargos/at', { nome: 'Supervisor', chaves: ATENDENTE.chaves })
+    expect(h.patch).toHaveBeenCalledWith('/api/cargos/at', {
+      nome: 'Supervisor',
+      chaves: ATENDENTE.chaves,
+      alcanceFunis: 'todos',
+      alcanceLeads: 'todos',
+    })
     expect(await screen.findByText('Já existe um cargo com esse nome.')).toBeInTheDocument()
     expect(nome).toHaveAttribute('aria-invalid', 'true')
     expect(h.erro).not.toHaveBeenCalled()
+  })
+
+  it('alcance: padrão "todos"; escolher funis e leads restritos vai no corpo', async () => {
+    h.patch.mockResolvedValueOnce(ATENDENTE)
+    abrir()
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Atendente' }))
+    const funis = screen.getByRole('radiogroup', { name: 'Funis que vê' })
+    const leads = screen.getByRole('radiogroup', { name: 'Leads listados em Leads e Funil' })
+    expect(within(funis).getByRole('radio', { name: /Vê todos os funis/ })).toBeChecked()
+    expect(within(leads).getByRole('radio', { name: /Todos os leads/ })).toBeChecked()
+    expect(leads).toHaveAccessibleDescription(/Quem vê a conversa sempre vê o lead dela/)
+
+    await userEvent.click(within(funis).getByRole('radio', { name: /Só os funis em que está/ }))
+    await userEvent.click(within(leads).getByRole('radio', { name: /Leads em que é o atendente principal/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(h.patch).toHaveBeenCalledWith('/api/cargos/at', {
+      nome: 'Atendente',
+      chaves: ATENDENTE.chaves,
+      alcanceFunis: 'proprios',
+      alcanceLeads: 'meus',
+    })
+  })
+
+  it('cargo restrito mostra o alcance na lista; o padrão não aparece', async () => {
+    const restrito = cargo({ id: 'r', nome: 'Vendas', membros: 2, alcanceFunis: 'proprios', alcanceLeads: 'funis' })
+    abrir([ADMIN, ATENDENTE, restrito])
+    await screen.findByText('Vendas', { selector: 'span' })
+    expect(within(linha('Vendas')).getByText('2 usuários · Só os seus funis · Leads dos seus funis')).toBeInTheDocument()
+    expect(within(linha('Atendente')).getByText('3 usuários')).toBeInTheDocument()
   })
 
   it('outros erros da API vão para o toast', async () => {

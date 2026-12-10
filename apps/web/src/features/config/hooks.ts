@@ -83,3 +83,47 @@ export function useNegociosNoFunil(funilId: string) {
     },
   })
 }
+
+/* ---------- Pessoas neste funil (cargos com "Só os funis em que está") ---------- */
+
+export const CHAVE_FUNIL_MEMBROS = ['funil-membros'] as const
+
+export type FunilMembro = { funil_id: string; usuario_id: string }
+
+/** Quem está em cada funil da conta (RLS: a própria conta). Fora do Realtime: recarrega depois de cada mudança feita aqui. */
+export function useFunilMembros() {
+  return useQuery({
+    queryKey: CHAVE_FUNIL_MEMBROS,
+    queryFn: async (): Promise<FunilMembro[]> => {
+      const { data, error } = await supabase.from('funil_membros').select('funil_id, usuario_id')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Adiciona ou remove uma pessoa de um funil (`funis.gerenciar`). Otimista na lista. */
+export function useAlterarPessoaFunil() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ funilId, usuarioId, incluir }: { funilId: string; usuarioId: string; incluir: boolean }) =>
+      incluir
+        ? api.post(`/api/funis/${funilId}/membros`, { usuarioId })
+        : api.delete(`/api/funis/${funilId}/membros/${usuarioId}`),
+    onMutate: async ({ funilId, usuarioId, incluir }) => {
+      await qc.cancelQueries({ queryKey: CHAVE_FUNIL_MEMBROS })
+      const antes = qc.getQueryData<FunilMembro[]>(CHAVE_FUNIL_MEMBROS)
+      qc.setQueryData<FunilMembro[]>(CHAVE_FUNIL_MEMBROS, (lista = []) => {
+        const sem = lista.filter((m) => !(m.funil_id === funilId && m.usuario_id === usuarioId))
+        return incluir ? [...sem, { funil_id: funilId, usuario_id: usuarioId }] : sem
+      })
+      return { antes }
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.antes) qc.setQueryData(CHAVE_FUNIL_MEMBROS, ctx.antes)
+    },
+    onSettled: () => {
+      for (const queryKey of [CHAVE_FUNIL_MEMBROS, ['eu'], ['funis']]) void qc.invalidateQueries({ queryKey })
+    },
+  })
+}

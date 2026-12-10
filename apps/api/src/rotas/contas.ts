@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import multer from 'multer';
 import { z } from 'zod';
 import { permissoesDoMembro } from '../acesso.js';
+import { carregarAlcance } from '../alcance.js';
 import { nomeNaAssinatura, perfilAssinatura } from '../assinatura.js';
 import { exigirAdmin, exigirMembro, membroDe, usuarioDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
@@ -100,14 +101,20 @@ async function cargoDaConta(deps: Deps, contaId: string, cargoId: string): Promi
 export function rotasContas(deps: Deps): Router {
   const r = Router();
 
-  r.get('/eu', exigirMembro, (_req, res) => {
+  /**
+   * O membro, o cargo, as chaves e o alcance. `alcance.funilIds`: os funis do seletor, do quadro e dos filtros
+   * (null = todos os funis da conta). O front aplica `alcance.leads` na tela de Leads e nos cards do Funil.
+   */
+  r.get('/eu', exigirMembro, async (_req, res) => {
     const m = membroDe(res);
+    const alcance = await carregarAlcance(deps, m);
     res.json({
       usuarioId: m.usuarioId,
       contaId: m.contaId,
       nome: m.nome,
       cargo: { id: m.cargoId, nome: m.cargoNome, acessoTotal: m.acessoTotal },
       permissoes: CHAVES.filter((c) => m.permissoes.has(c)),
+      alcance: { leads: alcance.leads, funilIds: alcance.todosFunis ? null : alcance.funilIds },
     });
   });
 

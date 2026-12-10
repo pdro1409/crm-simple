@@ -10,12 +10,14 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { aplicarAlcanceNegocios } from '@/lib/alcance'
 import { api } from '@/lib/api'
 import { previaDoEmbed } from '@/lib/previas'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Etapa, Lead, Negocio } from '@/lib/tipos'
 import { somarValores } from '../negocios/formato'
+import { useAlcanceLeads } from '../auth/sessao'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { partesBuscaLead } from '../mensagens/filtros'
 import {
@@ -210,19 +212,27 @@ async function resolverBusca(qc: QueryClient, busca: string) {
   return { documentoLeadId, doNumero }
 }
 
+/**
+ * Cards de uma etapa. O alcance do cargo (funis e "meus leads") entra na consulta e no fim da chave: as posições de
+ * `chaveColuna` (tag, ordem) continuam valendo para o Realtime e o mover otimista.
+ */
 export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQuadro = ORDEM_PADRAO, comPrevia = true) {
   const qc = useQueryClient()
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   return useInfiniteQuery({
-    queryKey: chaveColuna(etapaId, filtros, ordem, comPrevia),
+    queryKey: [...chaveColuna(etapaId, filtros, ordem, comPrevia), chave],
     placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaColuna> => {
       const base = aplicarEmbedsCard(
-        supabase
-          .from('negocios')
-          .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
-          .eq('etapa_id', etapaId)
-          .abortSignal(signal),
+        aplicarAlcanceNegocios(
+          supabase
+            .from('negocios')
+            .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
+            .eq('etapa_id', etapaId),
+          alcance,
+          usuarioId,
+        ).abortSignal(signal),
       )
       const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const { data, error, count } = await aplicarOrdem(
@@ -252,19 +262,19 @@ export const chaveSoma = (etapaId: string, filtros: FiltrosQuadro): QueryKey => 
  */
 export function useSomaColuna(etapaId: string, filtros: FiltrosQuadro) {
   const qc = useQueryClient()
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   return useQuery({
-    queryKey: chaveSoma(etapaId, filtros),
+    queryKey: [...chaveSoma(etapaId, filtros), chave],
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<number> => {
       const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
       const valores: number[] = []
       for (let de = 0; ; de += PAGINA_SOMA) {
-        const base = supabase
-          .from('negocios')
-          .select(selectSoma(filtros))
-          .eq('etapa_id', etapaId)
-          .not('valor', 'is', null)
-          .abortSignal(signal)
+        const base = aplicarAlcanceNegocios(
+          supabase.from('negocios').select(selectSoma(filtros)).eq('etapa_id', etapaId).not('valor', 'is', null),
+          alcance,
+          usuarioId,
+        ).abortSignal(signal)
         const { data, error } = await aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId, doNumero)
           .order('id')
           .range(de, de + PAGINA_SOMA - 1)
@@ -278,20 +288,27 @@ export function useSomaColuna(etapaId: string, filtros: FiltrosQuadro) {
   })
 }
 
-/** Total de negócios por funil (sem filtros), para as abas e o cabeçalho. Uma contagem `head` por funil. */
+/**
+ * Total de negócios por funil (sem filtros, com o alcance do cargo), para as abas e o cabeçalho. Uma contagem `head`
+ * por funil. "Meus leads" precisa do embed do lead para filtrar pelo atendente principal.
+ */
 export function useContagensFunis(funilIds: string[]) {
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   return useQuery({
-    queryKey: [PREFIXO_CONTAGENS, funilIds],
+    queryKey: [PREFIXO_CONTAGENS, funilIds, chave],
     enabled: funilIds.length > 0,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<Record<string, number>> => {
       const pares = await Promise.all(
         funilIds.map(async (id) => {
-          const { count, error } = await supabase
-            .from('negocios')
-            .select('id', { count: 'exact', head: true })
-            .eq('funil_id', id)
-            .abortSignal(signal)
+          const { count, error } = await aplicarAlcanceNegocios(
+            supabase
+              .from('negocios')
+              .select(alcance.leads === 'meus' ? 'id, lead:leads!inner(id)' : 'id', { count: 'exact', head: true })
+              .eq('funil_id', id),
+            alcance,
+            usuarioId,
+          ).abortSignal(signal)
           if (error) throw error
           return [id, count ?? 0] as const
         }),
@@ -307,8 +324,9 @@ export function useContagensFunis(funilIds: string[]) {
  */
 export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
   const qc = useQueryClient()
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   return useQuery({
-    queryKey: [PREFIXO_CONTAGENS, 'etapas', etapaIds, ...chaveFiltros(filtros)],
+    queryKey: [PREFIXO_CONTAGENS, 'etapas', etapaIds, ...chaveFiltros(filtros), chave],
     enabled: etapaIds.length > 0,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<Record<string, number>> => {
@@ -316,11 +334,14 @@ export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
       const agora = new Date()
       const pares = await Promise.all(
         etapaIds.map(async (id) => {
-          const base = supabase
-            .from('negocios')
-            .select(selectContagem(filtros), { count: 'exact', head: true })
-            .eq('etapa_id', id)
-            .abortSignal(signal)
+          const base = aplicarAlcanceNegocios(
+            supabase
+              .from('negocios')
+              .select(selectContagem(filtros), { count: 'exact', head: true })
+              .eq('etapa_id', id),
+            alcance,
+            usuarioId,
+          ).abortSignal(signal)
           const { count, error } = await aplicarFiltrosQuadro(base, filtros, agora, documentoLeadId, doNumero)
           if (error) throw error
           return [id, count ?? 0] as const
@@ -351,6 +372,7 @@ export function useNegociosTabela(
   ordem: OrdemQuadro,
 ) {
   const qc = useQueryClient()
+  const { alcance, usuarioId, chave } = useAlcanceLeads()
   // Situação: só as etapas daquele tipo (como no Quadro e no Gráfico, mas na consulta).
   const etapasSituacao = filtros.situacao ? etapasDaSituacao(etapas, filtros.situacao).map((e) => e.id) : null
   return useInfiniteQuery({
@@ -362,15 +384,19 @@ export function useNegociosTabela(
       filtros.etapaId,
       filtros.situacao,
       etapasSituacao,
+      chave,
     ],
     placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaTabela> => {
-      let base = supabase
-        .from('negocios')
-        .select(selectTabela(filtros), { count: pageParam === 0 ? 'exact' : undefined })
-        .eq('funil_id', funilId)
-        .abortSignal(signal)
+      let base = aplicarAlcanceNegocios(
+        supabase
+          .from('negocios')
+          .select(selectTabela(filtros), { count: pageParam === 0 ? 'exact' : undefined })
+          .eq('funil_id', funilId),
+        alcance,
+        usuarioId,
+      ).abortSignal(signal)
       if (filtros.etapaId) base = base.eq('etapa_id', filtros.etapaId)
       if (etapasSituacao) base = base.in('etapa_id', etapasSituacao)
       const { documentoLeadId, doNumero } = await resolverBusca(qc, filtros.busca)
@@ -450,6 +476,8 @@ export function updateMudaSoma(
  */
 export function useQuadroTempoReal(comPrevia = false) {
   const qc = useQueryClient()
+  // "Meus leads": um lead fora do cache pode passar a ser meu (atendente principal mudou, inclusive pela conversa).
+  const soMeus = useAlcanceLeads().alcance.leads === 'meus'
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pendente = useRef<Pendente>(nadaPendente())
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -539,8 +567,9 @@ export function useQuadroTempoReal(comPrevia = false) {
   useRealtime(
     'leads',
     (p) => {
+      if (soMeus) agendarTudo()
       // Nome, e-mail ou telefone pesam só na busca.
-      if (leadConhecido((p.new as { id?: string }).id)) agendarColunas('busca')
+      else if (leadConhecido((p.new as { id?: string }).id)) agendarColunas('busca')
     },
     { eventos: ['UPDATE'] },
   )
@@ -557,7 +586,7 @@ export function useQuadroTempoReal(comPrevia = false) {
   useRealtime(
     'conversas',
     (p) => {
-      if (conversaConhecida((p.new as { id?: string }).id)) agendarTudo()
+      if (soMeus || conversaConhecida((p.new as { id?: string }).id)) agendarTudo()
     },
     { eventos: ['UPDATE'] },
   )

@@ -70,7 +70,7 @@ describe('useNegociosTabela', () => {
     expect(h.chamadas).toContainEqual(['eq', ['funil_id', 'f1']])
     expect(h.chamadas).toContainEqual(['in', ['etapa_id', ['a', 'b']]])
     expect(r.result.current.data?.pages[0]?.total).toBe(3)
-    const chave = r.qc.getQueryCache().getAll()[0]!.queryKey
+    const chave = r.qc.getQueryCache().findAll({ queryKey: ['funil-leads'] })[0]!.queryKey
     expect(chave).toContain('abertos')
 
     h.chamadas = []

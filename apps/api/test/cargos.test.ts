@@ -32,6 +32,8 @@ const ROTAS: Rota[] = [
   { metodo: 'put', caminho: `/api/funis/${X}/etapas/ordem`, chaves: ['funis.gerenciar'] },
   { metodo: 'patch', caminho: `/api/etapas/${X}`, chaves: ['funis.gerenciar'] },
   { metodo: 'delete', caminho: `/api/etapas/${X}`, chaves: ['funis.gerenciar'] },
+  { metodo: 'post', caminho: `/api/funis/${X}/membros`, chaves: ['funis.gerenciar'] },
+  { metodo: 'delete', caminho: `/api/funis/${X}/membros/${Y}`, chaves: ['funis.gerenciar'] },
   { metodo: 'post', caminho: '/api/tags', chaves: ['tags.gerenciar', 'leads.editar'] },
   { metodo: 'patch', caminho: `/api/tags/${X}`, chaves: ['tags.gerenciar'] },
   { metodo: 'delete', caminho: `/api/tags/${X}`, chaves: ['tags.gerenciar'] },
@@ -191,6 +193,7 @@ describe('cargos e permissões', () => {
       nome: 'Membro Teste',
       cargo: { id: atendenteId, nome: 'Atendente', acessoTotal: false },
       permissoes: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'negocios.editar', 'leads.ver', 'leads.editar'],
+      alcance: { leads: 'todos', funilIds: null },
     });
 
     const vazio = await amb.criarCargo(contaId, 'Nenhuma tela', []);

@@ -31,6 +31,7 @@ type Tabela =
   | 'negocio_atividades'
   | 'funil_campos'
   | 'negocio_campo_valores'
+  | 'alcance_sinais'
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 

@@ -4,7 +4,18 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
 import { Campo, Input } from '@/components/ui/input'
+import { OpcaoRadio, RadioGroup } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import {
+  ALCANCES_FUNIS,
+  ALCANCES_LEADS,
+  ROTULOS_ALCANCE_FUNIS,
+  ROTULOS_ALCANCE_LEADS,
+  TITULO_ALCANCE_LEADS,
+  DICA_ALCANCE_LEADS,
+  type AlcanceFunis,
+  type AlcanceLeads,
+} from '@/lib/alcance'
 import { ApiError, mensagemDeErro } from '@/lib/api'
 import { alternarChave, GRUPOS, ROTULOS, type Chave, type GrupoPermissoes } from '@/lib/permissoes'
 
@@ -37,6 +48,8 @@ function ConteudoEditor({ cargo, aoFechar }: { cargo: Cargo | null; aoFechar: ()
   const salvar = useSalvarCargo()
   const [nome, setNome] = useState(cargo?.nome ?? '')
   const [chaves, setChaves] = useState<Chave[]>(cargo?.chaves ?? [])
+  const [alcanceFunis, setAlcanceFunis] = useState<AlcanceFunis>(cargo?.alcanceFunis ?? 'todos')
+  const [alcanceLeads, setAlcanceLeads] = useState<AlcanceLeads>(cargo?.alcanceLeads ?? 'todos')
   const [erroNome, setErroNome] = useState<string | null>(null)
   const limpo = nome.trim()
 
@@ -45,7 +58,7 @@ function ConteudoEditor({ cargo, aoFechar }: { cargo: Cargo | null; aoFechar: ()
     if (!limpo) return
     setErroNome(null)
     salvar.mutate(
-      { id: cargo?.id ?? null, nome: limpo, chaves },
+      { id: cargo?.id ?? null, nome: limpo, chaves, alcanceFunis, alcanceLeads },
       {
         onSuccess: (salvo) => {
           toast.success(cargo ? 'Cargo salvo' : 'Cargo criado', { description: salvo?.nome ?? limpo })
@@ -86,6 +99,23 @@ function ConteudoEditor({ cargo, aoFechar }: { cargo: Cargo | null; aoFechar: ()
             <GrupoEditor key={g.nome} grupo={g} chaves={chaves} aoMudar={mudar} />
           ))}
         </div>
+        <EscolhaAlcance
+          titulo="Funis que vê"
+          id="alcance-funis"
+          valor={alcanceFunis}
+          opcoes={ALCANCES_FUNIS}
+          rotulos={ROTULOS_ALCANCE_FUNIS}
+          aoMudar={setAlcanceFunis}
+        />
+        <EscolhaAlcance
+          titulo={TITULO_ALCANCE_LEADS}
+          id="alcance-leads"
+          valor={alcanceLeads}
+          opcoes={ALCANCES_LEADS}
+          rotulos={ROTULOS_ALCANCE_LEADS}
+          aoMudar={setAlcanceLeads}
+          dica={DICA_ALCANCE_LEADS}
+        />
         <DialogRodape>
           <Button variant="secundaria" disabled={salvar.isPending} onClick={aoFechar}>
             Cancelar
@@ -144,6 +174,48 @@ function GrupoEditor({
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** Uma escolha de alcance (funis ou leads): opções em cartão, uma por linha. */
+function EscolhaAlcance<V extends string>({
+  titulo,
+  id,
+  valor,
+  opcoes,
+  rotulos,
+  aoMudar,
+  dica,
+}: {
+  titulo: string
+  id: string
+  valor: V
+  opcoes: readonly V[]
+  rotulos: Record<V, { rotulo: string; descricao: string }>
+  aoMudar: (v: V) => void
+  dica?: string
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p id={`${id}-titulo`} className="text-[13px] font-medium">
+        {titulo}
+      </p>
+      <RadioGroup
+        value={valor}
+        onValueChange={(v) => aoMudar(v as V)}
+        aria-labelledby={`${id}-titulo`}
+        aria-describedby={dica ? `${id}-dica` : undefined}
+      >
+        {opcoes.map((o) => (
+          <OpcaoRadio key={o} valor={o} id={`${id}-${o}`} rotulo={rotulos[o].rotulo} descricao={rotulos[o].descricao} />
+        ))}
+      </RadioGroup>
+      {dica ? (
+        <p id={`${id}-dica`} className="text-xs text-texto-3">
+          {dica}
+        </p>
+      ) : null}
     </div>
   )
 }

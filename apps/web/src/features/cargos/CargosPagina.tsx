@@ -10,9 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { mensagemDeErro } from '@/lib/api'
 import { Cartao, TituloSecao } from '../config/partes'
 import { EditorCargoDialog } from './EditorCargo'
-import { useCargos, useDuplicarCargo, useExcluirCargo, type Cargo } from './hooks'
+import { resumoAlcance, useCargos, useDuplicarCargo, useExcluirCargo, type Cargo } from './hooks'
 
 const rotuloUsuarios = (n: number) => (n === 1 ? '1 usuário' : `${n} usuários`)
+
 
 export function CargosPagina() {
   const cargos = useCargos()
@@ -111,7 +112,9 @@ function LinhaCargo({
             </Badge>
           ) : null}
         </p>
-        <p className="text-xs tabular-nums text-texto-3">{rotuloUsuarios(c.membros)}</p>
+        <p className="text-xs tabular-nums text-texto-3">
+          {[rotuloUsuarios(c.membros), ...resumoAlcance(c)].join(' · ')}
+        </p>
       </div>
       {c.sistema ? null : (
         <div className="flex shrink-0 items-center gap-1">

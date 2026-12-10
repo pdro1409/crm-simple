@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AlcanceFunis, AlcanceLeads } from '@/lib/alcance'
 import { api } from '@/lib/api'
 import type { Chave } from '@/lib/permissoes'
 import { supabase } from '@/lib/supabase'
@@ -14,6 +15,10 @@ export type Cargo = {
   sistema: boolean
   acessoTotal: boolean
   chaves: Chave[]
+  /** Funis que o cargo vê. Administrador: sempre todos. */
+  alcanceFunis: AlcanceFunis
+  /** Leads da tela de Leads e do Funil. Administrador: sempre todos. */
+  alcanceLeads: AlcanceLeads
   membros: number
   criadoEm: string
   atualizadoEm: string
@@ -35,11 +40,13 @@ export function useCargos(ativo = true) {
  * Cargos lidos direto do banco (RLS: a própria conta), para qualquer membro: quem tem acesso total
  * e quem tem `mensagens.ver` (Conexões e Transferir).
  */
-export function useMapaCargosConta(): Map<string, CargoResumo & { nome: string }> {
+export function useMapaCargosConta(): Map<string, CargoResumo & { nome: string; alcanceFunis?: AlcanceFunis }> {
   const { data } = useQuery({
     queryKey: CHAVE_CARGOS_CONTA,
     queryFn: async () => {
-      const { data, error } = await supabase.from('cargos').select('id, nome, acesso_total, cargo_permissoes(chave)')
+      const { data, error } = await supabase
+        .from('cargos')
+        .select('id, nome, acesso_total, alcance_funis, cargo_permissoes(chave)')
       if (error) throw error
       return data
     },
@@ -49,7 +56,12 @@ export function useMapaCargosConta(): Map<string, CargoResumo & { nome: string }
       new Map(
         (data ?? []).map((c) => [
           c.id,
-          { nome: c.nome, acessoTotal: c.acesso_total, chaves: c.cargo_permissoes.map((p) => p.chave) },
+          {
+            nome: c.nome,
+            acessoTotal: c.acesso_total,
+            alcanceFunis: c.alcance_funis as AlcanceFunis,
+            chaves: c.cargo_permissoes.map((p) => p.chave),
+          },
         ]),
       ),
     [data],
@@ -60,13 +72,13 @@ export function useMapaCargosConta(): Map<string, CargoResumo & { nome: string }
 export function useInvalidarCargos() {
   const qc = useQueryClient()
   return () => {
-    for (const queryKey of [CHAVE_CARGOS, CHAVE_CARGOS_CONTA, ['membros-admin'], ['membros'], [CHAVE_EU], CHAVE_PERMISSOES]) {
+    for (const queryKey of [CHAVE_CARGOS, CHAVE_CARGOS_CONTA, ['membros-admin'], ['membros'], [CHAVE_EU], CHAVE_PERMISSOES, ['funis']]) {
       void qc.invalidateQueries({ queryKey })
     }
   }
 }
 
-export type CorpoCargo = { nome: string; chaves: Chave[] }
+export type CorpoCargo = { nome: string; chaves: Chave[]; alcanceFunis: AlcanceFunis; alcanceLeads: AlcanceLeads }
 
 export function useSalvarCargo() {
   const invalidar = useInvalidarCargos()
@@ -97,4 +109,14 @@ export function useExcluirCargo() {
 /** Cargo padrão do convite: Atendente se existir; senão nenhum (a pessoa escolhe; nunca o Administrador). */
 export function cargoPadraoConvite(cargos: readonly Pick<Cargo, 'id' | 'nome' | 'sistema'>[]): string | null {
   return cargos.find((c) => !c.sistema && c.nome.trim().toLowerCase() === 'atendente')?.id ?? null
+}
+
+/** O que o cargo restringe, para a linha da lista (o padrão "todos" não aparece). */
+export function resumoAlcance(c: Pick<Cargo, 'acessoTotal' | 'alcanceFunis' | 'alcanceLeads'>): string[] {
+  if (c.acessoTotal) return []
+  const partes: string[] = []
+  if (c.alcanceFunis === 'proprios') partes.push('Só os seus funis')
+  if (c.alcanceLeads === 'funis') partes.push('Leads dos seus funis')
+  if (c.alcanceLeads === 'meus') partes.push('Só os seus leads')
+  return partes
 }

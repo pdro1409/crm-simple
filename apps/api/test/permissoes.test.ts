@@ -31,6 +31,7 @@ describe('autenticação, cargos e visibilidade', () => {
       nome: 'Admin Teste',
       cargo: { id: await amb.cargoId(contaId, 'Administrador'), nome: 'Administrador', acessoTotal: true },
       permissoes: [...CHAVES],
+      alcance: { leads: 'todos', funilIds: null },
     });
     const cadastro = await amb.api(admin).post('/api/contas').send({ nomeConta: 'Outra', nome: 'X' });
     expect(cadastro.status).toBe(404);
