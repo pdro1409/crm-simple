@@ -1,11 +1,11 @@
 -- Responsável automático, atendente principal do lead, nota interna com menções e filtros da lista de conversas.
--- Segue 20261209145929_perfil_conversas.sql.
+-- Segue 20261209214702_perfil_conversas.sql.
 --
 --   * leads.responsavel_id (atendente principal do lead): FK composta para membros, como conversas.responsavel_id;
 --     membro removido da conta vira null (on delete set null). Preenchido pelo trigger conversas_lead_responsavel
 --     quando a conversa ganha responsável e o lead ainda não tem um (envio pelo CRM, assumir, transferência,
 --     rodízio e nó definir_responsavel: todos gravam conversas.responsavel_id). Depois disso só muda pela ficha
---     (PATCH /api/leads/:id/responsavel). Backfill (na migration seguinte, 20261209165200): o responsável da
+--     (PATCH /api/leads/:id/responsavel). Backfill (na migration seguinte, 20261209214705): o responsável da
 --     conversa mais recente que tem responsável.
 --     O responsável da CONVERSA continua como estava: registrar_mensagem_enviada (versão de 20261209082402)
 --     só atribui com origem 'crm' e só quando está vazio; automação, fora do horário (registrar_resposta_fora_horario)
@@ -13,7 +13,7 @@
 --   * conversa_previas.aguardando_resposta: filtros "Aguardando resposta" e "Respondidas", preenchida pelo mesmo
 --     trigger que já preenche `tipo`. Só mensagem de pessoa (origem 'crm' ou 'celular') conta como resposta:
 --     automação e fora do horário não tiram a conversa de "Aguardando resposta". As prévias que já existem são
---     preenchidas pela migration seguinte (20261209165200).
+--     preenchidas pela migration seguinte (20261209214705).
 --   * notas_internas: tabela própria, fora de `mensagens`. Assim nada que lê mensagens a enxerga: prévia e tipo
 --     (trigger conversa_previas_tipo), nao_lidas, ultima_mensagem_em, gatilhos de automação (automacao_evento_mensagem),
 --     resposta fora do horário, eco/reconciliação do webhook, reenviar, som de nova mensagem e envio à Evolution.
@@ -123,7 +123,7 @@ grant execute on function public.atribuir_responsavel_conversa(uuid, uuid, uuid,
 
 -- Backfill: leads sem atendente principal recebem o responsável da conversa mais recente (pela última mensagem)
 -- que tem responsável. Função (só service role) para o pgTAP conferir a regra; devolve quantos leads mudaram.
--- Chamada na migration seguinte (20261209165200).
+-- Chamada na migration seguinte (20261209214705).
 create or replace function public.preencher_responsavel_dos_leads()
 returns integer
 language plpgsql
@@ -206,7 +206,7 @@ revoke all on function public.conversa_aguardando_resposta(uuid) from public, an
 -- service_role: o trigger roda com o papel de quem grava a prévia (funções security definer ou a API).
 grant execute on function public.conversa_aguardando_resposta(uuid) to service_role;
 
--- Mesmo trigger de 20261209145929 (antes de insert ou update da prévia), agora com aguardando_resposta.
+-- Mesmo trigger de 20261209214702 (antes de insert ou update da prévia), agora com aguardando_resposta.
 create or replace function public.conversa_previa_tipo()
 returns trigger
 language plpgsql

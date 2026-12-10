@@ -11,7 +11,7 @@
 --
 -- Travas: `add column` pede access exclusive em conversa_previas e membros; a transação fica só com DDL para a
 -- trava durar pouco (o preenchimento de conversa_previas.tipo das prévias que já existem é DML e fica na migration
--- 20261209165200, sem trava de tabela). Ordem fixa, a mesma das outras migrations (lead → conversa → prévia → membros).
+-- 20261209214705, sem trava de tabela). Ordem fixa, a mesma das outras migrations (lead → conversa → prévia → membros).
 -- lock_timeout curto para não enfileirar leituras atrás da migration se alguma transação longa segurar a tabela.
 begin;
 set local lock_timeout = '5s';
@@ -65,7 +65,7 @@ create trigger conversa_previas_tipo
   before insert or update of previa on public.conversa_previas
   for each row execute function public.conversa_previa_tipo();
 
--- Prévias que já existem: preenchidas na migration 20261209165200 (DML, sem trava de tabela).
+-- Prévias que já existem: preenchidas na migration 20261209214705 (DML, sem trava de tabela).
 
 -- ---------------------------------------------------------------------------
 -- Troca de e-mail: cancelar a pendente

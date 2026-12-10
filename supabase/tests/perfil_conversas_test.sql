@@ -183,7 +183,7 @@ select is((select count(*)::int from public.membros where foto_path is not null)
 
 -- ===========================================================================
 -- Responsável automático, atendente principal do lead, direção da prévia e notas internas
--- (20261209154708_responsavel_notas_filtros.sql)
+-- (20261209214704_responsavel_notas_filtros.sql)
 -- ===========================================================================
 reset role;
 select set_config('request.jwt.claims', '', true);

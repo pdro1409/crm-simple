@@ -1,4 +1,4 @@
--- Perfil do atendente e conversas mais visuais: storage (segue 20261209145929_perfil_conversas.sql).
+-- Perfil do atendente e conversas mais visuais: storage (segue 20261209214702_perfil_conversas.sql).
 -- Separada para a trava em storage.objects (pedida por drop/create policy) ficar numa transação curta.
 --
 --   * Bucket privado `avatares`: fotos dos atendentes, WebP 256×256 gerado pela API.

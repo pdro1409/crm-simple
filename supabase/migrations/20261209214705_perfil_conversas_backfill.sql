@@ -1,4 +1,4 @@
--- Backfills de 20261209145929_perfil_conversas.sql e 20261209154708_responsavel_notas_filtros.sql.
+-- Backfills de 20261209214702_perfil_conversas.sql e 20261209214704_responsavel_notas_filtros.sql.
 -- Só DML, sem trava de tabela explícita: as linhas são travadas uma a uma pelo update, e leituras continuam.
 --
 -- Ordem: leads antes das prévias, a mesma do resto do código (lead → conversa → prévia). O arquivo roda numa
