@@ -170,31 +170,52 @@ describe('tipos novos da Evolution v2', () => {
 
   it('apagada: upsert com protocolMessage REVOKE usa a key de fora e o id de dentro', () => {
     expect(interpretarWebhook(fixture('upsert-revoke'))).toEqual([
-      { tipo: 'apagada', alvo: { telefone: '5511987654321', fromMe: false, externoId: '3EB0ORIGINAL' } },
+      {
+        tipo: 'apagada',
+        alvo: { telefone: '5511987654321', fromMe: false, externoId: '3EB0ORIGINAL' },
+        rastro: { via: 'messages.upsert', protocoloId: '3EB0REVOKE01', jid: 'pn' },
+      },
     ]);
   });
 
   it('apagada: evento messages.delete', () => {
     expect(interpretarWebhook(fixture('delete'))).toEqual([
-      { tipo: 'apagada', alvo: { telefone: '5511987654321', fromMe: false, externoId: '3EB0ORIGINAL' } },
+      {
+        tipo: 'apagada',
+        alvo: { telefone: '5511987654321', fromMe: false, externoId: '3EB0ORIGINAL' },
+        rastro: { via: 'messages.delete', protocoloId: null, jid: 'pn' },
+      },
     ]);
   });
 
   it('apagada: messages.delete sem fromMe fica com autor desconhecido', () => {
     expect(interpretarWebhook({ event: 'messages.delete', data: { remoteJid: '5511987654321@s.whatsapp.net', id: 'X' } })).toEqual([
-      { tipo: 'apagada', alvo: { telefone: '5511987654321', fromMe: null, externoId: 'X' } },
+      { tipo: 'apagada', alvo: { telefone: '5511987654321', fromMe: null, externoId: 'X' }, rastro: { via: 'messages.delete', protocoloId: null, jid: 'pn' } },
     ]);
   });
 
   it('messages.edited com o protocolMessage cru (sem envelope): autor desconhecido, ignorado com alerta', () => {
     // A key do protocolMessage é escrita por quem enviou a edição: não diz quem foi.
+    const rastro = { via: 'messages.edited', protocoloId: null, jid: 'ausente' };
     expect(interpretarWebhook(fixture('edited'))).toEqual([
-      { tipo: 'ignorado', motivo: 'messages.edited sem envelope (editada): autor desconhecido', alertar: true },
+      {
+        tipo: 'ignorado',
+        motivo: 'messages.edited sem envelope: autor desconhecido',
+        alertar: true,
+        alteracao: { acao: 'editar', alvoId: '3EB0ORIGINAL', fromMe: null, rastro },
+      },
     ]);
     // REVOKE também chega como messages.edited (type 0).
     expect(
       interpretarWebhook({ event: 'messages.edited', data: { key: { id: 'X1', fromMe: true, remoteJid: '1@s.whatsapp.net' }, type: 0 } }),
-    ).toEqual([{ tipo: 'ignorado', motivo: 'messages.edited sem envelope (apagada): autor desconhecido', alertar: true }]);
+    ).toEqual([
+      {
+        tipo: 'ignorado',
+        motivo: 'messages.edited sem envelope: autor desconhecido',
+        alertar: true,
+        alteracao: { acao: 'apagar', alvoId: 'X1', fromMe: null, rastro },
+      },
+    ]);
   });
 
   it('messages.edited com envelope: usa remoteJid e fromMe de fora', () => {
@@ -207,7 +228,13 @@ describe('tipos novos da Evolution v2', () => {
       },
     });
     expect(interpretarWebhook(envelope(false))).toEqual([
-      { tipo: 'editada', alvo: { telefone: '5511987654321', fromMe: false, externoId: 'ORIG' }, texto: 'novo', editadaEm: new Date(1765195200 * 1000) },
+      {
+        tipo: 'editada',
+        alvo: { telefone: '5511987654321', fromMe: false, externoId: 'ORIG' },
+        texto: 'novo',
+        editadaEm: new Date(1765195200 * 1000),
+        rastro: { via: 'messages.edited', protocoloId: 'PROTO', jid: 'pn' },
+      },
     ]);
     expect(interpretarWebhook(envelope(true))).toMatchObject([{ tipo: 'editada', alvo: { telefone: '5511987654321', fromMe: true } }]);
   });

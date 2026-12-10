@@ -26,6 +26,7 @@ import {
   MensagemChamada,
 } from './BolhasTipos'
 import { PlayerAudio, type AutorAudio } from './PlayerAudio'
+import { lerTipoOriginal } from './tipos-mensagem'
 
 export function IconeStatus({ status }: { status: MensagemStatus }) {
   switch (status) {
@@ -383,9 +384,13 @@ export function Bolha({
 
   function conteudo() {
     if (m.tipo === 'nao_suportada') {
+      // Mensagens novas guardam o tipo do WhatsApp: o aviso genérico ganha o nome amigável quando ele é conhecido.
+      const original = lerTipoOriginal(m.dados)
+      const texto = m.texto?.trim()
+      const generico = !texto || texto === 'Mensagem não suportada'
       return (
         <p className="whitespace-pre-wrap break-words italic text-texto-2">
-          {m.texto?.trim() || 'Mensagem não suportada'}
+          {generico ? (original?.nome ? `Mensagem não suportada (${original.nome})` : 'Mensagem não suportada') : texto}
           {espaco}
         </p>
       )

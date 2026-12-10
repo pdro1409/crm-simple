@@ -31,7 +31,9 @@ export type DadosMensagem =
     }
   | { contatos: ContatoCompartilhado[] }
   | { pergunta: string; opcoes: string[]; multipla: boolean }
-  | { midia: 'imagem' | 'video' | 'audio' };
+  | { midia: 'imagem' | 'video' | 'audio' }
+  /** Mensagem de tipo que o CRM não mostra: o nome do tipo do WhatsApp (ex.: ptvMessage), para saber o que implementar. */
+  | { tipo_original: string };
 export type StatusEntrega = 'enviada' | 'entregue' | 'lida' | 'falhou';
 
 /** A mídia sempre é baixada depois (baixarMidia); o webhook é configurado com base64: false. */
@@ -58,6 +60,8 @@ export interface MensagemRecebida {
   midia: MidiaRecebida | null;
   citacao: CitacaoRecebida | null;
   dados: DadosMensagem | null;
+  /** Só em `nao_suportada`: o tipo do WhatsApp e a estrutura do conteúdo (chaves e tipos, sem valores) para o log. */
+  naoSuportada?: { tipoOriginal: string; estrutura: unknown };
 }
 
 /**
@@ -83,16 +87,39 @@ export interface ReacaoRecebida {
   emoji: string;
 }
 
+/**
+ * De onde veio um apagar/editar, para o log (nunca telefone nem texto). `jid` diz só o tipo do remoteJid de quem fez:
+ * `pn` (número), `lid`, `grupo` (grupo, status ou broadcast) ou `ausente`.
+ */
+export interface RastroAlteracao {
+  via: 'messages.upsert' | 'messages.edited' | 'messages.delete' | 'messages.update';
+  /** key.id da mensagem de protocolo (o próprio evento), quando houver. */
+  protocoloId: string | null;
+  jid: 'pn' | 'lid' | 'grupo' | 'ausente';
+}
+
+/** Apagar ou editar, para o log: descartado ainda no parser (com o motivo) ou processado na rota. */
+export interface InfoAlteracao {
+  acao: 'apagar' | 'editar';
+  /** externo_id da mensagem que seria apagada ou editada. */
+  alvoId: string | null;
+  fromMe: boolean | null;
+  rastro: RastroAlteracao;
+}
+
 export type EventoWebhook =
   | { tipo: 'mensagem'; mensagem: MensagemRecebida }
   | { tipo: 'reacao'; reacao: ReacaoRecebida }
   | { tipo: 'chamada'; chamada: ChamadaPerdida }
-  | { tipo: 'apagada'; alvo: AlvoAlteracao }
-  | { tipo: 'editada'; alvo: AlvoAlteracao; texto: string; editadaEm: Date | null }
+  | { tipo: 'apagada'; alvo: AlvoAlteracao; rastro: RastroAlteracao }
+  | { tipo: 'editada'; alvo: AlvoAlteracao; texto: string; editadaEm: Date | null; rastro: RastroAlteracao }
   | { tipo: 'status'; externoId: string; status: StatusEntrega }
   | { tipo: 'conexao'; estado: EstadoConexao; numero: string | null }
-  /** `alertar`: vale um warn no log (ex.: telefone não identificado). */
-  | { tipo: 'ignorado'; motivo: string; alertar?: true };
+  /**
+   * `alertar`: vale um warn no log (ex.: telefone não identificado). `alteracao`: era um apagar ou editar (a API
+   * registra sempre, com o motivo).
+   */
+  | { tipo: 'ignorado'; motivo: string; alertar?: true; alteracao?: InfoAlteracao };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -169,25 +196,81 @@ function lerTimestamp(v: unknown): Date | null {
   return new Date(n * 1000);
 }
 
-function interpretarMensagem(d: Obj): EventoWebhook {
+/** Tipo do remoteJid, para o log (nunca o número). */
+function tipoJid(key: Obj): RastroAlteracao['jid'] {
+  const jid = str(key.remoteJid);
+  if (!jid) return 'ausente';
+  if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return 'grupo';
+  return jid.endsWith('@lid') ? 'lid' : 'pn';
+}
+
+/** Nome do tipo do WhatsApp para gravar e logar: só identificador simples (o campo vem de fora). */
+function nomeTipoSeguro(v: string): string {
+  return /^[A-Za-z0-9_]{1,64}$/.test(v) ? v : 'desconhecido';
+}
+
+const MAX_CHAVES_ESTRUTURA = 40;
+const MAX_PROFUNDIDADE_ESTRUTURA = 4;
+
+/**
+ * Estrutura do conteúdo para o log de tipo não suportado: as chaves e o tipo de cada valor ('string', 'number'…),
+ * nunca o valor. Lista vira `[estrutura do 1º item, quantidade]`. Chave fora do formato de campo vira '?'.
+ */
+export function estruturaSegura(v: unknown, profundidade = 0): unknown {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) {
+    if (v.length === 0) return 'array(0)';
+    const primeiro = v[0];
+    return primeiro && typeof primeiro === 'object' && profundidade < MAX_PROFUNDIDADE_ESTRUTURA
+      ? [estruturaSegura(primeiro, profundidade + 1), v.length]
+      : `array(${v.length})`;
+  }
+  if (typeof v !== 'object') return typeof v;
+  if (profundidade >= MAX_PROFUNDIDADE_ESTRUTURA) return 'object';
+  // Sem protótipo: uma chave `__proto__` vinda de fora vira propriedade comum (aparece no log e não troca o protótipo).
+  const saida = Object.create(null) as Record<string, unknown>;
+  const chaves = Object.keys(v as Obj);
+  for (const k of chaves.slice(0, MAX_CHAVES_ESTRUTURA)) {
+    // Nome de campo do protobuf; começando por dígito pode ser um número (jid como chave): não vai para o log.
+    const nome = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) ? k : '?';
+    saida[nome] = estruturaSegura((v as Obj)[k], profundidade + 1);
+  }
+  if (chaves.length > MAX_CHAVES_ESTRUTURA) saida['…'] = chaves.length - MAX_CHAVES_ESTRUTURA;
+  return saida;
+}
+
+function interpretarMensagem(d: Obj, via: 'messages.upsert' | 'messages.edited' = 'messages.upsert'): EventoWebhook {
   const key = obj(d.key);
   const externoId = str(key.id);
-  if (!externoId) return { tipo: 'ignorado', motivo: 'mensagem sem key.id' };
-
-  const telefone = telefoneDaChave(key);
-  if (telefone === 'ignorar') return { tipo: 'ignorado', motivo: 'grupo, status ou broadcast' };
-  if (!telefone) return { tipo: 'ignorado', motivo: 'telefone não identificado (@lid sem número alternativo)', alertar: true };
-
   const message = obj(d.message);
-  const messageType =
-    str(d.messageType) ?? Object.keys(message).find((k) => k !== 'messageContextInfo' && k !== 'base64') ?? 'desconhecido';
   const fromMe = key.fromMe === true;
 
-  // Apagar e editar chegam como protocolMessage (direto ou dentro de editedMessage).
+  // Apagar e editar chegam como protocolMessage (direto ou dentro de editedMessage). Todo descarte deles leva
+  // `alteracao`, para o log dizer que chegou e por que não virou nada.
   const protocolo = protocoloDe(message);
+  const acao = protocolo ? acaoDoProtocolo(protocolo) : message.editedMessage ? 'editar' : null;
+  const rastro: RastroAlteracao = { via, protocoloId: externoId, jid: tipoJid(key) };
+  const descartar = (motivo: string, alertar?: true): EventoWebhook => ({
+    tipo: 'ignorado',
+    motivo,
+    ...(alertar ? { alertar } : {}),
+    ...(acao ? { alteracao: { acao, alvoId: protocolo ? str(obj(protocolo.key).id) : null, fromMe, rastro } } : {}),
+  });
+
+  if (!externoId) return descartar('mensagem sem key.id');
+
+  const telefone = telefoneDaChave(key);
+  if (telefone === 'ignorar') return descartar('grupo, status ou broadcast');
+  if (!telefone) return descartar('telefone não identificado (@lid sem número alternativo)', true);
+
+  const messageType =
+    str(d.messageType) ?? Object.keys(message).find((k) => k !== 'messageContextInfo' && k !== 'base64') ?? 'desconhecido';
+
   if (protocolo) {
-    const alteracao = interpretarProtocolo(protocolo, telefone, fromMe, lerTimestamp(d.messageTimestamp));
+    const alteracao = interpretarProtocolo(protocolo, telefone, fromMe, lerTimestamp(d.messageTimestamp), rastro);
     if (alteracao) return alteracao;
+  } else if (acao) {
+    return descartar('editedMessage sem protocolMessage');
   }
   const chamada = chamadaDaMensagem(d, { externoId, telefone, fromMe, criadoEm: lerTimestamp(d.messageTimestamp) });
   if (chamada) return chamada;
@@ -217,8 +300,21 @@ function interpretarMensagem(d: Obj): EventoWebhook {
     return { tipo: 'mensagem', mensagem: { ...base, tipo: 'texto', texto, midia: null, dados: null } };
   }
 
+  const naoSuportada = (conteudo: ConteudoNovo): EventoWebhook => {
+    const tipoOriginal = nomeTipoSeguro(messageType);
+    return {
+      tipo: 'mensagem',
+      mensagem: {
+        ...base,
+        ...conteudo,
+        dados: { tipo_original: tipoOriginal },
+        naoSuportada: { tipoOriginal, estrutura: estruturaSegura(message) },
+      },
+    };
+  };
+
   const especial = interpretarTipoNovo(message);
-  if (especial) return { tipo: 'mensagem', mensagem: { ...base, ...especial } };
+  if (especial) return especial.tipo === 'nao_suportada' ? naoSuportada(especial) : { tipo: 'mensagem', mensagem: { ...base, ...especial } };
 
   const midias: [string, TipoMensagem][] = [
     ['imageMessage', 'imagem'],
@@ -255,7 +351,7 @@ function interpretarMensagem(d: Obj): EventoWebhook {
     };
   }
 
-  return { tipo: 'mensagem', mensagem: { ...base, tipo: 'nao_suportada', texto: 'Mensagem não suportada', midia: null, dados: null } };
+  return naoSuportada({ tipo: 'nao_suportada', texto: 'Mensagem não suportada', midia: null, dados: null });
 }
 
 type ConteudoNovo = Pick<MensagemRecebida, 'tipo' | 'texto' | 'midia' | 'dados'>;
@@ -374,6 +470,14 @@ function textoEditado(m: Obj): string | null {
   );
 }
 
+/** 'apagar' (REVOKE), 'editar' (MESSAGE_EDIT ou com editedMessage) ou null (outro protocolo). */
+function acaoDoProtocolo(p: Obj): 'apagar' | 'editar' | null {
+  const tipo = String(p.type ?? '');
+  if (PROTOCOLO_APAGAR.has(tipo)) return 'apagar';
+  if (PROTOCOLO_EDITAR.has(tipo) || p.editedMessage) return 'editar';
+  return null;
+}
+
 /**
  * Apagar (REVOKE) e editar (MESSAGE_EDIT): o alvo é `protocolMessage.key.id`; telefone e lado vêm da mensagem de
  * protocolo (quem apagou ou editou). Outros tipos de protocolo: null (são ignorados adiante).
@@ -383,20 +487,20 @@ function interpretarProtocolo(
   telefone: string | null,
   fromMe: boolean | null,
   quando: Date | null,
+  rastro: RastroAlteracao,
 ): EventoWebhook | null {
-  const tipo = String(p.type ?? '');
+  const acao = acaoDoProtocolo(p);
+  if (!acao) return null;
   const alvoId = str(obj(p.key).id);
-  if (PROTOCOLO_APAGAR.has(tipo)) {
-    if (!alvoId) return { tipo: 'ignorado', motivo: 'apagar sem key.id da mensagem' };
-    return { tipo: 'apagada', alvo: { telefone, fromMe, externoId: alvoId } };
+  const descartar = (motivo: string): EventoWebhook => ({ tipo: 'ignorado', motivo, alteracao: { acao, alvoId, fromMe, rastro } });
+  if (acao === 'apagar') {
+    if (!alvoId) return descartar('apagar sem key.id da mensagem');
+    return { tipo: 'apagada', alvo: { telefone, fromMe, externoId: alvoId }, rastro };
   }
-  if (PROTOCOLO_EDITAR.has(tipo) || p.editedMessage) {
-    if (!alvoId) return { tipo: 'ignorado', motivo: 'edição sem key.id da mensagem' };
-    const texto = textoEditado(obj(p.editedMessage));
-    if (!texto) return { tipo: 'ignorado', motivo: 'edição sem texto' };
-    return { tipo: 'editada', alvo: { telefone, fromMe, externoId: alvoId }, texto, editadaEm: lerData(p.timestampMs) ?? quando };
-  }
-  return null;
+  if (!alvoId) return descartar('edição sem key.id da mensagem');
+  const texto = textoEditado(obj(p.editedMessage));
+  if (!texto) return descartar('edição sem texto');
+  return { tipo: 'editada', alvo: { telefone, fromMe, externoId: alvoId }, texto, editadaEm: lerData(p.timestampMs) ?? quando, rastro };
 }
 
 /**
@@ -407,11 +511,17 @@ function interpretarProtocolo(
 function interpretarApagadaEvento(d: Obj): EventoWebhook {
   const key = Object.keys(obj(d.key)).length > 0 ? obj(d.key) : d;
   const externoId = str(key.id);
-  if (!externoId) return { tipo: 'ignorado', motivo: 'messages.delete sem id' };
-  const telefone = telefoneDaChave(key);
-  if (telefone === 'ignorar') return { tipo: 'ignorado', motivo: 'grupo, status ou broadcast' };
   const fromMe = typeof key.fromMe === 'boolean' ? key.fromMe : null;
-  return { tipo: 'apagada', alvo: { telefone, fromMe, externoId } };
+  const rastro: RastroAlteracao = { via: 'messages.delete', protocoloId: null, jid: tipoJid(key) };
+  const descartar = (motivo: string): EventoWebhook => ({
+    tipo: 'ignorado',
+    motivo,
+    alteracao: { acao: 'apagar', alvoId: externoId, fromMe, rastro },
+  });
+  if (!externoId) return descartar('messages.delete sem id');
+  const telefone = telefoneDaChave(key);
+  if (telefone === 'ignorar') return descartar('grupo, status ou broadcast');
+  return { tipo: 'apagada', alvo: { telefone, fromMe, externoId }, rastro };
 }
 
 /**
@@ -426,13 +536,36 @@ function interpretarApagadaEvento(d: Obj): EventoWebhook {
  */
 function interpretarEditadaEvento(d: Obj): EventoWebhook {
   if (d.message) {
-    const ev = interpretarMensagem(d);
-    return ev.tipo === 'editada' || ev.tipo === 'apagada' ? ev : { tipo: 'ignorado', motivo: 'messages.edited sem edição' };
+    const ev = interpretarMensagem(d, 'messages.edited');
+    if (ev.tipo === 'editada' || ev.tipo === 'apagada' || (ev.tipo === 'ignorado' && ev.alteracao)) return ev;
+    const key = obj(d.key);
+    return {
+      tipo: 'ignorado',
+      motivo: 'messages.edited sem edição',
+      alteracao: {
+        acao: 'editar',
+        alvoId: null,
+        fromMe: typeof key.fromMe === 'boolean' ? key.fromMe : null,
+        rastro: { via: 'messages.edited', protocoloId: str(key.id), jid: tipoJid(key) },
+      },
+    };
   }
-  const ev = interpretarProtocolo(d, null, null, lerData(d.timestampMs));
-  if (!ev) return { tipo: 'ignorado', motivo: `protocolo ${String(d.type ?? 'vazio')}` };
+  const rastro: RastroAlteracao = { via: 'messages.edited', protocoloId: null, jid: 'ausente' };
+  const ev = interpretarProtocolo(d, null, null, lerData(d.timestampMs), rastro);
+  if (!ev) {
+    return {
+      tipo: 'ignorado',
+      motivo: `protocolo ${nomeTipoSeguro(String(d.type ?? 'vazio'))}`,
+      alteracao: { acao: 'editar', alvoId: str(obj(d.key).id), fromMe: null, rastro },
+    };
+  }
   if (ev.tipo !== 'editada' && ev.tipo !== 'apagada') return ev;
-  return { tipo: 'ignorado', motivo: `messages.edited sem envelope (${ev.tipo}): autor desconhecido`, alertar: true };
+  return {
+    tipo: 'ignorado',
+    motivo: 'messages.edited sem envelope: autor desconhecido',
+    alertar: true,
+    alteracao: { acao: ev.tipo === 'apagada' ? 'apagar' : 'editar', alvoId: ev.alvo.externoId, fromMe: null, rastro },
+  };
 }
 
 const LIMITE_PREVIA_CITACAO = 140;
@@ -483,6 +616,20 @@ function hasMidia(message: Obj): boolean {
 function interpretarStatus(d: Obj): EventoWebhook {
   const externoId = str(d.keyId) ?? str(obj(d.key).id);
   const bruto = str(d.status);
+  if (bruto?.toUpperCase() === 'DELETED') {
+    // Algumas versões da Evolution avisam o apagamento também por aqui. Não aplica (vale o messages.delete ou o
+    // upsert com REVOKE, que dizem quem apagou), mas fica no log que chegou.
+    return {
+      tipo: 'ignorado',
+      motivo: 'messages.update com status DELETED (aplica pelo messages.delete ou pelo upsert)',
+      alteracao: {
+        acao: 'apagar',
+        alvoId: externoId,
+        fromMe: typeof d.fromMe === 'boolean' ? d.fromMe : null,
+        rastro: { via: 'messages.update', protocoloId: null, jid: tipoJid(d) },
+      },
+    };
+  }
   const status = bruto ? STATUS[bruto.toUpperCase()] : undefined;
   if (!externoId || !status) return { tipo: 'ignorado', motivo: `status ${bruto ?? 'vazio'}` };
   return { tipo: 'status', externoId, status };

@@ -68,7 +68,9 @@
   --color-bolha-entrada: #ffffff;
   --color-bolha-saida: #d9e8ff;
   --color-bolha-meta: var(--color-zinc-600);
-  --color-lida: #53bdeb;
+  /* Visto de lida: azul mais fechado que o #53BDEB do WhatsApp (feito para a bolha verde), que sobre a bolha azul
+     clara dava 1,7:1 e parecia cinza. #0284C7: 3,3:1 na bolha enviada e 4,1:1 no branco (WCAG 1.4.11). */
+  --color-lida: #0284c7;
   --color-gravando: var(--color-red-500);
   /* Player de áudio: destaque (play, barras tocadas) em primaria na recebida, um tom mais forte na enviada */
   --color-audio-destaque: var(--color-primaria);

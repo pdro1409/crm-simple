@@ -11,7 +11,12 @@ import { descreverErro } from '../log.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { esquemaUuid } from '../validacao.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
-import { interpretarWebhook, type EventoWebhook, type MensagemRecebida } from '../whatsapp/webhook-evolution.js';
+import {
+  interpretarWebhook,
+  type InfoAlteracao,
+  type EventoWebhook,
+  type MensagemRecebida,
+} from '../whatsapp/webhook-evolution.js';
 
 type Conexao = Pick<Linha<'conexoes'>, 'id' | 'conta_id' | 'evolution_url' | 'instancia'>;
 
@@ -99,7 +104,8 @@ async function processarEvento(
 ): Promise<void> {
   switch (evento.tipo) {
     case 'ignorado':
-      if (evento.alertar) deps.log.warn('mensagem do webhook ignorada', { conexaoId: conexao.id, motivo: evento.motivo });
+      if (evento.alteracao) logAlteracao(deps, conexao, evento.alteracao, 'descartada', evento.motivo);
+      else if (evento.alertar) deps.log.warn('mensagem do webhook ignorada', { conexaoId: conexao.id, motivo: evento.motivo });
       return;
     case 'mensagem':
       return processarMensagem(deps, conexao, evento.mensagem, midiasEmAndamento);
@@ -139,10 +145,16 @@ async function processarEvento(
     case 'apagada':
     case 'editada': {
       // Só altera a mensagem existente: nada de não lida, som, funil ou automação. Só o autor da mensagem apaga ou
-      // edita (o banco confere); sem saber quem foi, nem chama o banco.
+      // edita (o banco confere); sem saber quem foi, nem chama o banco. Toda chegada vai para o log com o resultado.
       const { telefone, fromMe } = evento.alvo;
+      const info: InfoAlteracao = {
+        acao: evento.tipo === 'apagada' ? 'apagar' : 'editar',
+        alvoId: evento.alvo.externoId,
+        fromMe,
+        rastro: evento.rastro,
+      };
       if (fromMe === null || (!fromMe && !telefone)) {
-        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
+        logAlteracao(deps, conexao, info, 'descartada', 'autor desconhecido');
         return;
       }
       const alvo = {
@@ -161,9 +173,12 @@ async function processarEvento(
             }),
       );
       if (resultado === 'nao_encontrada') {
-        deps.log.info(`mensagem ${evento.tipo} ignorada: original não está no CRM ou não é do autor`, { conexaoId: conexao.id });
+        logAlteracao(deps, conexao, info, 'descartada', 'mensagem não encontrada no CRM ou não é do autor');
       } else if (resultado === 'autor_desconhecido') {
-        deps.log.warn(`mensagem ${evento.tipo} ignorada: autor desconhecido`, { conexaoId: conexao.id });
+        logAlteracao(deps, conexao, info, 'descartada', 'autor desconhecido (banco)');
+      } else {
+        // 'ok' ou 'sem_mudanca' (repetição do mesmo evento).
+        logAlteracao(deps, conexao, info, resultado === 'ok' ? 'aplicada' : 'repetida');
       }
       return;
     }
@@ -193,6 +208,36 @@ async function processarEvento(
   }
 }
 
+/** Ids vêm de fora: no log, no máximo 128 caracteres. */
+const cortarId = (id: string | null): string | null => (id && id.length > 128 ? id.slice(0, 128) : id);
+
+/**
+ * Uma linha por apagar/editar que chega (procure "webhook: apagar/editar" no log do Heroku). Só ids, lado, tipo do
+ * jid e o caminho do evento: nunca telefone nem texto. Descartada vai como warn, com o motivo.
+ */
+function logAlteracao(
+  deps: Deps,
+  conexao: Conexao,
+  a: InfoAlteracao,
+  resultado: 'aplicada' | 'repetida' | 'descartada',
+  motivo?: string,
+): void {
+  const extra = {
+    conexaoId: conexao.id,
+    acao: a.acao,
+    via: a.rastro.via,
+    alvoId: cortarId(a.alvoId),
+    protocoloId: cortarId(a.rastro.protocoloId),
+    fromMe: a.fromMe,
+    jid: a.rastro.jid,
+    resultado,
+    ...(motivo ? { motivo } : {}),
+  };
+  // Grupo, status e broadcast não são conversa do CRM: o descarte é esperado e vai como info.
+  if (resultado === 'descartada' && a.rastro.jid !== 'grupo') deps.log.warn('webhook: apagar/editar', extra);
+  else deps.log.info('webhook: apagar/editar', extra);
+}
+
 async function processarMensagem(
   deps: Deps,
   conexao: Conexao,
@@ -214,6 +259,16 @@ async function processarMensagem(
         : {}),
       ...(m.dados ? { p_dados: m.dados as unknown as Json } : {}),
     });
+  if (m.naoSuportada) {
+    // Para saber quais tipos implementar: o nome do tipo e só a estrutura (chaves e tipos), sem conteúdo nem telefone.
+    deps.log.warn('webhook: tipo de mensagem não suportado', {
+      conexaoId: conexao.id,
+      externoId: m.externoId,
+      fromMe: m.fromMe,
+      tipoOriginal: m.naoSuportada.tipoOriginal,
+      estrutura: m.naoSuportada.estrutura,
+    });
+  }
   let resposta = await registrar();
   if (resposta.error && ERROS_TRANSITORIOS.has(resposta.error.code ?? '')) {
     deps.log.warn('registrar_mensagem_recebida: conflito de trava, tentando de novo', { conexaoId: conexao.id });

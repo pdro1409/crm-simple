@@ -158,7 +158,18 @@ describe('interpretarWebhook', () => {
           messageType,
         },
       };
-      expect(interpretarWebhook(corpo)).toEqual([{ tipo: 'ignorado', motivo: `tipo ${messageType}` }]);
+      if (messageType === 'editedMessage') {
+        // Sem protocolMessage dentro: descartado, mas registrado como edição (vai para o log com o motivo).
+        expect(interpretarWebhook(corpo)).toEqual([
+          {
+            tipo: 'ignorado',
+            motivo: 'editedMessage sem protocolMessage',
+            alteracao: { acao: 'editar', alvoId: null, fromMe: false, rastro: { via: 'messages.upsert', protocoloId: 'R1', jid: 'pn' } },
+          },
+        ]);
+      } else {
+        expect(interpretarWebhook(corpo)).toEqual([{ tipo: 'ignorado', motivo: `tipo ${messageType}` }]);
+      }
       // Também sem messageType explícito.
       expect(interpretarWebhook({ ...corpo, data: { ...corpo.data, messageType: undefined } })[0]?.tipo).toBe('ignorado');
     },
