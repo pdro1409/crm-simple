@@ -393,6 +393,26 @@ isOneToOne: false
       referencedColumns: ["id","conta_id"]
     }
                   ]
+                },"conta_contadores": {
+                  Row: {
+                    "conta_id": string,"ultimo_negocio": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"ultimo_negocio"?: number
+                  }
+                  Update: {
+                    "conta_id"?: string,"ultimo_negocio"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conta_contadores_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: true
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"contas": {
                   Row: {
                     "assinatura_padrao": boolean,"criado_em": string,"id": string,"nome": string
@@ -515,6 +535,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "contas"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"funil_campos": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"funil_id": string,"id": string,"nome": string,"opcoes": (string)[] | null,"posicao": number,"tipo": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"funil_id": string,"id"?: string,"nome": string,"opcoes"?: (string)[] | null,"posicao"?: number,"tipo": string
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"funil_id"?: string,"id"?: string,"nome"?: string,"opcoes"?: (string)[] | null,"posicao"?: number,"tipo"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "funil_campos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "funil_campos_funil_id_conta_id_fkey"
+      columns: ["funil_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "funis"
+      referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"funil_grupos": {
@@ -923,16 +969,112 @@ isOneToOne: false
       referencedColumns: ["id","conta_id"]
     }
                   ]
-                },"negocios": {
+                },"negocio_atividades": {
                   Row: {
-                    "atualizado_em": string,"conta_id": string,"criado_em": string,"criado_por": string | null,"etapa_id": string,"fechado_em": string | null,"funil_id": string,"ganho_por": string | null,"id": string,"lead_id": string,"titulo": string | null,"ultima_mensagem_em": string | null,"valor": number | null
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"criado_por": string | null,"feita_em": string | null,"feita_por": string | null,"id": string,"negocio_id": string,"responsavel_id": string | null,"titulo": string,"vence_em": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id": string,"fechado_em"?: string | null,"funil_id": string,"ganho_por"?: string | null,"id"?: string,"lead_id": string,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"criado_por"?: string | null,"feita_em"?: string | null,"feita_por"?: string | null,"id"?: string,"negocio_id": string,"responsavel_id"?: string | null,"titulo": string,"vence_em": string
                   }
                   Update: {
-                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id"?: string,"fechado_em"?: string | null,"funil_id"?: string,"ganho_por"?: string | null,"id"?: string,"lead_id"?: string,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"criado_por"?: string | null,"feita_em"?: string | null,"feita_por"?: string | null,"id"?: string,"negocio_id"?: string,"responsavel_id"?: string | null,"titulo"?: string,"vence_em"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "negocio_atividades_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "negocio_atividades_conta_id_responsavel_id_fkey"
+      columns: ["conta_id","responsavel_id"]
+isOneToOne: false
+      referencedRelation: "membros"
+      referencedColumns: ["conta_id","usuario_id"]
+    },{
+      foreignKeyName: "negocio_atividades_negocio_id_conta_id_fkey"
+      columns: ["negocio_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"negocio_campo_valores": {
+                  Row: {
+                    "atualizado_em": string,"atualizado_por": string | null,"campo_id": string,"conta_id": string,"negocio_id": string,"valor": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"atualizado_por"?: string | null,"campo_id": string,"conta_id": string,"negocio_id": string,"valor": NonNullable<Json>
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"atualizado_por"?: string | null,"campo_id"?: string,"conta_id"?: string,"negocio_id"?: string,"valor"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "negocio_campo_valores_campo_id_conta_id_fkey"
+      columns: ["campo_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "funil_campos"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "negocio_campo_valores_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "negocio_campo_valores_negocio_id_conta_id_fkey"
+      columns: ["negocio_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"negocio_itens": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"id": string,"negocio_id": string,"preco": number,"produto_id": string,"quantidade": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"id"?: string,"negocio_id": string,"preco": number,"produto_id": string,"quantidade": number
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"negocio_id"?: string,"preco"?: number,"produto_id"?: string,"quantidade"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "negocio_itens_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "negocio_itens_negocio_id_conta_id_fkey"
+      columns: ["negocio_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "negocio_itens_produto_id_conta_id_fkey"
+      columns: ["produto_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "produtos"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"negocios": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"criado_por": string | null,"etapa_id": string,"fechado_em": string | null,"funil_id": string,"ganho_por": string | null,"id": string,"lead_id": string,"numero": number,"titulo": string | null,"ultima_mensagem_em": string | null,"valor": number | null,"valor_manual": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id": string,"fechado_em"?: string | null,"funil_id": string,"ganho_por"?: string | null,"id"?: string,"lead_id": string,"numero"?: number,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null,"valor_manual"?: boolean
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id"?: string,"fechado_em"?: string | null,"funil_id"?: string,"ganho_por"?: string | null,"id"?: string,"lead_id"?: string,"numero"?: number,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null,"valor_manual"?: boolean
                   }
                   Relationships: [
                     {
@@ -1023,6 +1165,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "conversas"
       referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"produtos": {
+                  Row: {
+                    "arquivado_em": string | null,"atualizado_em": string,"conta_id": string,"criado_em": string,"id": string,"nome": string,"preco": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "arquivado_em"?: string | null,"atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"id"?: string,"nome": string,"preco": number
+                  }
+                  Update: {
+                    "arquivado_em"?: string | null,"atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"id"?: string,"nome"?: string,"preco"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "produtos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
     }
                   ]
                 },"respostas_fora_horario": {
@@ -1412,6 +1574,9 @@ isOneToOne: false
 "falhar_envio":
 { Args: { "p_conta_id": string,"p_erro": string,"p_mensagem_id": string }; Returns: undefined
                            },
+"funil_campo_opcoes_validas":
+{ Args: { "p_opcoes": (string)[] }; Returns: boolean
+                           },
 "horario_comercial_aberto":
 { Args: { "p_conta_id": string,"p_instante"?: string }; Returns: boolean
                            },
@@ -1622,6 +1787,9 @@ isOneToOne: false
                            },
 "ultimo_fechamento":
 { Args: { "p_conta_id": string,"p_instante"?: string }; Returns: string
+                           },
+"usar_soma_negocio":
+{ Args: { "p_conta_id": string,"p_negocio_id": string }; Returns: number
                            },
 "validar_funil":
 { Args: { "p_funil_id": string }; Returns: undefined
