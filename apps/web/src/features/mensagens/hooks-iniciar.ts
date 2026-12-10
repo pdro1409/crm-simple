@@ -5,9 +5,9 @@ import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import { enviarMensagem, garantirCacheMensagens, type EnvioVars } from './hooks-mensagens'
 
-export type ConversaDoLeadResumo = { id: string; conexao_id: string }
+export type ConversaDoLeadResumo = { id: string; conexao_id: string; ultima_mensagem_em: string | null }
 
-/** Conversas do lead que o usuário vê (a RLS filtra), uma por número. */
+/** Conversas do lead que o usuário vê (a RLS filtra), uma por número; a mais recente primeiro. */
 export function useConversasDoLead(leadId: string | undefined) {
   const qc = useQueryClient()
   const chave = ['conversas-lead', leadId]
@@ -15,7 +15,12 @@ export function useConversasDoLead(leadId: string | undefined) {
     queryKey: chave,
     enabled: Boolean(leadId),
     queryFn: async (): Promise<ConversaDoLeadResumo[]> => {
-      const { data, error } = await supabase.from('conversas').select('id, conexao_id').eq('lead_id', leadId!)
+      const { data, error } = await supabase
+        .from('conversas')
+        .select('id, conexao_id, ultima_mensagem_em')
+        .eq('lead_id', leadId!)
+        .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
+        .order('id')
       if (error) throw error
       return data
     },

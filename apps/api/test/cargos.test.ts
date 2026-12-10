@@ -48,7 +48,14 @@ const ROTAS: Rota[] = [
   { metodo: 'delete', caminho: `/api/leads/${X}/tags/${Y}`, chaves: ['leads.editar'] },
   { metodo: 'delete', caminho: `/api/leads/${X}`, chaves: ['leads.excluir'] },
   { metodo: 'get', caminho: `/api/leads/${X}/exclusao`, chaves: ['leads.excluir'] },
-  { metodo: 'post', caminho: `/api/leads/${X}/mover`, chaves: ['funil.mover'] },
+  { metodo: 'post', caminho: '/api/negocios', chaves: ['negocios.editar'] },
+  { metodo: 'patch', caminho: `/api/negocios/${X}`, chaves: ['negocios.editar'] },
+  { metodo: 'post', caminho: `/api/negocios/${X}/mover`, chaves: ['funil.mover'] },
+  { metodo: 'delete', caminho: `/api/negocios/${X}`, chaves: ['negocios.excluir'] },
+  { metodo: 'post', caminho: `/api/negocios/${X}/arquivos`, chaves: ['negocios.editar'] },
+  { metodo: 'patch', caminho: `/api/negocio-arquivos/${X}`, chaves: ['negocios.editar'] },
+  { metodo: 'delete', caminho: `/api/negocio-arquivos/${X}`, chaves: ['negocios.editar'] },
+  { metodo: 'get', caminho: '/api/dashboard', chaves: ['dashboard.ver'] },
   { metodo: 'post', caminho: `/api/leads/${X}/conversas`, chaves: ['conversas.iniciar'] },
   { metodo: 'post', caminho: `/api/conversas/${X}/mensagens`, chaves: ['mensagens.enviar'] },
   { metodo: 'post', caminho: `/api/conversas/${X}/midia`, chaves: ['mensagens.enviar'] },
@@ -168,7 +175,7 @@ describe('cargos e permissões', () => {
       contaId,
       nome: 'Membro Teste',
       cargo: { id: atendenteId, nome: 'Atendente', acessoTotal: false },
-      permissoes: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'leads.ver', 'leads.editar'],
+      permissoes: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'negocios.editar', 'leads.ver', 'leads.editar'],
     });
 
     const vazio = await amb.criarCargo(contaId, 'Nenhuma tela', []);
@@ -194,7 +201,7 @@ describe('cargos e permissões', () => {
       sistema: false,
       acessoTotal: false,
       membros: 2,
-      chaves: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'leads.ver', 'leads.editar'],
+      chaves: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'negocios.editar', 'leads.ver', 'leads.editar'],
     });
     expect(supervisor).toMatchObject({
       membros: 0,
@@ -268,7 +275,7 @@ describe('cargos e permissões', () => {
       nome: 'Atendente (cópia)',
       sistema: false,
       membros: 0,
-      chaves: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'leads.ver', 'leads.editar'],
+      chaves: ['mensagens.ver', 'mensagens.enviar', 'funil.ver', 'funil.mover', 'negocios.editar', 'leads.ver', 'leads.editar'],
     });
     const c2 = await amb.api(admin).post(`/api/cargos/${atendenteId}/duplicar`);
     expect(c2.body.nome).toBe('Atendente (cópia 2)');

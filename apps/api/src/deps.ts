@@ -39,6 +39,8 @@ export interface Limites {
   buscaDocumentoPorMinuto: number | null;
   /** POST /api/conversas/:id/notas (nota interna), por usuário. */
   notasPorMinuto: number | null;
+  /** GET /api/dashboard, por usuário (consulta pesada). */
+  dashboardPorMinuto: number | null;
 }
 
 export const LIMITES_PADRAO: Limites = {
@@ -58,6 +60,7 @@ export const LIMITES_PADRAO: Limites = {
   documentoPorMinuto: 30,
   buscaDocumentoPorMinuto: 30,
   notasPorMinuto: 30,
+  dashboardPorMinuto: 10,
 };
 
 export interface Deps {

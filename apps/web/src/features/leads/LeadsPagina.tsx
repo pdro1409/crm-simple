@@ -39,6 +39,7 @@ import {
   type Periodo,
 } from './filtros'
 import { ExcluirLeadDialog } from './ExcluirLeadDialog'
+import { PainelNegocioDaUrl } from '../negocios/PainelNegocio'
 import { FichaLeadSheet } from './FichaLeadSheet'
 import { useLeads } from './hooks'
 import { CartoesLeads } from './CartoesLeads'
@@ -62,7 +63,6 @@ export function LeadsPagina() {
   const [clique, setClique] = useState<'anterior' | 'proxima' | null>(null)
 
   const mapas: MapasLeads = {
-    etapas: useMapaEtapas(),
     tags: useMapaTags(),
     membros: useMapaMembros(),
     conexoes: useMapaConexoes(),
@@ -142,6 +142,8 @@ export function LeadsPagina() {
         acoes={acoes}
         className={trocando ? 'opacity-60 transition-opacity' : undefined}
         aoAbrir={abrirFicha}
+        ordem={filtros.ordem}
+        aoOrdenar={(ordem) => filtrar({ ordem })}
       />
     )
   }
@@ -205,6 +207,7 @@ export function LeadsPagina() {
         </footer>
       ) : null}
       <FichaLeadSheet leadId={leadAberto} aoFechar={() => abrirFicha(null)} />
+      <PainelNegocioDaUrl />
       <ExcluirLeadDialog lead={excluindo} aoFechar={() => setExcluindo(null)} />
     </div>
   )
@@ -296,7 +299,7 @@ function BarraFiltros({
           else filtrar({ funilId: null, etapaId: v.slice(2) })
         }}
       >
-        <SelectTrigger aria-label="Filtrar por funil ou etapa" className={cn(classeSeletor, 'md:w-52')}>
+        <SelectTrigger aria-label="Filtrar por negócio no funil ou etapa" className={cn(classeSeletor, 'md:w-52')}>
           <SelectValue>{rotuloFunil}</SelectValue>
         </SelectTrigger>
         <SelectContent>

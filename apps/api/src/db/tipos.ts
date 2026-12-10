@@ -25,34 +25,46 @@ export type Database = {
           Tables: {
             "automacao_eventos": {
                   Row: {
-                    "conta_id": string,"criado_em": string,"dados": NonNullable<Json>,"erro": string | null,"id": number,"lead_id": string,"processado_em": string | null,"tentativas": number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
+                    "conta_id": string,"criado_em": string,"dados": NonNullable<Json>,"erro": string | null,"id": number,"lead_id": string,"negocio_id": string | null,"processado_em": string | null,"tentativas": number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "conta_id": string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id": string,"processado_em"?: string | null,"tentativas"?: number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
+                    "conta_id": string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id": string,"negocio_id"?: string | null,"processado_em"?: string | null,"tentativas"?: number,"tipo": Database["public"]['Enums']["automacao_gatilho_tipo"]
                   }
                   Update: {
-                    "conta_id"?: string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id"?: string,"processado_em"?: string | null,"tentativas"?: number,"tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"]
+                    "conta_id"?: string,"criado_em"?: string,"dados"?: NonNullable<Json>,"erro"?: string | null,"id"?: number,"lead_id"?: string,"negocio_id"?: string | null,"processado_em"?: string | null,"tentativas"?: number,"tipo"?: Database["public"]['Enums']["automacao_gatilho_tipo"]
                   }
                   Relationships: [
                     {
       foreignKeyName: "automacao_eventos_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "automacao_eventos_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_eventos_negocio_id_fkey"
+      columns: ["negocio_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id"]
     }
                   ]
                 },"automacao_execucoes": {
                   Row: {
-                    "atualizado_em": string,"automacao_id": string,"conexao_id": string | null,"conta_id": string,"conversa_id": string | null,"disparado_por": string | null,"esperando": Json | null,"etapa_referencia": string | null,"evento_id": number | null,"finalizado_em": string | null,"id": string,"iniciado_em": string,"lead_id": string,"motivo_fim": string | null,"no_atual": string | null,"pausada": boolean,"proximo_em": string | null,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string | null,"trava_token": string | null,"ultimo_erro": string | null,"versao_id": string
+                    "atualizado_em": string,"automacao_id": string,"conexao_id": string | null,"conta_id": string,"conversa_id": string | null,"disparado_por": string | null,"esperando": Json | null,"etapa_referencia": string | null,"evento_id": number | null,"finalizado_em": string | null,"id": string,"iniciado_em": string,"lead_id": string,"motivo_fim": string | null,"negocio_id": string | null,"no_atual": string | null,"pausada": boolean,"proximo_em": string | null,"status": Database["public"]['Enums']["automacao_execucao_status"],"tentativas": number,"trava_ate": string | null,"trava_token": string | null,"ultimo_erro": string | null,"versao_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "atualizado_em"?: string,"automacao_id": string,"conexao_id"?: string | null,"conta_id": string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id": string,"motivo_fim"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id": string
+                    "atualizado_em"?: string,"automacao_id": string,"conexao_id"?: string | null,"conta_id": string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id": string,"motivo_fim"?: string | null,"negocio_id"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id": string
                   }
                   Update: {
-                    "atualizado_em"?: string,"automacao_id"?: string,"conexao_id"?: string | null,"conta_id"?: string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id"?: string,"motivo_fim"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id"?: string
+                    "atualizado_em"?: string,"automacao_id"?: string,"conexao_id"?: string | null,"conta_id"?: string,"conversa_id"?: string | null,"disparado_por"?: string | null,"esperando"?: Json | null,"etapa_referencia"?: string | null,"evento_id"?: number | null,"finalizado_em"?: string | null,"id"?: string,"iniciado_em"?: string,"lead_id"?: string,"motivo_fim"?: string | null,"negocio_id"?: string | null,"no_atual"?: string | null,"pausada"?: boolean,"proximo_em"?: string | null,"status"?: Database["public"]['Enums']["automacao_execucao_status"],"tentativas"?: number,"trava_ate"?: string | null,"trava_token"?: string | null,"ultimo_erro"?: string | null,"versao_id"?: string
                   }
                   Relationships: [
                     {
@@ -83,8 +95,20 @@ isOneToOne: false
       foreignKeyName: "automacao_execucoes_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_execucoes_negocio_id_fkey"
+      columns: ["negocio_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "automacao_execucoes_versao_id_automacao_id_fkey"
       columns: ["versao_id","automacao_id"]
@@ -111,6 +135,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "automacoes"
       referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "automacao_gatilhos_ignorados_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
     },{
       foreignKeyName: "automacao_gatilhos_ignorados_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
@@ -431,6 +461,12 @@ isOneToOne: false
       foreignKeyName: "conversas_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "conversas_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
     }
@@ -569,6 +605,12 @@ isOneToOne: false
       foreignKeyName: "lead_anotacoes_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "lead_anotacoes_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
     }
@@ -589,20 +631,26 @@ isOneToOne: false
       foreignKeyName: "lead_documentos_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "lead_documentos_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"lead_movimentos": {
                   Row: {
-                    "campo": string | null,"conta_id": string,"criado_em": string,"de_etapa_id": string | null,"de_etapa_nome": string | null,"id": string,"lead_id": string,"motivo": Database["public"]['Enums']["movimento_motivo"] | null,"para_etapa_id": string | null,"para_etapa_nome": string | null,"tipo": Database["public"]['Enums']["lead_evento_tipo"],"usuario_id": string | null
+                    "campo": string | null,"conta_id": string,"criado_em": string,"de_etapa_id": string | null,"de_etapa_nome": string | null,"id": string,"lead_id": string,"motivo": Database["public"]['Enums']["movimento_motivo"] | null,"negocio_id": string | null,"para_etapa_id": string | null,"para_etapa_nome": string | null,"tipo": Database["public"]['Enums']["lead_evento_tipo"],"usuario_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "campo"?: string | null,"conta_id": string,"criado_em"?: string,"de_etapa_id"?: string | null,"de_etapa_nome"?: string | null,"id"?: string,"lead_id": string,"motivo"?: Database["public"]['Enums']["movimento_motivo"] | null,"para_etapa_id"?: string | null,"para_etapa_nome"?: string | null,"tipo"?: Database["public"]['Enums']["lead_evento_tipo"],"usuario_id"?: string | null
+                    "campo"?: string | null,"conta_id": string,"criado_em"?: string,"de_etapa_id"?: string | null,"de_etapa_nome"?: string | null,"id"?: string,"lead_id": string,"motivo"?: Database["public"]['Enums']["movimento_motivo"] | null,"negocio_id"?: string | null,"para_etapa_id"?: string | null,"para_etapa_nome"?: string | null,"tipo"?: Database["public"]['Enums']["lead_evento_tipo"],"usuario_id"?: string | null
                   }
                   Update: {
-                    "campo"?: string | null,"conta_id"?: string,"criado_em"?: string,"de_etapa_id"?: string | null,"de_etapa_nome"?: string | null,"id"?: string,"lead_id"?: string,"motivo"?: Database["public"]['Enums']["movimento_motivo"] | null,"para_etapa_id"?: string | null,"para_etapa_nome"?: string | null,"tipo"?: Database["public"]['Enums']["lead_evento_tipo"],"usuario_id"?: string | null
+                    "campo"?: string | null,"conta_id"?: string,"criado_em"?: string,"de_etapa_id"?: string | null,"de_etapa_nome"?: string | null,"id"?: string,"lead_id"?: string,"motivo"?: Database["public"]['Enums']["movimento_motivo"] | null,"negocio_id"?: string | null,"para_etapa_id"?: string | null,"para_etapa_nome"?: string | null,"tipo"?: Database["public"]['Enums']["lead_evento_tipo"],"usuario_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -615,8 +663,20 @@ isOneToOne: false
       foreignKeyName: "lead_movimentos_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "lead_movimentos_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "lead_movimentos_negocio_id_fkey"
+      columns: ["negocio_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "lead_movimentos_para_etapa_id_fkey"
       columns: ["para_etapa_id"]
@@ -638,6 +698,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "lead_tags_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
       foreignKeyName: "lead_tags_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
@@ -667,20 +733,32 @@ isOneToOne: false
       foreignKeyName: "lead_telefones_lead_id_conta_id_fkey"
       columns: ["lead_id","conta_id"]
 isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "lead_telefones_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
       referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
     }
                   ]
                 },"leads": {
                   Row: {
-                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"responsavel_id": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null,"aniversario_md": number | null
+                    "aniversario_ano": number | null,"aniversario_dia": number | null,"aniversario_mes": number | null,"bairro": string | null,"cep": string | null,"cidade": string | null,"complemento": string | null,"conta_id": string,"criado_em": string,"documento_mascarado": string | null,"email": string | null,"empresa": string | null,"etapa_id": string | null,"foto_atualizada_em": string | null,"foto_path": string | null,"funil_id": string | null,"id": string,"logradouro": string | null,"nome": string | null,"numero": string | null,"responsavel_id": string | null,"telefone": string,"uf": string | null,"ultima_mensagem_em": string | null,"aniversario_md": number | null,"lead_totais": {
+              "conta_id": string,
+"em_aberto": number | null,
+"ganho": number | null,
+"lead_id": string,
+"perdido": number | null
+            } | null
                   }
-                  ComputedFields: "aniversario_md"
+                  ComputedFields: "aniversario_md" | "lead_totais"
                   Insert: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id": string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id": string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id": string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string | null,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string | null,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone": string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Update: {
-                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
+                    "aniversario_ano"?: number | null,"aniversario_dia"?: number | null,"aniversario_mes"?: number | null,"bairro"?: string | null,"cep"?: string | null,"cidade"?: string | null,"complemento"?: string | null,"conta_id"?: string,"criado_em"?: string,"documento_mascarado"?: string | null,"email"?: string | null,"empresa"?: string | null,"etapa_id"?: string | null,"foto_atualizada_em"?: string | null,"foto_path"?: string | null,"funil_id"?: string | null,"id"?: string,"logradouro"?: string | null,"nome"?: string | null,"numero"?: string | null,"responsavel_id"?: string | null,"telefone"?: string,"uf"?: string | null,"ultima_mensagem_em"?: string | null
                   }
                   Relationships: [
                     {
@@ -816,6 +894,76 @@ isOneToOne: false
       columns: ["mensagem_id","conta_id"]
 isOneToOne: false
       referencedRelation: "mensagens"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"negocio_arquivos": {
+                  Row: {
+                    "conta_id": string,"criado_em": string,"enviado_por": string | null,"id": string,"mime": string,"negocio_id": string,"nome": string,"path": string,"tamanho": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conta_id": string,"criado_em"?: string,"enviado_por"?: string | null,"id"?: string,"mime": string,"negocio_id": string,"nome": string,"path": string,"tamanho": number
+                  }
+                  Update: {
+                    "conta_id"?: string,"criado_em"?: string,"enviado_por"?: string | null,"id"?: string,"mime"?: string,"negocio_id"?: string,"nome"?: string,"path"?: string,"tamanho"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "negocio_arquivos_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "negocio_arquivos_negocio_id_conta_id_fkey"
+      columns: ["negocio_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "negocios"
+      referencedColumns: ["id","conta_id"]
+    }
+                  ]
+                },"negocios": {
+                  Row: {
+                    "atualizado_em": string,"conta_id": string,"criado_em": string,"criado_por": string | null,"etapa_id": string,"fechado_em": string | null,"funil_id": string,"ganho_por": string | null,"id": string,"lead_id": string,"titulo": string | null,"ultima_mensagem_em": string | null,"valor": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "atualizado_em"?: string,"conta_id": string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id": string,"fechado_em"?: string | null,"funil_id": string,"ganho_por"?: string | null,"id"?: string,"lead_id": string,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null
+                  }
+                  Update: {
+                    "atualizado_em"?: string,"conta_id"?: string,"criado_em"?: string,"criado_por"?: string | null,"etapa_id"?: string,"fechado_em"?: string | null,"funil_id"?: string,"ganho_por"?: string | null,"id"?: string,"lead_id"?: string,"titulo"?: string | null,"ultima_mensagem_em"?: string | null,"valor"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "negocios_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "negocios_etapa_id_funil_id_fkey"
+      columns: ["etapa_id","funil_id"]
+isOneToOne: false
+      referencedRelation: "etapas"
+      referencedColumns: ["id","funil_id"]
+    },{
+      foreignKeyName: "negocios_funil_id_conta_id_fkey"
+      columns: ["funil_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "funis"
+      referencedColumns: ["id","conta_id"]
+    },{
+      foreignKeyName: "negocios_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "lead_totais"
+      referencedColumns: ["lead_id","conta_id"]
+    },{
+      foreignKeyName: "negocios_lead_id_conta_id_fkey"
+      columns: ["lead_id","conta_id"]
+isOneToOne: false
+      referencedRelation: "leads"
       referencedColumns: ["id","conta_id"]
     }
                   ]
@@ -978,7 +1126,21 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "lead_totais": {
+                  Row: {
+                    "conta_id": string,"em_aberto": number | null,"ganho": number | null,"lead_id": string,"perdido": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "leads_conta_id_fkey"
+      columns: ["conta_id"]
+isOneToOne: false
+      referencedRelation: "contas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "adicionar_anotacao":
@@ -1069,6 +1231,7 @@ isOneToOne: false
 "iniciado_em": string,
 "lead_id": string,
 "motivo_fim": string | null,
+"negocio_id": string | null,
 "no_atual": string | null,
 "pausada": boolean,
 "proximo_em": string | null,
@@ -1146,6 +1309,7 @@ isOneToOne: false
 "iniciado_em": string,
 "lead_id": string,
 "motivo_fim": string | null,
+"negocio_id": string | null,
 "no_atual": string | null,
 "pausada": boolean,
 "proximo_em": string | null,
@@ -1204,6 +1368,12 @@ isOneToOne: false
 "criar_funil":
 { Args: { "p_conta_id": string,"p_nome": string }; Returns: string
                            },
+"criar_negocio":
+{ Args: { "p_conta_id": string,"p_etapa_id": string,"p_lead_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_titulo": string,"p_usuario_id": string,"p_valor": number }; Returns: string
+                           },
+"dashboard":
+{ Args: { "p_conta_id": string,"p_fim": string,"p_funil_id": string,"p_inicio": string }; Returns: Json
+                           },
 "definir_midia":
 { Args: { "p_conta_id": string,"p_mensagem_id": string,"p_mime": string,"p_nome"?: string,"p_path": string }; Returns: undefined
                            },
@@ -1233,8 +1403,11 @@ isOneToOne: false
                            },
 "excluir_lead":
 { Args: { "p_conta_id": string,"p_conversa_ids": (string)[],"p_lead_id": string }; Returns: {
-              "conversa_ids": (string)[],"foto_path": string
+              "arquivo_paths": (string)[],"conversa_ids": (string)[],"foto_path": string
             }[]
+                           },
+"excluir_negocio":
+{ Args: { "p_conta_id": string,"p_negocio_id": string }; Returns: (string)[]
                            },
 "falhar_envio":
 { Args: { "p_conta_id": string,"p_erro": string,"p_mensagem_id": string }; Returns: undefined
@@ -1245,6 +1418,17 @@ isOneToOne: false
 "iniciar_conversa":
 { Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },
+"inserir_negocio":
+{ Args: { "p_conta_id": string,"p_criado_por": string,"p_etapa_id": string,"p_lead_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_titulo": string,"p_usuario_id": string,"p_valor": number }; Returns: string
+                           },
+"lead_totais":
+{ Args: { "": Database["public"]['Tables']["leads"]['Row'] }; Returns: { error: true } & "the function public.lead_totais with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+                          SetofOptions: {
+        from: "leads"
+        to: "lead_totais"
+        isOneToOne: true
+        isSetofReturn: true
+      } },
 "marcar_precisa_revisao":
 { Args: { "p_automacao_id": string,"p_conta_id": string }; Returns: undefined
                            },
@@ -1265,6 +1449,9 @@ isOneToOne: false
                            },
 "mover_lead":
 { Args: { "p_conta_id": string,"p_etapa_id": string,"p_lead_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_usuario_id"?: string }; Returns: boolean
+                           },
+"mover_negocio":
+{ Args: { "p_conta_id": string,"p_etapa_id": string,"p_motivo": Database["public"]['Enums']["movimento_motivo"],"p_negocio_id": string,"p_usuario_id": string }; Returns: boolean
                            },
 "parar_execucao":
 { Args: { "p_conta_id": string,"p_execucao_id": string,"p_motivo": string }; Returns: boolean
@@ -1403,6 +1590,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"responsavel_atual_do_lead":
+{ Args: { "p_lead_id": string }; Returns: string
+                           },
 "revelar_documento":
 { Args: { "p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },

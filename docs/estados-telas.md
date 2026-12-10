@@ -207,6 +207,49 @@ Estados que valem para todas as telas logadas, desenhados uma vez só no layout:
   - **Celular (360 px)**: aplica. Cartão em coluna, botões quebram linha, alvos de 44 px no toque.
 - **Chat**: a resposta aparece como bolha enviada com o rótulo "⏰ Fora do horário" no lugar do atendente; falhou mostra "Reenviar" como as outras.
 
+## 14. Funil — quadro de negócios (substitui a seção 6 no que diverge: o card é o negócio; layout do redesign, `docs/decisoes/redesign-funis.md`)
+- **Padrão**: aplica. Barra lateral "Pipelines" (grupos, contagem de negócios por funil; recolhível; Sheet no celular). Cabeçalho com o nome do funil em maiúsculas, Quadro/Tabela/Gráfico, "Pesquisar...", "Filtros" (Responsável, Situação, Etapa, Sem interação, Tag, Conexão), Ordenação, ⋮ e "Novo negócio" (com `negocios.editar`; "+" no celular). Linha de chips com ordem, intervalo (criação do negócio) e filtros ativos; "N de M negócios" com filtro. Coluna com borda superior na cor da etapa, nome em maiúsculas, "+" (abre "Novo negócio" nessa etapa, com `negocios.editar`) e ⋯ (com `funis.gerenciar`); embaixo, **soma em R$** à esquerda e "N negócios" à direita. Card: título (sem título, o nome do lead) com o lead ou o telefone embaixo, valor em R$, atendente, entrada (criação do negócio), último contato, WhatsApp com ponto de não lidas, tags do lead e bandeira de ganho/perdido. Sem prévia (decisão do redesign).
+- **Ordenação**: aplica. Contato (última mensagem do negócio, cópia da do lead), entrada (criação do negócio) e nome do lead; vale para quadro e tabela.
+- **Tabela**: aplica. Negócios do funil com negócio (título e lead), valor, etapa em pílula, situação, tags, responsável, última mensagem e criado em; ⋯ com "Excluir negócio" (com `negocios.excluir`). Clicar abre o painel do negócio. Celular: cartões. Vazio: "Nenhum negócio neste funil"; com filtro: "Nenhum negócio encontrado" + "Limpar filtros".
+- **Gráfico**: aplica. "Negócios por etapa": barra por etapa com quantidade e soma em R$ ("…" enquanto calcula) e a taxa de passagem entre etapas. Segue busca, filtros, situação e intervalo.
+- **Situação**: aplica. Todos (padrão) mostra todas as colunas; Abertos só as etapas normais; Ganhos e Perdidos só as colunas desse tipo. Chip "Situação · Ganhos".
+- **Soma da coluna**: aplica. "…" enquanto calcula ou com erro; "R$ 0,00" sem valores. Segue os filtros. Não recalcula quando só chega mensagem nova (salvo com "Sem interação").
+- **Coluna vazia**: aplica ("Sem negócios"; durante o arrasto, "Soltar aqui"). **Funil inteiro vazio**: aplica ("Nenhum negócio neste funil" + "Entram aqui com a mensagem de um lead novo ou pelo “Novo negócio”."). **Nada encontrado com filtros**: aplica ("Nenhum negócio encontrado" + "Limpar filtros").
+- **Vários negócios do mesmo lead**: aplica (um card por negócio, inclusive dois no mesmo funil).
+- **Arrastando / movido / falhou**: aplica (como na seção 6; toast "Negócio movido para {funil} · {etapa}"; falha volta o card + "Não foi possível mover o negócio. Tente novamente."). **Sem `funil.mover`**: não arrasta.
+- **Excluir negócio**: aplica (menu do card, só com `negocios.excluir`; confirmação "Excluir {título}?"; toast "Negócio excluído").
+- **Clicar no card**: aplica (abre o painel do negócio, seção 15, com `?negocio=<id>` na URL).
+- **Tempo real**: aplica. Negócio criado, movido ou excluído por outra pessoa aparece, muda de coluna ou some sozinho; colunas, somas e contagens recarregam.
+- **Carregando / erro**: aplica (esqueleto das colunas; erro por coluna "Não foi possível carregar." + "Tentar de novo"; "Não foi possível carregar o funil." na página).
+
+## 15. Painel do negócio (lateral até 440 px; tela cheia no celular; Funil, Leads e Mensagens)
+- **Padrão**: aplica. Título "Negócio" e fechar; cabeçalho com título (ou nome do lead) e pílula de situação (Aberto, Ganho, Perdido); Título e Valor editáveis no lugar; seletor de etapa (qualquer funil) com o nome do funil; blocos recolhíveis Lead, Arquivos e Histórico; "Excluir negócio" no fim (com `negocios.excluir`).
+- **Lead**: aplica. Foto, nome (link para a ficha em Leads, com `leads.ver`) e telefone. "Abrir conversa" abre a conversa visível **mais recente** do lead; sem conversa visível ou sem `mensagens.ver`, o botão não aparece.
+- **Editar valor**: aplica. "Valor inválido" inline e sem chamada à API quando o texto não é um valor; vazio apaga o valor.
+- **Mover de etapa**: aplica (toast "Negócio movido para {funil} · {etapa}"; erro em toast). Sem `funil.mover`, o seletor fica desabilitado.
+- **Arquivos**: aplica. "Enviar arquivo" ou arrastar para a área (contorno tracejado ao passar por cima), "até 20 MB". Arquivo grande ou de tipo não aceito: aviso inline com o nome ("contrato.pdf: O arquivo passa do limite de 20 MB."), sem chamar a API; recusa da API aparece no mesmo aviso. Lista com nome, tamanho, data e quem enviou (sem a pessoa: "Ex-atendente"); clicar baixa; menu com Renomear (inline, Enter salva, Esc cancela) e Apagar (confirmação; toast "Arquivo apagado"). A extensão do nome segue o tipo do arquivo. Vazio: "Sem arquivos". Erro: "Não foi possível carregar os arquivos." Falha ao baixar: toast.
+- **Histórico**: aplica ("Sem movimentos ainda."; mostra 5 com "Ver todos (N)"; erro "Não foi possível carregar o histórico.").
+- **Sem `negocios.editar`**: aplica. Só leitura: título e valor sem edição, sem envio, renomear ou apagar arquivos.
+- **Não encontrado / excluído enquanto aberto**: aplica. "Negócio não encontrado" + "Pode ter sido excluído." com "Fechar" (inclusive quando outra pessoa exclui com o painel aberto).
+- **Carregando**: aplica (skeleton). **Erro**: aplica ("Não foi possível carregar o negócio." + "Tentar de novo").
+- **Título longo**: aplica (quebra linha no cabeçalho; trunca nas listas).
+
+## 16. Ficha do lead — bloco Negócios (Leads e painel das Mensagens)
+- **Padrão**: aplica. Bloco recolhível "Negócios" com a quantidade; totais Ganho (verde), Em aberto e Perdido (vermelho) em R$; lista do mais recente ao mais antigo, perdidos incluídos, com título (ou nome do lead), "Funil · Etapa" com a bolinha, valor ("—" sem valor) e pílula de situação. Clicar abre o painel do negócio (seção 15).
+- **Lead sem negócio**: aplica (totais "R$ 0,00" e "Sem negócios").
+- **Novo negócio**: aplica (com `negocios.editar`; dialog com o lead já escolhido, funil/etapa, título e valor; toast "Negócio criado"; erro da API no dialog). Sem a chave, o botão não aparece.
+- **Carregando**: aplica (skeleton dos totais e de 2 linhas). **Erro**: aplica ("Não foi possível carregar os negócios.").
+- **Tempo real**: aplica (negócio criado, movido, editado ou excluído atualiza lista e totais).
+
+## 17. Dashboard (`/dashboard`, `dashboard.ver`; tela inicial do Administrador)
+- **Padrão**: aplica. Cabeçalho "Dashboard" com o período por extenso e "Atualizar". Barra com Período (Hoje, 7 dias, Este mês [padrão], Mês passado, Personalizado), Funil ("Todos os funis" ou um funil, destacado quando escolhido) e a dica "Funil vale só para negócios". Blocos: números (leads novos, atendimentos, ganhos qtd e R$, ticket médio, conversão, em aberto), Por dia (gráfico de mensagens e de atendimentos, com tabela), 1ª resposta (mediana, respondidas, esperas), Funil agora e Atendentes (tabela).
+- **Personalizado**: aplica. Campos De e Até (até hoje); intervalo inválido ou acima de 366 dias: aviso inline e "Período inválido" no lugar dos blocos.
+- **Sem dados no período**: aplica ("Sem dados no período" + "Nenhuma mensagem, lead ou negócio."). Vazios por bloco: "Nenhuma mensagem no período", "Nenhum atendimento no período", "Nenhum atendente", "Nenhum funil", "Nenhuma etapa aberta". Sem ganho com valor: ticket médio "—"; sem fechados: conversão "—".
+- **Trocando filtro / atualizando**: aplica (os blocos ficam na tela com opacidade reduzida; o ícone de atualizar gira). Não é tempo real.
+- **Carregando**: aplica (skeleton no tamanho dos blocos). **Erro**: aplica ("Não foi possível carregar o Dashboard." + "Tentar de novo"). **Erro ao atualizar com dados na tela**: aplica ("Não foi possível atualizar." acima dos blocos, que continuam). Muitas requisições seguidas (limite de 10 por minuto) caem no mesmo erro.
+- **Cargo**: aplica. Sem `dashboard.ver`, Dashboard some do menu e `/dashboard` volta para a primeira tela permitida, com o aviso "Seu cargo não dá acesso a essa tela.". Se a API recusar (403, cargo mudou com a tela aberta): "Seu cargo não dá acesso ao Dashboard." + "Fale com o administrador.", sem filtros.
+- **Celular**: aplica (blocos empilham numa coluna; números em 2 colunas; a tabela de atendentes rola na horizontal).
+
 ## Em aberto
 1. **Usuários: "convite pendente" e "ativo"**. Mostrar esse status exige ler `auth.users` pela API (um endpoint novo para o admin). Proposta: incluir.
 2. **Desativar ou remover usuário**: não existe hoje. Proposta: fica para depois.

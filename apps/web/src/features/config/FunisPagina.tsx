@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { useConexoes } from '../conexoes/hooks'
 import { EditarFunilDialog, NovoFunilDialog } from '../funil/EditarFunil'
 import { useExcluirFunil, useFunis, type FunilComEtapas } from '../funil/hooks-funis'
-import { useLeadsNoFunil } from './hooks'
+import { useNegociosNoFunil } from './hooks'
 import { motivoBloqueio, resumoUso } from './uso-funil'
 import { Cartao, TituloSecao } from './partes'
 
@@ -113,7 +113,7 @@ function LinhaFunil({
   aoEditar: () => void
   aoExcluir: () => void
 }) {
-  const leads = useLeadsNoFunil(f.id)
+  const leads = useNegociosNoFunil(f.id)
   return (
     <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start">
       <div className="min-w-0 flex-1">
@@ -152,7 +152,7 @@ function LinhaFunil({
   )
 }
 
-/** Confirma a exclusão ou explica por que está bloqueada (leads ou conexão usando o funil). */
+/** Confirma a exclusão ou explica por que está bloqueada (negócios ou conexão usando o funil). */
 function ExcluirFunilDialog({
   funil,
   conexoes,
@@ -162,7 +162,7 @@ function ExcluirFunilDialog({
   conexoes: number | undefined
   aoFechar: () => void
 }) {
-  const leads = useLeadsNoFunil(funil.id)
+  const leads = useNegociosNoFunil(funil.id)
   const excluir = useExcluirFunil()
   const conhecido = leads.data !== undefined && conexoes !== undefined
   const motivo = conhecido ? motivoBloqueio(leads.data, conexoes) : null
@@ -173,7 +173,7 @@ function ExcluirFunilDialog({
       aoMudar={(v) => !v && aoFechar()}
       titulo={motivo ? `Não dá para excluir ${funil.nome}` : `Excluir ${funil.nome}?`}
       descricao={
-        motivo ?? (conhecido ? 'O funil e as etapas somem. Essa ação não pode ser desfeita.' : 'Conferindo leads e conexões…')
+        motivo ?? (conhecido ? 'O funil e as etapas somem. Essa ação não pode ser desfeita.' : 'Conferindo negócios e conexões…')
       }
       rotuloConfirmar="Excluir"
       destrutivo

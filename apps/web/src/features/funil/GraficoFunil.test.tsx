@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({ dados: undefined as Record<string, number> | undef
 
 vi.mock('./hooks-quadro', () => ({
   useContagensEtapas: () => ({ data: h.dados, isError: false, isPlaceholderData: false, isFetching: false, refetch: vi.fn() }),
+  useSomaColuna: (etapaId: string) => ({ data: etapaId === 'a' ? 1500 : 0, isError: false }),
 }))
 
 const etapa = (id: string, nome: string): EtapaComCor =>
@@ -31,17 +32,18 @@ function montar(dados: Record<string, number> | undefined) {
 describe('GraficoFunil', () => {
   it('uma barra por etapa com a contagem e a passagem entre elas', () => {
     const aoTotal = montar({ a: 40, b: 0, c: 3 })
-    expect(screen.getByRole('img', { name: 'Novo: 40 leads' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Proposta: 0 leads' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Novo: 40 negócios' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Proposta: 0 negócios' })).toBeInTheDocument()
     expect(screen.getByText('Passagem de Novo para Proposta:', { exact: false }).parentElement).toHaveTextContent('0%')
     // Proposta tem 0: a passagem para Fechado é "—".
     expect(screen.getByText('Passagem de Proposta para Fechado:', { exact: false }).parentElement).toHaveTextContent('—')
     expect(aoTotal).toHaveBeenLastCalledWith(43)
+    expect(document.querySelector('[data-soma-etapa="a"]')?.textContent?.replace(/\s/g, ' ')).toBe('· R$ 1.500,00')
   })
 
   it('tudo zero sem filtro: funil vazio', () => {
     montar({ a: 0, b: 0, c: 0 })
-    expect(screen.getByText('Nenhum lead neste funil ainda')).toBeInTheDocument()
+    expect(screen.getByText('Nenhum negócio neste funil')).toBeInTheDocument()
   })
 
   it('carregando: esqueleto', () => {

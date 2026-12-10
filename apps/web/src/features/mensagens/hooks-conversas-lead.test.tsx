@@ -20,8 +20,6 @@ vi.mock('@/lib/api', async (original) => {
 const lead: LeadDetalhe = leadDeTeste({
   nome: null,
   telefone: '5511999999999',
-  funil_id: 'f',
-  etapa_id: 'e',
   criado_em: '2026-01-10T12:00:00Z',
   lead_tags: [{ tag_id: 't1' }, { tag_id: 't2' }],
 })

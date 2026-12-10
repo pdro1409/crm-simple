@@ -54,7 +54,7 @@ describe('LinhaChips', () => {
     const chips = chipsAtivos({ ...SEM_FILTROS, responsavel: 'u1', tagId: 't1' }, nomes)
     const p = montar({ chips, comFiltro: true })
     expect(screen.getByRole('list', { name: 'Filtros ativos' }).children).toHaveLength(2)
-    expect(screen.getByText('12 de 1.284 leads')).toBeInTheDocument()
+    expect(screen.getByText('12 de 1.284 negócios')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Remover filtro Responsável · Lara' }))
     expect(p.aoRemover).toHaveBeenCalledWith('responsavel')
     await userEvent.click(screen.getByRole('button', { name: 'Limpar' }))
@@ -63,7 +63,7 @@ describe('LinhaChips', () => {
 
   it('contagem carregando mostra reticências', () => {
     montar({ comFiltro: true, visiveis: null })
-    expect(screen.getByText('… de 1.284 leads')).toBeInTheDocument()
+    expect(screen.getByText('… de 1.284 negócios')).toBeInTheDocument()
   })
 
   it('o chip de ordenação abre o menu e troca a ordem', async () => {

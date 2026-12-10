@@ -29,12 +29,11 @@ function lead(i: number): LinhaLeadDados {
     id: `l${i}`,
     nome: `Lead de teste ${i}`,
     telefone: `55119876500${String(i).padStart(2, '0')}`,
-    funil_id: 'f1',
-    etapa_id: 'e1',
     ultima_mensagem_em: null,
     criado_em: '2026-12-01T12:00:00Z',
     lead_tags: [],
     conversas: [],
+    totais: { ganho: 0, em_aberto: 0 },
   }
 }
 

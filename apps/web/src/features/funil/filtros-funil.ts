@@ -1,5 +1,5 @@
 import { EMBED_PREVIA } from '@/lib/previas'
-import type { CorTag } from '@/lib/tipos'
+import type { CorTag, EtapaTipo } from '@/lib/tipos'
 import { partesBuscaLead, sanitizarBusca } from '../mensagens/filtros'
 
 /** Valor de `responsavel` que pede só leads cuja conversa não tem responsável. */
@@ -8,7 +8,7 @@ export const SEM_RESPONSAVEL = 'nenhum'
 /** Opções de "Sem interação há N dias". */
 export const DIAS_SEM_INTERACAO = [3, 7, 15, 30] as const
 
-/* ---------- Intervalo (data de entrada do lead, `leads.criado_em`) ---------- */
+/* ---------- Intervalo (data de criação do negócio, `negocios.criado_em`) ---------- */
 
 export type PeriodoIntervalo = 'tudo' | 'hoje' | '7d' | '30d' | '90d' | 'ano'
 
@@ -145,10 +145,13 @@ export interface ConsultaOrdenavel<Q> {
   order(coluna: string, opcoes?: { ascending?: boolean; nullsFirst?: boolean }): Q
 }
 
-/** Aplica a ordem e o desempate por id (paginação estável). */
+/**
+ * Aplica a ordem nos negócios e o desempate por id (paginação estável). Contato e criação são do negócio
+ * (`ultima_mensagem_em` é cópia da do lead); o nome é o do lead, pelo embed para-um `lead` (`order=lead(nome)`).
+ */
 export function aplicarOrdem<Q extends ConsultaOrdenavel<Q>>(consulta: Q, ordem: OrdemQuadro): Q {
   const { coluna, asc } = COLUNA_ORDEM[ordem]
-  return consulta.order(coluna, { ascending: asc, nullsFirst: false }).order('id')
+  return consulta.order(coluna === 'nome' ? 'lead(nome)' : coluna, { ascending: asc, nullsFirst: false }).order('id')
 }
 
 type Ordenavel = { id: string; nome?: string | null; ultima_mensagem_em?: string | null; criado_em?: string | null }
@@ -200,7 +203,22 @@ export function urlComVisao(atual: URLSearchParams, visao: VisaoFunil): URLSearc
 
 /* ---------- Filtros ---------- */
 
-/** Filtros do quadro. Vêm da URL (`?q=&resp=&etapa=&tag=&conexao=&parado=` e `?intervalo=` ou `?de=&ate=`). */
+/** Situação do negócio pelo tipo da etapa: aberto (normal), ganho ou perdido. `null` = todas as colunas. */
+export type SituacaoFiltro = 'abertos' | 'ganhos' | 'perdidos'
+
+export const ROTULO_SITUACAO: Record<SituacaoFiltro, string> = { abertos: 'Abertos', ganhos: 'Ganhos', perdidos: 'Perdidos' }
+
+const TIPO_DA_SITUACAO: Record<SituacaoFiltro, EtapaTipo> = { abertos: 'normal', ganhos: 'ganho', perdidos: 'perdido' }
+
+/** Colunas que o filtro de situação mostra (Todos = todas). */
+export function etapasDaSituacao<E extends { tipo: EtapaTipo }>(etapas: E[], situacao: SituacaoFiltro | null): E[] {
+  return situacao ? etapas.filter((e) => e.tipo === TIPO_DA_SITUACAO[situacao]) : etapas
+}
+
+/**
+ * Filtros do quadro. Vêm da URL (`?q=&resp=&etapa=&tag=&conexao=&parado=&situacao=` e `?intervalo=` ou `?de=&ate=`).
+ * Valem sobre o negócio e o lead dele.
+ */
 export type FiltrosQuadro = {
   busca: string
   /** `usuario_id` do responsável pela conversa, ou `SEM_RESPONSAVEL`. */
@@ -212,7 +230,9 @@ export type FiltrosQuadro = {
   conexaoId: string | null
   /** Última mensagem há mais de N dias. */
   semInteracaoDias: number | null
-  /** Data de entrada do lead (`criado_em`). */
+  /** Só esconde colunas (como a etapa). */
+  situacao: SituacaoFiltro | null
+  /** Data de criação do negócio (`negocios.criado_em`). */
   intervalo: Intervalo
 }
 
@@ -225,6 +245,7 @@ export const SEM_FILTROS: FiltrosQuadro = {
   tagId: null,
   conexaoId: null,
   semInteracaoDias: null,
+  situacao: null,
   intervalo: TODO_PERIODO,
 }
 
@@ -235,6 +256,7 @@ const CHAVE_URL: Record<Exclude<keyof FiltrosQuadro, 'intervalo'>, string> = {
   tagId: 'tag',
   conexaoId: 'conexao',
   semInteracaoDias: 'parado',
+  situacao: 'situacao',
 }
 
 const ID_VALIDO = /^[\w-]{1,64}$/
@@ -246,6 +268,7 @@ function idDaUrl(p: URLSearchParams, chave: string): string | null {
 
 export function filtrosDaUrl(p: URLSearchParams): FiltrosQuadro {
   const dias = Number(p.get(CHAVE_URL.semInteracaoDias))
+  const situacao = p.get(CHAVE_URL.situacao)
   return {
     busca: (p.get(CHAVE_URL.busca) ?? '').slice(0, 60),
     responsavel: idDaUrl(p, CHAVE_URL.responsavel),
@@ -253,6 +276,8 @@ export function filtrosDaUrl(p: URLSearchParams): FiltrosQuadro {
     tagId: idDaUrl(p, CHAVE_URL.tagId),
     conexaoId: idDaUrl(p, CHAVE_URL.conexaoId),
     semInteracaoDias: Number.isInteger(dias) && dias > 0 && dias <= 365 ? dias : null,
+    // `in` aceitaria chaves herdadas (`toString`, `constructor`).
+    situacao: situacao && Object.hasOwn(ROTULO_SITUACAO, situacao) ? (situacao as SituacaoFiltro) : null,
     intervalo: intervaloDaUrl(p),
   }
 }
@@ -272,8 +297,9 @@ export function urlComFiltros(atual: URLSearchParams, f: FiltrosQuadro): URLSear
 
 /** Quantos filtros do painel estão ativos (a busca e o intervalo ficam de fora: têm controle próprio). */
 export function contarFiltros(f: FiltrosQuadro): number {
-  return (['responsavel', 'etapaId', 'tagId', 'conexaoId', 'semInteracaoDias'] as const).filter((k) => f[k] !== null)
-    .length
+  return (['responsavel', 'etapaId', 'tagId', 'conexaoId', 'semInteracaoDias', 'situacao'] as const).filter(
+    (k) => f[k] !== null,
+  ).length
 }
 
 export function temFiltro(f: FiltrosQuadro): boolean {
@@ -281,7 +307,7 @@ export function temFiltro(f: FiltrosQuadro): boolean {
 }
 
 /**
- * Chave estável dos filtros que mudam a consulta (a etapa só esconde colunas). O intervalo vai no fim
+ * Chave estável dos filtros que mudam a consulta (etapa e situação só escondem colunas). O intervalo vai no fim
  * para não mudar a posição do `tagId` (ver `INDICE_TAG_NA_CHAVE` em hooks-quadro).
  */
 export function chaveFiltros(f: FiltrosQuadro): (string | number | null)[] {
@@ -303,6 +329,7 @@ const FAMILIA: Record<ChaveFiltro, FamiliaFiltro> = {
   responsavel: 'pessoas',
   etapaId: 'andamento',
   semInteracaoDias: 'andamento',
+  situacao: 'andamento',
   tagId: 'lead',
   conexaoId: 'lead',
 }
@@ -327,6 +354,7 @@ export function chipsAtivos(f: FiltrosQuadro, nomes: NomesFiltros): ChipFiltro[]
       'Responsável',
       f.responsavel === SEM_RESPONSAVEL ? 'Sem responsável' : (nomes.membro(f.responsavel) ?? 'Removido'),
     )
+  if (f.situacao) add('situacao', 'Situação', ROTULO_SITUACAO[f.situacao])
   if (f.etapaId) add('etapaId', 'Etapa', nomes.etapa(f.etapaId) ?? 'Removida')
   if (f.semInteracaoDias) add('semInteracaoDias', 'Sem interação', `${f.semInteracaoDias}+ dias`)
   if (f.tagId) add('tagId', 'Tag', nomes.tag(f.tagId) ?? 'Removida')
@@ -342,27 +370,42 @@ export function filtroBuscaLeads(busca: string, documentoLeadId?: string | null)
   return partes.length ? partes.join(',') : null
 }
 
-const camposCard = (comPrevia: boolean) =>
-  `id, nome, telefone, etapa_id, funil_id, ultima_mensagem_em, criado_em, foto_path, responsavel_id, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))`
+const camposLead = (comPrevia: boolean) =>
+  `id, nome, telefone, ultima_mensagem_em, foto_path, responsavel_id, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))`
 
-/**
- * `select` dos cards. Filtros por tag e por conversa usam embed `!inner` com alias próprio.
- * A prévia (`conversa_previas`) só entra com `mensagens.ver`: sem ela, a tabela nem é consultada.
- */
-export function selectCards(f: FiltrosQuadro, comPrevia = true): string {
-  let s = camposCard(comPrevia)
+/** Embeds `!inner` dos filtros por tag e por conversa, dentro do lead do negócio. */
+function filtrosDoLead(f: FiltrosQuadro): string {
+  let s = ''
   if (f.tagId) s += ', filtro_tag:lead_tags!inner(tag_id)'
   if (f.responsavel || f.conexaoId) s += ', filtro_conversa:conversas!inner(responsavel_id, conexao_id)'
   return s
 }
 
-/** `select` da visão Tabela: os campos da tabela de Leads, com os mesmos embeds de filtro do quadro. */
+/** Campos do negócio no card. */
+export const CAMPOS_NEGOCIO_CARD = 'id, lead_id, funil_id, etapa_id, titulo, valor, ultima_mensagem_em, criado_em'
+
+/**
+ * `select` dos cards (negócios). O lead vem em `lead` (`!inner`, para os filtros sobre ele cortarem o negócio).
+ * Filtros por tag e por conversa usam embed `!inner` com alias próprio dentro do lead.
+ * A prévia (`conversa_previas`) só entra com `mensagens.ver`: sem ela, a tabela nem é consultada.
+ */
+export function selectCards(f: FiltrosQuadro, comPrevia = true): string {
+  return `${CAMPOS_NEGOCIO_CARD}, lead:leads!inner(${camposLead(comPrevia)}${filtrosDoLead(f)})`
+}
+
+/** `select` da soma da coluna: só o valor, com os mesmos filtros. */
+export function selectSoma(f: FiltrosQuadro): string {
+  return `valor, lead:leads!inner(id${filtrosDoLead(f)})`
+}
+
+/** `select` da contagem `head` por etapa (visão Gráfico): só o lead com os embeds de filtro. */
+export function selectContagem(f: FiltrosQuadro): string {
+  return `id, lead:leads!inner(id${filtrosDoLead(f)})`
+}
+
+/** `select` da visão Tabela: os campos do card (sem prévia) mais a data de fechamento. */
 export function selectTabela(f: FiltrosQuadro): string {
-  let s =
-    'id, nome, telefone, funil_id, etapa_id, ultima_mensagem_em, criado_em, foto_path, aniversario_dia, aniversario_mes, lead_tags(tag_id), conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)'
-  if (f.tagId) s += ', filtro_tag:lead_tags!inner(tag_id)'
-  if (f.responsavel || f.conexaoId) s += ', filtro_conversa:conversas!inner(responsavel_id, conexao_id)'
-  return s
+  return `${CAMPOS_NEGOCIO_CARD}, fechado_em, lead:leads!inner(${camposLead(false)}${filtrosDoLead(f)})`
 }
 
 /** Interface mínima do builder do supabase-js usada pelos filtros (facilita teste). */
@@ -371,7 +414,7 @@ export interface ConsultaQuadro<Q> {
   is(coluna: string, valor: null): Q
   gte(coluna: string, valor: string): Q
   lt(coluna: string, valor: string): Q
-  or(filtro: string): Q
+  or(filtro: string, opcoes?: { referencedTable?: string }): Q
 }
 
 export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
@@ -381,11 +424,12 @@ export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
   documentoLeadId?: string | null,
 ): Q {
   let q = consulta
-  if (f.tagId) q = q.eq('filtro_tag.tag_id', f.tagId)
-  if (f.responsavel === SEM_RESPONSAVEL) q = q.is('filtro_conversa.responsavel_id', null)
-  else if (f.responsavel) q = q.eq('filtro_conversa.responsavel_id', f.responsavel)
-  if (f.conexaoId) q = q.eq('filtro_conversa.conexao_id', f.conexaoId)
+  if (f.tagId) q = q.eq('lead.filtro_tag.tag_id', f.tagId)
+  if (f.responsavel === SEM_RESPONSAVEL) q = q.is('lead.filtro_conversa.responsavel_id', null)
+  else if (f.responsavel) q = q.eq('lead.filtro_conversa.responsavel_id', f.responsavel)
+  if (f.conexaoId) q = q.eq('lead.filtro_conversa.conexao_id', f.conexaoId)
   if (f.semInteracaoDias) {
+    // `negocios.ultima_mensagem_em` é cópia da do lead.
     const limite = new Date(agora.getTime() - f.semInteracaoDias * 86_400_000)
     q = q.lt('ultima_mensagem_em', limite.toISOString())
   }
@@ -393,6 +437,6 @@ export function aplicarFiltrosQuadro<Q extends ConsultaQuadro<Q>>(
   if (desde) q = q.gte('criado_em', desde.toISOString())
   if (antes) q = q.lt('criado_em', antes.toISOString())
   const busca = filtroBuscaLeads(f.busca, documentoLeadId)
-  if (busca) q = q.or(busca)
+  if (busca) q = q.or(busca, { referencedTable: 'lead' })
   return q
 }

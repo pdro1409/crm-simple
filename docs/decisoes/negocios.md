@@ -171,6 +171,7 @@ O redesign é dono da tela (Pipelines, Quadro/Tabela/Gráfico, ordenação, inte
 - **Tabela**: negócios (não leads): negócio (título e lead), valor, etapa, situação, tags, responsável, última mensagem, criado em; clicar abre o painel do negócio (não a ficha); ⋯ "Excluir negócio". A tela de Leads segue de leads, com Ganho/Em aberto.
 - **Gráfico**: negócios por etapa (contagem `head` em `negocios`) com a soma em R$ de cada etapa (mesma consulta/cache da soma da coluna) e a taxa de passagem do redesign.
 - **Editar funil, excluir etapa e excluir funil**: contagens e mensagens falam de negócios.
+- **Lista de conversas (perfil-conversas)**: o chip de etapa e o filtro por etapa da lista de conversas leem `leads.etapa_id`, que segue o negócio principal do lead. Na contração, passam a ler o negócio (ou saem).
 - **Índices de `leads` do redesign** (`leads_etapa_criado_idx`, `leads_etapa_nome_idx`): o quadro não consulta mais `leads` por etapa; ficam sem uso até a contração (que remove `leads.etapa_id`). Não foram removidos.
 - **Fora (listado no redesign para negócios, não aprovado aqui)**: número #, produto, atividades, campos adicionais, selo Pessoa/Empresa.
 

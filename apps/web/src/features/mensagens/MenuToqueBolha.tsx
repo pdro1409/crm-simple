@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Copy, Reply, Star } from 'lucide-react'
+import { Briefcase, Copy, Reply, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -10,7 +10,7 @@ const ITEM =
 
 /**
  * Menu do toque longo na bolha (celular e telas de toque, onde os botões do hover ficam escondidos):
- * reações rápidas e "+", "Responder" e "Copiar texto". Ancorado na bolha (`children`).
+ * reações rápidas e "+", "Responder", "Salvar no negócio" e "Copiar texto". Ancorado na bolha (`children`).
  */
 export function MenuToqueBolha({
   aberto,
@@ -24,6 +24,7 @@ export function MenuToqueBolha({
   aguardandoWhatsApp,
   favorita,
   aoFavoritar,
+  aoSalvarNoNegocio,
 }: {
   aberto: boolean
   aoMudar: (v: boolean) => void
@@ -41,6 +42,8 @@ export function MenuToqueBolha({
   favorita?: boolean
   /** Figurinha: "Favoritar figurinha". */
   aoFavoritar?: () => void
+  /** Documento ou imagem: "Salvar no negócio". */
+  aoSalvarNoNegocio?: () => void
 }) {
   const [completo, setCompleto] = useState(false)
 
@@ -119,6 +122,18 @@ export function MenuToqueBolha({
                 }}
               >
                 <Star aria-hidden /> {favorita ? 'Remover das favoritas' : 'Favoritar figurinha'}
+              </button>
+            ) : null}
+            {aoSalvarNoNegocio ? (
+              <button
+                type="button"
+                className={ITEM}
+                onClick={() => {
+                  fechar()
+                  aoSalvarNoNegocio()
+                }}
+              >
+                <Briefcase aria-hidden /> Salvar no negócio
               </button>
             ) : null}
             {texto?.trim() ? (

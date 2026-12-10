@@ -72,12 +72,12 @@ export function useReenviarConvite() {
   })
 }
 
-/** Quantos leads estão no funil (bloqueia a exclusão). */
-export function useLeadsNoFunil(funilId: string) {
+/** Quantos negócios estão no funil (bloqueia a exclusão). */
+export function useNegociosNoFunil(funilId: string) {
   return useQuery({
-    queryKey: ['funil-uso-leads', funilId],
+    queryKey: ['funil-uso-negocios', funilId],
     queryFn: async () => {
-      const { count, error } = await supabase.from('leads').select('id', { count: 'exact', head: true }).eq('funil_id', funilId)
+      const { count, error } = await supabase.from('negocios').select('id', { count: 'exact', head: true }).eq('funil_id', funilId)
       if (error) throw error
       return count ?? 0
     },

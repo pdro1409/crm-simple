@@ -7,15 +7,13 @@ import { useUsuariosDaConexao } from '../conexoes/hooks'
 
 /** Colunas da ficha. O documento inteiro não está em `leads` (fica em `lead_documentos`, sem acesso do front). */
 export const COLUNAS_FICHA =
-  'id, nome, telefone, funil_id, etapa_id, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf, responsavel_id'
+  'id, nome, telefone, foto_path, criado_em, email, aniversario_dia, aniversario_mes, aniversario_ano, documento_mascarado, empresa, cep, logradouro, numero, complemento, bairro, cidade, uf, responsavel_id'
 
 export type LeadDetalhe = Pick<
   Lead,
   | 'id'
   | 'nome'
   | 'telefone'
-  | 'funil_id'
-  | 'etapa_id'
   | 'foto_path'
   | 'criado_em'
   | 'email'
@@ -114,6 +112,7 @@ function useAoMudarLead() {
     void qc.invalidateQueries({ queryKey: ['conversas'] })
     void qc.invalidateQueries({ queryKey: ['conversa'] })
     void qc.invalidateQueries({ queryKey: ['funil-leads'] })
+    void qc.invalidateQueries({ queryKey: ['negocio'] })
   }
 }
 
@@ -123,27 +122,6 @@ export function useRenomearLead() {
     mutationFn: ({ leadId, nome }: { leadId: string; nome: string }) => api.patch(`/api/leads/${leadId}`, { nome }),
     onSuccess: (_d, v) => aoMudar(v.leadId),
     onError: avisarErro,
-  })
-}
-
-export function useMoverLead() {
-  const qc = useQueryClient()
-  const aoMudar = useAoMudarLead()
-  return useMutation({
-    mutationFn: ({ leadId, etapaId }: { leadId: string; etapaId: string; funilId?: string }) =>
-      api.post(`/api/leads/${leadId}/mover`, { etapaId }),
-    onMutate: ({ leadId, etapaId, funilId }: { leadId: string; etapaId: string; funilId?: string }) => {
-      const antes = qc.getQueryData<LeadDetalhe | null>(['lead', leadId])
-      qc.setQueryData<LeadDetalhe | null>(['lead', leadId], (l) =>
-        l ? { ...l, etapa_id: etapaId, funil_id: funilId ?? l.funil_id } : l,
-      )
-      return { antes }
-    },
-    onError: (e, v, ctx) => {
-      if (ctx?.antes !== undefined) qc.setQueryData(['lead', v.leadId], ctx.antes)
-      avisarErro(e)
-    },
-    onSettled: (_d, _e, v) => aoMudar(v.leadId),
   })
 }
 

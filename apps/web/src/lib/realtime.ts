@@ -21,6 +21,8 @@ type Tabela =
   | 'figurinhas_favoritas'
   | 'notas_internas'
   | 'nota_mencoes'
+  | 'negocios'
+  | 'negocio_arquivos'
   | 'funis'
   | 'etapas'
   | 'funil_grupos'

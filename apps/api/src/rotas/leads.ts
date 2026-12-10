@@ -10,9 +10,9 @@ import { descreverErro } from '../log.js';
 import { BUCKET } from '../midia.js';
 import { esquemaUuid, idDe, texto, validar } from '../validacao.js';
 import { conexaoDaConta } from '../whatsapp/conexao.js';
+import { removerObjetos } from './negocios.js';
 import { CORES, criarOuAcharTag } from './tags.js';
 
-const corpoMover = z.object({ etapaId: esquemaUuid });
 const corpoIniciar = z.object({ conexaoId: esquemaUuid });
 const corpoTag = z.union([
   z.object({ tagId: esquemaUuid }),
@@ -21,29 +21,6 @@ const corpoTag = z.union([
 
 export function rotasLeads(deps: Deps): Router {
   const r = Router();
-
-  r.post('/leads/:id/mover', exigir('funil.mover'), async (req, res) => {
-    const membro = membroDe(res);
-    const lead = await leadVisivel(deps, membro, idDe(req));
-    const { etapaId } = validar(corpoMover, req.body);
-    const etapa = talvez(
-      await deps.supabase.from('etapas').select('id').eq('id', etapaId).eq('conta_id', membro.contaId).maybeSingle(),
-    );
-    if (!etapa) throw naoEncontrado('Etapa não encontrada.');
-    ok(
-      await deps.supabase.rpc('mover_lead', {
-        p_conta_id: membro.contaId,
-        p_lead_id: lead.id,
-        p_etapa_id: etapa.id,
-        p_motivo: 'manual',
-        p_usuario_id: membro.usuarioId,
-      }),
-    );
-    const atualizado = ok(
-      await deps.supabase.from('leads').select('*').eq('id', lead.id).eq('conta_id', membro.contaId).single(),
-    );
-    res.json(atualizado);
-  });
 
   /**
    * Inicia (ou devolve) a conversa do lead por uma conexão. Exige lead visível, `podeIniciar` na conexão e a
@@ -146,8 +123,8 @@ export function rotasLeads(deps: Deps): Router {
   });
 
   /**
-   * Apaga de vez o lead (conversas, mensagens, tags, movimentos e execuções saem em cascata no banco) e depois
-   * as mídias das conversas e a foto no Storage. Falha na limpeza do Storage não desfaz nada: só vai para o log.
+   * Apaga de vez o lead (conversas, mensagens, tags, negócios, movimentos e execuções saem em cascata no banco) e
+   * depois as mídias das conversas, a foto e os arquivos dos negócios no Storage. Falha na limpeza do Storage não desfaz nada: só vai para o log.
    */
   /** Se o membro pode excluir o lead: precisa enxergar todas as conversas dele (acesso total sempre pode). */
   r.get('/leads/:id/exclusao', exigir('leads.excluir'), async (req, res) => {
@@ -172,7 +149,13 @@ export function rotasLeads(deps: Deps): Router {
       r = await deps.supabase.rpc('excluir_lead', argsExcluir);
     }
     const [apagado] = ok(r);
-    await limparStorageDoLead(deps, membro.contaId, apagado?.conversa_ids ?? [], apagado?.foto_path ?? null).catch((e) =>
+    await limparStorageDoLead(
+      deps,
+      membro.contaId,
+      apagado?.conversa_ids ?? [],
+      apagado?.foto_path ?? null,
+      apagado?.arquivo_paths ?? [],
+    ).catch((e) =>
       deps.log.warn('falha ao limpar o Storage do lead excluído', { leadId: lead.id, ...descreverErro(e) }),
     );
     res.status(204).end();
@@ -220,12 +203,16 @@ const PAGINA_STORAGE = 1000;
 const DEADLOCK = '40P01';
 const TENTATIVAS_EXCLUIR = 3;
 
-/** Remove `midias/{conta}/{conversa}/*` de cada conversa e a foto do lead. Tenta tudo antes de falhar. */
+/**
+ * Remove `midias/{conta}/{conversa}/*` de cada conversa, a foto do lead e os arquivos dos negócios (bucket `negocios`).
+ * Tenta tudo antes de falhar.
+ */
 export async function limparStorageDoLead(
   deps: Deps,
   contaId: string,
   conversaIds: readonly string[],
   fotoPath: string | null,
+  arquivoPaths: readonly string[] = [],
 ): Promise<void> {
   const falhas: unknown[] = [];
   for (const conversaId of conversaIds) {
@@ -249,6 +236,13 @@ export async function limparStorageDoLead(
   if (fotoPath) {
     const rem = await deps.supabase.storage.from(BUCKET_FOTOS).remove([fotoPath]);
     if (rem.error) falhas.push(rem.error);
+  }
+  if (arquivoPaths.length > 0) {
+    try {
+      await removerObjetos(deps, arquivoPaths);
+    } catch (e) {
+      falhas.push(e);
+    }
   }
   if (falhas.length > 0) throw falhas[0];
 }

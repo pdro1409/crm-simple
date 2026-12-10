@@ -28,33 +28,36 @@ import { dataCompleta, dataHora, formatarTelefone, nomeOuTelefone } from '@/lib/
 import type { Etapa, EtapaTipo, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { ListaTags } from '../tags/componentes'
+import { formatarBRL, tituloDoNegocio } from '../negocios/formato'
 import { bloquear, ESTILO_ICONE_CARD, rotuloUltimoContato } from './card-util'
 import { EditorTagsCard, LinkSemAtendente } from './CardFunilAcoes'
-import { conversaMaisRecente, type CardLead, type ConversaCard } from './hooks-quadro'
+import { conversaMaisRecente, type CardNegocio, type ConversaCard } from './hooks-quadro'
 import { textoAtendentes } from './texto-atendentes'
 
-export type DadosArrasto = { card: CardLead; fotoUrl: string | null }
+export type DadosArrasto = { card: CardNegocio; fotoUrl: string | null }
 
 /** O que o menu do card oferece (alternativa ao arrasto, também pelo teclado). */
 export type AcoesCard = {
   etapas: (Etapa & { corCss: string })[]
   ganho: Etapa | null
   perdido: Etapa | null
-  aoMover: (card: CardLead, etapa: Etapa) => void
+  aoMover: (card: CardNegocio, etapa: Etapa) => void
   /** `funil.mover`: arrastar e as opções de mover do menu. */
   podeMover: boolean
   /** `mensagens.ver`: abrir a conversa do lead. */
   podeAbrir: boolean
-  /** `leads.excluir`: "Excluir lead" no menu. */
-  aoExcluir?: (card: CardLead, nome: string) => void
+  /** Clique no card: abre o painel do negócio. */
+  aoAbrirNegocio?: (card: CardNegocio) => void
+  /** `negocios.excluir`: "Excluir negócio" no menu. */
+  aoExcluir?: (card: CardNegocio, titulo: string) => void
   /** Regra do Transferir (mensagens.ver + número): "Sem atendente" vira link com a lista de membros. */
   podeTransferir?: (conversa: ConversaCard) => boolean
-  /** `leads.editar`: ícone de tags abre o editor. */
+  /** `leads.editar`: ícone de tags abre o editor (tags do lead do negócio). */
   podeEditarTags?: boolean
 }
 
 type Comum = {
-  card: CardLead
+  card: CardNegocio
   /** Tipo da etapa do card: ganho e perdido ganham a bandeira no canto. */
   tipoEtapa?: EtapaTipo
   membros: Map<string, Membro>
@@ -63,7 +66,7 @@ type Comum = {
   agora: Date
 }
 
-/** Card arrastável. Clicar (fora dos botões) abre a conversa mais recente. */
+/** Card arrastável. Clicar (fora dos botões) abre o painel do negócio; o ícone do WhatsApp abre a conversa mais recente. */
 export const CardFunil = memo(function CardFunil({
   recente,
   acoes,
@@ -75,13 +78,13 @@ export const CardFunil = memo(function CardFunil({
     data: { card: p.card, fotoUrl: p.fotoUrl } satisfies DadosArrasto,
     disabled: !acoes.podeMover,
   })
-  const conversa = acoes.podeAbrir ? conversaMaisRecente(p.card) : undefined
+  const conversa = acoes.podeAbrir ? conversaMaisRecente(p.card.lead) : undefined
   const abrir = () => {
     if (conversa) void navigate(`/mensagens/${conversa.id}`)
   }
 
   return (
-    <div ref={setNodeRef} {...listeners} onClick={abrir} className="shrink-0 touch-manipulation">
+    <div ref={setNodeRef} {...listeners} onClick={() => acoes.aoAbrirNegocio?.(p.card)} className="shrink-0 touch-manipulation">
       <CorpoCard
         {...p}
         conversaId={conversa?.id ?? null}
@@ -135,12 +138,16 @@ function CorpoCard({
   acoes,
   className,
 }: Comum & { conversaId: string | null; aoAbrir?: () => void; acoes?: AcoesCard; className?: string }) {
-  const conversa = conversaMaisRecente(card)
-  const tags = card.lead_tags.map((t) => mapaTags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
-  const nome = nomeOuTelefone(card.nome, card.telefone)
-  const temNome = Boolean(card.nome?.trim())
+  const lead = card.lead
+  const conversa = conversaMaisRecente(lead)
+  const tags = lead.lead_tags.map((t) => mapaTags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
+  const nomeLead = nomeOuTelefone(lead.nome, lead.telefone)
+  const nome = tituloDoNegocio(card.titulo, lead)
+  const temTitulo = Boolean(card.titulo?.trim())
+  // Com título: o lead na 2ª linha. Sem título (o nome do lead já é o título): o telefone, se o lead tem nome.
+  const subtitulo = temTitulo ? nomeLead : lead.nome?.trim() ? formatarTelefone(lead.telefone) : null
   // Linha do atendente: o atendente principal do lead. A dica cita o responsável da conversa quando é outra pessoa.
-  const principalId = card.responsavel_id ?? null
+  const principalId = lead.responsavel_id ?? null
   const principal = principalId ? membros.get(principalId) : undefined
   const responsavelId = conversa?.responsavel_id ?? null
   const responsavel = responsavelId ? membros.get(responsavelId) : undefined
@@ -148,7 +155,7 @@ function CorpoCard({
     principalId ? (principal?.nome ?? 'Ex-membro') : null,
     responsavelId && responsavelId !== principalId ? (responsavel?.nome ?? 'Ex-membro') : null,
   )
-  const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em
+  const ultimo = conversa?.ultima_mensagem_em ?? card.ultima_mensagem_em ?? lead.ultima_mensagem_em
   const naoLidas = (conversa?.nao_lidas ?? 0) > 0
   const comBandeira = Boolean(tipoEtapa && BANDEIRA[tipoEtapa])
   const podeTransferir = Boolean(acoes && conversa && !responsavelId && acoes.podeTransferir?.(conversa))
@@ -168,13 +175,18 @@ function CorpoCard({
       <Bandeira tipo={tipoEtapa} />
 
       <div className={cn('flex min-w-0 items-start gap-2.5', comBandeira && 'pr-5')}>
-        <Avatar nome={nome} semente={card.id} src={fotoUrl} className="size-8 text-[11px]" />
+        <Avatar nome={nomeLead} semente={lead.id} src={fotoUrl} className="size-8 text-[11px]" />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-semibold leading-5" title={nome}>
             {nome}
           </h3>
-          {temNome ? (
-            <p className="mt-0.5 truncate text-xs leading-4 tabular-nums text-texto-3">{formatarTelefone(card.telefone)}</p>
+          {subtitulo ? (
+            <p
+              className={cn('mt-0.5 truncate text-xs leading-4 text-texto-3', !temTitulo && 'tabular-nums')}
+              title={subtitulo}
+            >
+              {subtitulo}
+            </p>
           ) : null}
         </div>
         {acoes ? (
@@ -189,6 +201,12 @@ function CorpoCard({
         ) : null}
       </div>
 
+      {card.valor !== null ? (
+        <p className="-mt-1 text-base font-semibold leading-5 tabular-nums text-texto" data-valor>
+          {formatarBRL(card.valor)}
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-2 text-[13px] leading-5 text-texto-2">
         <Linha icone={<Headset />} rotulo="Atendente principal">
           {principalId ? (
@@ -197,7 +215,7 @@ function CorpoCard({
               <span className="truncate">{principal?.nome ?? 'Ex-membro'}</span>
             </span>
           ) : podeTransferir && conversa ? (
-            <LinkSemAtendente conversaId={conversa.id} conexaoId={conversa.conexao_id} nome={nome} />
+            <LinkSemAtendente conversaId={conversa.id} conexaoId={conversa.conexao_id} nome={nomeLead} />
           ) : (
             <span className="truncate text-texto-3" title={dicaAtendente}>
               Sem atendente
@@ -230,7 +248,9 @@ function CorpoCard({
       {tags.length > 0 || editaTags ? (
         <div className="-mb-1 flex min-w-0 items-center gap-2 border-t border-borda pt-3">
           <div className="min-w-0 flex-1">{tags.length > 0 ? <ListaTags tags={tags} max={3} /> : null}</div>
-          {editaTags ? <EditorTagsCard leadId={card.id} nome={nome} aplicadas={card.lead_tags.map((t) => t.tag_id)} /> : null}
+          {editaTags ? (
+            <EditorTagsCard leadId={lead.id} nome={nomeLead} aplicadas={lead.lead_tags.map((t) => t.tag_id)} />
+          ) : null}
         </div>
       ) : null}
     </article>
@@ -315,7 +335,7 @@ function MenuCard({
   aoAbrir,
   className,
 }: {
-  card: CardLead
+  card: CardNegocio
   nome: string
   acoes: AcoesCard
   conversaId: string | null
@@ -378,7 +398,7 @@ function MenuCard({
           <>
             <MenuSeparator />
             <MenuItem destrutivo onSelect={() => acoes.aoExcluir?.(card, nome)}>
-              <Trash2 /> Excluir lead
+              <Trash2 /> Excluir negócio
             </MenuItem>
           </>
         ) : null}

@@ -39,7 +39,7 @@ import {
   type FunilComEtapas,
   type GrupoFunil,
 } from './hooks-funis'
-import type { CardLead } from './hooks-quadro'
+import type { CardNegocio } from './hooks-quadro'
 import { CHAVE_RECOLHIDOS, idPipeline, lerRecolhidos, secoesPipelines, TIPO_PIPELINE, type SecaoPipelines } from './pipelines'
 
 export function BarraPipelines({
@@ -60,7 +60,7 @@ export function BarraPipelines({
   ativoId: string | null
   contagens?: Record<string, number>
   /** Card sendo arrastado no quadro: os funis elegíveis viram alvo de soltar. */
-  arrastando: CardLead | null
+  arrastando: CardNegocio | null
   /** `funis.gerenciar`: adicionar, reordenar e mexer em grupos. */
   gerencia: boolean
   aoEscolher: (id: string) => void
@@ -350,7 +350,7 @@ function ItemPipeline({
   secaoId: string
   ativo: boolean
   total: number | undefined
-  arrastando: CardLead | null
+  arrastando: CardNegocio | null
   ordenavel: boolean
   gerencia: boolean
   aoEscolher: (id: string) => void
@@ -409,7 +409,7 @@ function ItemPipeline({
           {total !== undefined ? (
             <span
               className="shrink-0 text-[11px] tabular-nums text-texto-3"
-              aria-label={`${total} ${total === 1 ? 'lead' : 'leads'}`}
+              aria-label={`${total} ${total === 1 ? 'negócio' : 'negócios'}`}
             >
               {total}
             </span>

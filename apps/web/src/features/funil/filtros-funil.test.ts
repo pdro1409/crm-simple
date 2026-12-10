@@ -10,6 +10,9 @@ import {
   ordemDaUrl,
   rotuloIntervalo,
   selectCards,
+  selectSoma,
+  etapasDaSituacao,
+  selectContagem,
   selectTabela,
   SEM_FILTROS,
   SEM_RESPONSAVEL,
@@ -31,8 +34,13 @@ describe('filtros na URL', () => {
       tagId: 't-3',
       conexaoId: 'c-4',
       semInteracaoDias: 7,
+      situacao: null,
       intervalo: { tipo: 'tudo' },
     })
+    expect(filtrosDaUrl(new URLSearchParams('situacao=ganhos')).situacao).toBe('ganhos')
+    expect(filtrosDaUrl(new URLSearchParams('situacao=xyz')).situacao).toBeNull()
+    expect(filtrosDaUrl(new URLSearchParams('situacao=toString')).situacao).toBeNull()
+    expect(filtrosDaUrl(new URLSearchParams('situacao=__proto__')).situacao).toBeNull()
   })
 
   it('ignora valores inválidos', () => {
@@ -56,13 +64,14 @@ describe('filtros na URL', () => {
       tagId: 't1',
       conexaoId: 'c1',
       semInteracaoDias: 30,
+      situacao: 'abertos',
       intervalo: { tipo: 'personalizado', de: '2026-11-01', ate: '2026-11-30' },
     }
     expect(filtrosDaUrl(urlComFiltros(new URLSearchParams(), f))).toEqual(f)
   })
 
   it('limpar tira tudo menos o funil', () => {
-    const atual = new URLSearchParams('funil=f1&q=a&resp=u&etapa=e&tag=t&conexao=c&parado=3&intervalo=7d&visao=tabela&ordem=nome')
+    const atual = new URLSearchParams('funil=f1&q=a&resp=u&etapa=e&tag=t&conexao=c&parado=3&situacao=ganhos&intervalo=7d&visao=tabela&ordem=nome')
     expect(urlComFiltros(atual, SEM_FILTROS).toString()).toBe('funil=f1&visao=tabela&ordem=nome')
   })
 })
@@ -156,7 +165,7 @@ describe('ordem na URL', () => {
       'id asc',
       'criado_em desc nulos-no-fim',
       'id asc',
-      'nome asc nulos-no-fim',
+      'lead(nome) asc nulos-no-fim',
       'id asc',
     ])
   })
@@ -177,11 +186,21 @@ describe('contagem e chips', () => {
       conexao: () => 'Vendas SP',
     }
     const chips = chipsAtivos(
-      { busca: 'x', responsavel: 'u1', etapaId: 'e', tagId: 't', conexaoId: 'c', semInteracaoDias: 7, intervalo: { tipo: 'tudo' } },
+      {
+        busca: 'x',
+        responsavel: 'u1',
+        etapaId: 'e',
+        tagId: 't',
+        conexaoId: 'c',
+        semInteracaoDias: 7,
+        situacao: 'perdidos',
+        intervalo: { tipo: 'tudo' },
+      },
       nomes,
     )
     expect(chips.map((c) => [c.chave, c.familia, c.rotulo])).toEqual([
       ['responsavel', 'pessoas', 'Responsável · Carla Mendes de Albuquerque'],
+      ['situacao', 'andamento', 'Situação · Perdidos'],
       ['etapaId', 'andamento', 'Etapa · Proposta enviada'],
       ['semInteracaoDias', 'andamento', 'Sem interação · 7+ dias'],
       ['tagId', 'lead', 'Tag · Orçamento urgente'],
@@ -215,8 +234,8 @@ class Gravador implements ConsultaQuadro<Gravador> {
     this.chamadas.push(`lt ${c} ${v}`)
     return this
   }
-  or(f: string) {
-    this.chamadas.push(`or ${f}`)
+  or(f: string, o?: { referencedTable?: string }) {
+    this.chamadas.push(`or${o?.referencedTable ? `(${o.referencedTable})` : ''} ${f}`)
     return this
   }
 }
@@ -226,7 +245,9 @@ describe('consulta', () => {
 
   it('sem filtros não acrescenta nada', () => {
     expect(aplicarFiltrosQuadro(new Gravador(), SEM_FILTROS, agora).chamadas).toEqual([])
-    expect(selectCards(SEM_FILTROS)).not.toContain('!inner')
+    // Só o lead do negócio é `!inner` (os filtros sobre ele cortam o negócio).
+    expect(selectCards(SEM_FILTROS).match(/!inner/g)).toHaveLength(1)
+    expect(selectCards(SEM_FILTROS)).toMatch(/^id, lead_id, funil_id, etapa_id, titulo, valor, ultima_mensagem_em, criado_em, lead:leads!inner\(/)
   })
 
   it('cada filtro vira o filtro certo do PostgREST', () => {
@@ -237,20 +258,21 @@ describe('consulta', () => {
       tagId: 't1',
       conexaoId: 'c1',
       semInteracaoDias: 7,
+      situacao: null,
       intervalo: { tipo: 'tudo' },
     }
     expect(aplicarFiltrosQuadro(new Gravador(), f, agora).chamadas).toEqual([
-      'eq filtro_tag.tag_id t1',
-      'eq filtro_conversa.responsavel_id u1',
-      'eq filtro_conversa.conexao_id c1',
+      'eq lead.filtro_tag.tag_id t1',
+      'eq lead.filtro_conversa.responsavel_id u1',
+      'eq lead.filtro_conversa.conexao_id c1',
       'lt ultima_mensagem_em 2026-12-01T12:00:00.000Z',
-      'or nome.ilike.*Ana*,email.ilike.*ana*',
+      'or(lead) nome.ilike.*Ana*,email.ilike.*ana*',
     ])
     expect(selectCards(f)).toContain('filtro_tag:lead_tags!inner(tag_id)')
     expect(selectCards(f)).toContain('filtro_conversa:conversas!inner(responsavel_id, conexao_id)')
   })
 
-  it('intervalo filtra a data de entrada (criado_em): desde inclusivo, até exclusivo', () => {
+  it('intervalo filtra a criação do negócio (criado_em): desde inclusivo, até exclusivo', () => {
     const f: FiltrosQuadro = { ...SEM_FILTROS, intervalo: { tipo: 'personalizado', de: '2026-11-01', ate: '2026-11-30' } }
     expect(aplicarFiltrosQuadro(new Gravador(), f, agora).chamadas).toEqual([
       `gte criado_em ${new Date(2026, 10, 1).toISOString()}`,
@@ -261,16 +283,28 @@ describe('consulta', () => {
     ])
   })
 
-  it('select da tabela traz os campos da tabela de Leads e os embeds de filtro', () => {
-    expect(selectTabela(SEM_FILTROS)).toContain('aniversario_dia')
-    expect(selectTabela(SEM_FILTROS)).not.toContain('!inner')
+  it('select da tabela traz negócios (valor, fechamento) com o lead e os embeds de filtro', () => {
+    expect(selectTabela(SEM_FILTROS)).toMatch(/^id, lead_id, funil_id, etapa_id, titulo, valor, .*fechado_em, lead:leads!inner\(/)
+    expect(selectTabela(SEM_FILTROS)).not.toContain('conversa_previas')
     expect(selectTabela({ ...SEM_FILTROS, tagId: 't' })).toContain('filtro_tag:lead_tags!inner(tag_id)')
+  })
+
+  it('a contagem do gráfico conta negócios com os embeds de filtro dentro do lead', () => {
+    expect(selectContagem(SEM_FILTROS)).toBe('id, lead:leads!inner(id)')
+    expect(selectContagem({ ...SEM_FILTROS, conexaoId: 'c' })).toBe(
+      'id, lead:leads!inner(id, filtro_conversa:conversas!inner(responsavel_id, conexao_id))',
+    )
   })
 
   it('sem responsável usa is null', () => {
     expect(aplicarFiltrosQuadro(new Gravador(), { ...SEM_FILTROS, responsavel: SEM_RESPONSAVEL }, agora).chamadas).toEqual([
-      'is filtro_conversa.responsavel_id null',
+      'is lead.filtro_conversa.responsavel_id null',
     ])
+  })
+
+  it('a soma da coluna leva os mesmos filtros e só o valor', () => {
+    const f = { ...SEM_FILTROS, tagId: 't1' }
+    expect(selectSoma(f)).toBe('valor, lead:leads!inner(id, filtro_tag:lead_tags!inner(tag_id))')
   })
 
   it('o select traz conexão, foto, não lidas e a prévia da conversa', () => {
@@ -284,5 +318,24 @@ describe('consulta', () => {
     const s = selectCards(SEM_FILTROS, false)
     expect(s).not.toContain('conversa_previas')
     expect(s).toContain('conversas(id, conexao_id, ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))')
+  })
+})
+
+describe('filtro de situação', () => {
+  const etapas = [
+    { id: 'a', tipo: 'normal' as const },
+    { id: 'b', tipo: 'normal' as const },
+    { id: 'g', tipo: 'ganho' as const },
+    { id: 'p', tipo: 'perdido' as const },
+  ]
+  it('Todos mostra todas as colunas; os outros, só as do tipo', () => {
+    expect(etapasDaSituacao(etapas, null).map((e) => e.id)).toEqual(['a', 'b', 'g', 'p'])
+    expect(etapasDaSituacao(etapas, 'abertos').map((e) => e.id)).toEqual(['a', 'b'])
+    expect(etapasDaSituacao(etapas, 'ganhos').map((e) => e.id)).toEqual(['g'])
+    expect(etapasDaSituacao(etapas, 'perdidos').map((e) => e.id)).toEqual(['p'])
+  })
+  it('conta como filtro e não muda a consulta', () => {
+    expect(contarFiltros({ ...SEM_FILTROS, situacao: 'ganhos' })).toBe(1)
+    expect(temFiltro({ ...SEM_FILTROS, situacao: 'ganhos' })).toBe(true)
   })
 })

@@ -15,7 +15,7 @@ import {
   type GrupoFunil,
 } from './hooks-funis'
 
-/** Confirmação de excluir funil. O 409 (funil com leads ou entrada de conexão) aparece dentro dela. */
+/** Confirmação de excluir funil. O 409 (funil com negócios ou entrada de conexão) aparece dentro dela. */
 export function ExcluirFunilDialog({
   funil,
   aberto,
@@ -59,7 +59,7 @@ export function ExcluirFunilDialog({
   )
 }
 
-/** Pede o nome da cópia (padrão "<nome> (cópia)") e duplica o funil com as etapas, sem leads. */
+/** Pede o nome da cópia (padrão "<nome> (cópia)") e duplica o funil com as etapas, sem negócios. */
 export function DuplicarFunilDialog({
   funil,
   aberto,
@@ -90,7 +90,7 @@ function FormDuplicar({
   const [nome, setNome] = useState(`${funil.nome} (cópia)`.slice(0, 80))
   const duplicar = useDuplicarFunil()
   return (
-    <DialogContent titulo="Duplicar funil" largura="sm" descricao="Copia as etapas e as cores. Os leads ficam no original.">
+    <DialogContent titulo="Duplicar funil" largura="sm" descricao="Copia as etapas e as cores. Os negócios ficam no original.">
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

@@ -466,6 +466,42 @@ async function etapaExiste(ctx: Contexto, etapaId: string): Promise<boolean> {
   return !!r;
 }
 
+/**
+ * Condição "está na etapa": com negócio na execução (lido do banco: o nó mover etapa pode tê-lo trocado nesta volta),
+ * a etapa desse negócio; sem negócio, se o lead tem algum negócio nessa etapa.
+ */
+async function negocioNaEtapa(ctx: Contexto, etapaId: string): Promise<boolean> {
+  const exec = checar(
+    await ctx.deps.supabase
+      .from('automacao_execucoes')
+      .select('negocio_id')
+      .eq('id', ctx.exec.id)
+      .eq('conta_id', ctx.exec.conta_id)
+      .single(),
+  );
+  if (exec.negocio_id) {
+    const negocio = talvezDb(
+      await ctx.deps.supabase
+        .from('negocios')
+        .select('etapa_id')
+        .eq('id', exec.negocio_id)
+        .eq('conta_id', ctx.exec.conta_id)
+        .maybeSingle(),
+    );
+    if (negocio) return negocio.etapa_id === etapaId;
+  }
+  const algum = checar(
+    await ctx.deps.supabase
+      .from('negocios')
+      .select('id')
+      .eq('conta_id', ctx.exec.conta_id)
+      .eq('lead_id', ctx.exec.lead_id)
+      .eq('etapa_id', etapaId)
+      .limit(1),
+  );
+  return algum.length > 0;
+}
+
 async function tagExiste(ctx: Contexto, tagId: string): Promise<boolean> {
   const r = talvezDb(
     await ctx.deps.supabase.from('tags').select('id').eq('id', tagId).eq('conta_id', ctx.exec.conta_id).maybeSingle(),
@@ -844,10 +880,7 @@ async function condicao(ctx: Contexto, no: No, cfg: ConfigNo<'condicao'>): Promi
     }
     case 'esta_na_etapa': {
       if (!(await etapaExiste(ctx, cfg.etapaId))) return referenciaQuebrada(ctx, no, 'etapa_inexistente');
-      const lead = checar(
-        await ctx.deps.supabase.from('leads').select('etapa_id').eq('id', ctx.exec.lead_id).eq('conta_id', ctx.exec.conta_id).single(),
-      );
-      sim = lead.etapa_id === cfg.etapaId;
+      sim = await negocioNaEtapa(ctx, cfg.etapaId);
       break;
     }
     case 'tem_responsavel': {

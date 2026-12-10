@@ -34,7 +34,7 @@ export const CATALOGO: Readonly<Record<TipoNo, ItemCatalogo>> = {
     grupo: 'acoes',
     padrao: () => ({ tipo: 'texto', texto: '', soHorarioComercial: true }),
   },
-  mover_etapa: { tipo: 'mover_etapa', rotulo: 'Mover para etapa', icone: ArrowRightLeft, grupo: 'acoes', padrao: () => ({}) },
+  mover_etapa: { tipo: 'mover_etapa', rotulo: 'Mover negócio para etapa', icone: ArrowRightLeft, grupo: 'acoes', padrao: () => ({}) },
   rodizio: {
     tipo: 'rodizio',
     rotulo: 'Rodízio',
@@ -93,7 +93,7 @@ export const ROTULO_SAIDA: Record<Saida, string> = {
 }
 
 export const GATILHOS: { tipo: TipoGatilho; rotulo: string; descricao: string }[] = [
-  { tipo: 'lead_entrou_etapa', rotulo: 'Entrou na etapa', descricao: 'O lead chega a uma etapa do funil.' },
+  { tipo: 'lead_entrou_etapa', rotulo: 'Negócio entrou na etapa', descricao: 'Um negócio chega a uma etapa do funil.' },
   { tipo: 'lead_novo', rotulo: 'Lead novo', descricao: 'Alguém escreve pela primeira vez.' },
   { tipo: 'mensagem_recebida', rotulo: 'Mensagem recebida', descricao: 'O lead manda mensagem, com palavra-chave opcional.' },
   { tipo: 'tag_aplicada', rotulo: 'Tag aplicada', descricao: 'Uma tag é colocada no lead.' },

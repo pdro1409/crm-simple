@@ -13,16 +13,19 @@ import { api } from '@/lib/api'
 import { previaDoEmbed } from '@/lib/previas'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
-import type { Lead } from '@/lib/tipos'
+import type { Etapa, Lead, Negocio } from '@/lib/tipos'
+import { somarValores } from '../negocios/formato'
 import { leadIdPorDocumento } from '../ficha/hooks'
-import type { LinhaLeadDados } from '../leads/hooks'
 import {
   aplicarFiltrosQuadro,
   aplicarOrdem,
   chaveFiltros,
   compararLeads,
+  etapasDaSituacao,
   ORDEM_PADRAO,
   selectCards,
+  selectContagem,
+  selectSoma,
   selectTabela,
   SEM_FILTROS,
   temFiltro,
@@ -46,10 +49,9 @@ export type ConversaCard = {
   conexoes?: { nome: string } | null
 }
 
-export type CardLead = Pick<Lead, 'id' | 'nome' | 'telefone' | 'etapa_id' | 'funil_id' | 'ultima_mensagem_em'> & {
-  /** Data de entrada do lead (opcional nos testes; a consulta sempre traz). */
-  criado_em?: string
-  /** Caminho da foto no bucket `fotos-leads` (opcional até a coluna existir em todo ambiente). */
+/** Lead do negócio, como o card mostra. */
+export type LeadDoCard = Pick<Lead, 'id' | 'nome' | 'telefone' | 'ultima_mensagem_em'> & {
+  /** Caminho da foto no bucket `fotos-leads`. */
   foto_path?: string | null
   /** Atendente principal do lead (`leads.responsavel_id`); opcional em selects antigos. */
   responsavel_id?: string | null
@@ -57,12 +59,23 @@ export type CardLead = Pick<Lead, 'id' | 'nome' | 'telefone' | 'etapa_id' | 'fun
   conversas: ConversaCard[]
 }
 
-export type PaginaColuna = { itens: CardLead[]; total: number | null }
+/** Card do quadro: um negócio, com o lead embutido. */
+export type CardNegocio = Pick<
+  Negocio,
+  'id' | 'lead_id' | 'funil_id' | 'etapa_id' | 'titulo' | 'valor' | 'ultima_mensagem_em'
+> & {
+  /** Criação do negócio (ordenação e intervalo). Opcional nos testes; a consulta sempre traz. */
+  criado_em?: string
+  lead: LeadDoCard
+}
+
+export type PaginaColuna = { itens: CardNegocio[]; total: number | null }
 type Dados = InfiniteData<PaginaColuna, number>
 
 /** Prefixo das colunas: o Realtime e o botão de atualizar invalidam por ele. */
 export const PREFIXO_COLUNAS = 'funil-leads'
 export const PREFIXO_CONTAGENS = 'funil-contagens'
+export const PREFIXO_SOMAS = 'funil-somas'
 
 /** A busca entra saneada na chave, para que "Ana" e " Ana " sejam a mesma consulta. */
 export const chaveColuna = (
@@ -87,25 +100,43 @@ const ORDEM_VALIDA: Record<OrdemQuadro, true> = {
   nome: true,
 }
 
-export type EstadoQuadro = 'carregando' | 'com-leads' | 'funil-vazio' | 'nada-encontrado'
+export type EstadoQuadro = 'carregando' | 'com-negocios' | 'funil-vazio' | 'nada-encontrado'
 
 /**
  * Situação do quadro inteiro a partir do total de cada coluna (`null` = ainda carregando ou com erro).
  * Só declara vazio quando todas as colunas responderam 0.
  */
 export function estadoDoQuadro(totais: (number | null | undefined)[], filtros: FiltrosQuadro): EstadoQuadro {
-  if (totais.some((t) => typeof t === 'number' && t > 0)) return 'com-leads'
+  if (totais.some((t) => typeof t === 'number' && t > 0)) return 'com-negocios'
   if (totais.length === 0 || totais.some((t) => typeof t !== 'number')) return 'carregando'
   return temFiltro(filtros) ? 'nada-encontrado' : 'funil-vazio'
 }
 
-/** Conversa visível mais recente do lead (fonte da prévia, da conexão e destino do clique). */
+/** Conversa visível mais recente do lead (fonte da prévia, da conexão e destino do "Abrir conversa"). */
 export function conversaMaisRecente<C extends Pick<ConversaCard, 'ultima_mensagem_em'>>(card: { conversas: C[] }): C | null {
   let melhor: C | null = null
   for (const c of card.conversas) {
     if (!melhor || (c.ultima_mensagem_em ?? '') > (melhor.ultima_mensagem_em ?? '')) melhor = c
   }
   return melhor
+}
+
+/** Linha crua do PostgREST (negócio com o lead embutido, embeds de filtro e prévia crua). */
+type LinhaBruta<C extends CardNegocio> = Omit<C, 'lead'> & {
+  lead: Omit<LeadDoCard, 'conversas'> & {
+    filtro_tag?: unknown
+    filtro_conversa?: unknown
+    conversas: (Omit<ConversaCard, 'previa'> & { previas?: Parameters<typeof previaDoEmbed>[0] })[]
+  }
+}
+
+/** Tira os embeds de filtro e converte a prévia. */
+function linhaParaCard<C extends CardNegocio>({ lead, ...n }: LinhaBruta<C>): C {
+  const { filtro_tag: _t, filtro_conversa: _c, conversas, ...l } = lead
+  return {
+    ...n,
+    lead: { ...l, conversas: conversas.map(({ previas, ...c }) => ({ ...c, previa: previaDoEmbed(previas) })) },
+  } as C
 }
 
 export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQuadro = ORDEM_PADRAO, comPrevia = true) {
@@ -116,7 +147,7 @@ export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQ
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaColuna> => {
       const base = supabase
-        .from('leads')
+        .from('negocios')
         .select(selectCards(filtros, comPrevia), { count: pageParam === 0 ? 'exact' : undefined })
         .eq('etapa_id', etapaId)
         .abortSignal(signal)
@@ -126,16 +157,7 @@ export function useColuna(etapaId: string, filtros: FiltrosQuadro, ordem: OrdemQ
         ordem,
       ).range(pageParam, pageParam + TAMANHO_COLUNA - 1)
       if (error) throw error
-      type Linha = Omit<CardLead, 'conversas'> & {
-        filtro_tag?: unknown
-        filtro_conversa?: unknown
-        conversas: (Omit<ConversaCard, 'previa'> & { previas?: Parameters<typeof previaDoEmbed>[0] })[]
-      }
-      const itens = (data as unknown as Linha[]).map(({ filtro_tag: _t, filtro_conversa: _c, conversas, ...l }) => ({
-        ...l,
-        conversas: conversas.map(({ previas, ...c }) => ({ ...c, previa: previaDoEmbed(previas) })),
-      }))
-      return { itens, total: count ?? null }
+      return { itens: (data as unknown as LinhaBruta<CardNegocio>[]).map(linhaParaCard), total: count ?? null }
     },
     getNextPageParam: (ultima, todas) =>
       ultima.itens.length === TAMANHO_COLUNA ? todas.length * TAMANHO_COLUNA : undefined,
@@ -146,7 +168,44 @@ export function totalDaColuna(d: InfiniteData<PaginaColuna, unknown> | undefined
   return d?.pages[0]?.total ?? null
 }
 
-/** Total de leads por funil (sem filtros), para as abas e o cabeçalho. Uma contagem `head` por funil. */
+/** Linhas por página na soma da coluna (o `max_rows` do PostgREST é 1000). */
+const PAGINA_SOMA = 1000
+
+export const chaveSoma = (etapaId: string, filtros: FiltrosQuadro): QueryKey => [PREFIXO_SOMAS, etapaId, ...chaveFiltros(filtros)]
+
+/**
+ * Soma em R$ dos negócios da coluna, com os mesmos filtros. Sem agregação no PostgREST: lê só `valor`
+ * (negócios com valor), em páginas de 1000, e soma em centavos.
+ */
+export function useSomaColuna(etapaId: string, filtros: FiltrosQuadro) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: chaveSoma(etapaId, filtros),
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<number> => {
+      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const valores: number[] = []
+      for (let de = 0; ; de += PAGINA_SOMA) {
+        const base = supabase
+          .from('negocios')
+          .select(selectSoma(filtros))
+          .eq('etapa_id', etapaId)
+          .not('valor', 'is', null)
+          .abortSignal(signal)
+        const { data, error } = await aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId)
+          .order('id')
+          .range(de, de + PAGINA_SOMA - 1)
+        if (error) throw error
+        const linhas = data as unknown as { valor: number | null }[]
+        for (const l of linhas) if (l.valor !== null) valores.push(l.valor)
+        if (linhas.length < PAGINA_SOMA) break
+      }
+      return somarValores(valores)
+    },
+  })
+}
+
+/** Total de negócios por funil (sem filtros), para as abas e o cabeçalho. Uma contagem `head` por funil. */
 export function useContagensFunis(funilIds: string[]) {
   return useQuery({
     queryKey: [PREFIXO_CONTAGENS, funilIds],
@@ -156,7 +215,7 @@ export function useContagensFunis(funilIds: string[]) {
       const pares = await Promise.all(
         funilIds.map(async (id) => {
           const { count, error } = await supabase
-            .from('leads')
+            .from('negocios')
             .select('id', { count: 'exact', head: true })
             .eq('funil_id', id)
             .abortSignal(signal)
@@ -170,7 +229,7 @@ export function useContagensFunis(funilIds: string[]) {
 }
 
 /**
- * Leads de cada etapa com os filtros e o intervalo (visão Gráfico). Uma contagem `head` por etapa.
+ * Negócios de cada etapa com os filtros e o intervalo (visão Gráfico). Uma contagem `head` por etapa.
  * O prefixo é o das contagens: o Realtime e o botão de atualizar já invalidam por ele.
  */
 export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
@@ -185,7 +244,7 @@ export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
       const pares = await Promise.all(
         etapaIds.map(async (id) => {
           const base = supabase
-            .from('leads')
+            .from('negocios')
             .select(selectContagem(filtros), { count: 'exact', head: true })
             .eq('etapa_id', id)
             .abortSignal(signal)
@@ -199,45 +258,55 @@ export function useContagensEtapas(etapaIds: string[], filtros: FiltrosQuadro) {
   })
 }
 
-/** Só os embeds de filtro (a contagem `head` não traz linhas). */
-function selectContagem(f: FiltrosQuadro): string {
-  let s = 'id'
-  if (f.tagId) s += ', filtro_tag:lead_tags!inner(tag_id)'
-  if (f.responsavel || f.conexaoId) s += ', filtro_conversa:conversas!inner(responsavel_id, conexao_id)'
-  return s
-}
-
 export const TAMANHO_TABELA = 50
 
-export type PaginaTabela = { itens: LinhaLeadDados[]; total: number | null }
+/** Linha da visão Tabela: o negócio do card (sem prévia) e a data de fechamento. */
+export type LinhaNegocioTabela = CardNegocio & { fechado_em: string | null }
+
+export type PaginaTabela = { itens: LinhaNegocioTabela[]; total: number | null }
 
 /**
- * Leads do funil na visão Tabela, com busca, filtros, intervalo e ordem do quadro; paginação infinita.
+ * Negócios do funil na visão Tabela, com busca, filtros, situação, intervalo e ordem do quadro; paginação infinita.
  * A chave usa o prefixo das colunas (com `tabela:<funil>` no lugar da etapa), para o Realtime do quadro,
- * a exclusão de lead e o botão de atualizar valerem aqui também.
+ * a exclusão de negócio e o botão de atualizar valerem aqui também. As linhas têm a forma do card (`lead_id`,
+ * `lead.conversas`): o Realtime do quadro as reconhece.
  */
-export function useLeadsTabela(funilId: string, filtros: FiltrosQuadro, ordem: OrdemQuadro) {
+export function useNegociosTabela(
+  funilId: string,
+  etapas: Pick<Etapa, 'id' | 'tipo'>[],
+  filtros: FiltrosQuadro,
+  ordem: OrdemQuadro,
+) {
   const qc = useQueryClient()
+  // Situação: só as etapas daquele tipo (como no Quadro e no Gráfico, mas na consulta).
+  const etapasSituacao = filtros.situacao ? etapasDaSituacao(etapas, filtros.situacao).map((e) => e.id) : null
   return useInfiniteQuery({
-    queryKey: [PREFIXO_COLUNAS, `tabela:${funilId}`, ...chaveFiltros(filtros), ordem, filtros.etapaId],
+    queryKey: [
+      PREFIXO_COLUNAS,
+      `tabela:${funilId}`,
+      ...chaveFiltros(filtros),
+      ordem,
+      filtros.etapaId,
+      filtros.situacao,
+      etapasSituacao,
+    ],
     placeholderData: keepPreviousData,
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<PaginaTabela> => {
       let base = supabase
-        .from('leads')
+        .from('negocios')
         .select(selectTabela(filtros), { count: pageParam === 0 ? 'exact' : undefined })
         .eq('funil_id', funilId)
         .abortSignal(signal)
       if (filtros.etapaId) base = base.eq('etapa_id', filtros.etapaId)
+      if (etapasSituacao) base = base.in('etapa_id', etapasSituacao)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
       const { data, error, count } = await aplicarOrdem(
         aplicarFiltrosQuadro(base, filtros, new Date(), documentoLeadId),
         ordem,
       ).range(pageParam, pageParam + TAMANHO_TABELA - 1)
       if (error) throw error
-      type Linha = LinhaLeadDados & { filtro_tag?: unknown; filtro_conversa?: unknown }
-      const itens = (data as unknown as Linha[]).map(({ filtro_tag: _t, filtro_conversa: _c, ...l }) => l)
-      return { itens, total: count ?? null }
+      return { itens: (data as unknown as LinhaBruta<LinhaNegocioTabela>[]).map(linhaParaCard), total: count ?? null }
     },
     getNextPageParam: (ultima, todas) =>
       ultima.itens.length === TAMANHO_TABELA ? todas.length * TAMANHO_TABELA : undefined,
@@ -247,36 +316,106 @@ export function useLeadsTabela(funilId: string, filtros: FiltrosQuadro, ordem: O
 /** Chave das mutações de mover card: o Realtime espera elas terminarem antes de recarregar as colunas. */
 export const CHAVE_MOVER: QueryKey = ['mover-card']
 
-/** Posição do `tagId` na chave da coluna (ver `chaveColuna` e `chaveFiltros`). */
+/** Posição do `tagId` na chave da coluna e da soma (ver `chaveColuna`, `chaveSoma` e `chaveFiltros`). */
 const INDICE_TAG_NA_CHAVE = 4
+/** Posição do `tagId` na chave das contagens por etapa (`useContagensEtapas`). */
+const INDICE_TAG_NA_CONTAGEM = 5
+/** Posições da busca e do "sem interação há N dias" na chave da soma (`chaveSoma`). */
+const INDICE_BUSCA_NA_SOMA = 2
+const INDICE_SEM_INTERACAO_NA_SOMA = 6
+
+/** Filtro da soma que depende de um dado que muda sem mexer em valor nem etapa. */
+type DependenciaSoma = 'busca' | 'semInteracao'
+const INDICE_DEPENDENCIA: Record<DependenciaSoma, number> = {
+  busca: INDICE_BUSCA_NA_SOMA,
+  semInteracao: INDICE_SEM_INTERACAO_NA_SOMA,
+}
+
+type Pendente = {
+  tudo: boolean
+  colunas: boolean
+  /** Somas e contagens, sem as colunas (negócio fora do cache apagado). */
+  totais: boolean
+  somasPor: Set<DependenciaSoma>
+  tags: Set<string>
+  /** Tags cujas contagens (Gráfico filtrado pela tag) recarregam. */
+  contagensTags: Set<string>
+}
+const nadaPendente = (): Pendente => ({
+  tudo: false,
+  colunas: false,
+  totais: false,
+  somasPor: new Set(),
+  tags: new Set(),
+  contagensTags: new Set(),
+})
+
+const mesmoValor = (a: unknown, b: unknown) => (a == null || b == null ? a == null && b == null : Number(a) === Number(b))
 
 /**
- * Realtime de `leads` e `lead_tags`: recarrega as colunas e as contagens (com folga). DELETE de id
- * desconhecido é ignorado. Tag nova num lead fora do cache só recarrega as colunas filtradas por ela.
- * Enquanto um card está sendo movido, a recarga espera: refazer a consulta antes da API responder traria
- * o card de volta para a coluna de origem.
+ * UPDATE de negócio muda a soma da coluna? Só se `valor` ou `etapa_id` mudou. O payload do Realtime não traz o
+ * registro antigo (replica identity padrão): compara com as cópias do negócio no cache das colunas. Negócio fora
+ * do cache conta como mudança (por segurança).
+ */
+export function updateMudaSoma(
+  emCache: readonly Pick<CardNegocio, 'valor' | 'etapa_id'>[],
+  novo: { valor?: unknown; etapa_id?: unknown },
+): boolean {
+  if (emCache.length === 0) return true
+  return emCache.some((c) => c.etapa_id !== novo.etapa_id || !mesmoValor(c.valor, novo.valor))
+}
+
+/**
+ * Realtime de `negocios`, `leads` e `lead_tags`: recarrega as colunas, as somas e as contagens (com folga).
+ * As somas e as contagens só recarregam quando podem mudar: INSERT e DELETE de negócio, UPDATE que mexe em valor
+ * ou etapa (ver `updateMudaSoma`) e mudança de tag. UPDATE que só traz a última mensagem recarrega as colunas e,
+ * das somas, só as filtradas por "sem interação"; mudança no lead, só as somas com busca.
+ * DELETE de negócio desconhecido só recarrega as somas e as contagens; mudança de lead fora do quadro é ignorada.
+ * Tag nova num lead fora do cache só recarrega as colunas filtradas por ela; tag nova ou tirada, as contagens
+ * filtradas por ela. Enquanto um card está sendo movido, a recarga espera:
+ * refazer a consulta antes da API responder traria o card de volta para a coluna de origem.
  */
 export function useQuadroTempoReal(comPrevia = false) {
   const qc = useQueryClient()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const pendente = useRef<{ tudo: boolean; tags: Set<string> }>({ tudo: false, tags: new Set() })
+  const pendente = useRef<Pendente>(nadaPendente())
   useEffect(() => () => clearTimeout(timer.current), [])
   const recarregar = () => {
     if (qc.isMutating({ mutationKey: CHAVE_MOVER }) > 0) {
       agendar()
       return
     }
-    const { tudo, tags } = pendente.current
-    pendente.current = { tudo: false, tags: new Set() }
+    const { tudo, colunas, totais, somasPor, tags, contagensTags } = pendente.current
+    pendente.current = nadaPendente()
     if (tudo) {
       void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS] })
+      void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS] })
       void qc.invalidateQueries({ queryKey: [PREFIXO_CONTAGENS] })
       return
     }
+    if (totais) {
+      void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS] })
+      void qc.invalidateQueries({ queryKey: [PREFIXO_CONTAGENS] })
+    }
+    if (colunas) {
+      void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS] })
+      if (somasPor.size > 0) {
+        const indices = [...somasPor].map((d) => INDICE_DEPENDENCIA[d])
+        void qc.invalidateQueries({
+          queryKey: [PREFIXO_SOMAS],
+          predicate: (q) => indices.some((i) => Boolean(q.queryKey[i])),
+        })
+      }
+    }
     if (tags.size > 0) {
+      const daTag = (q: { queryKey: QueryKey }) => tags.has(q.queryKey[INDICE_TAG_NA_CHAVE] as string)
+      void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS], predicate: daTag })
+      void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS], predicate: daTag })
+    }
+    if (contagensTags.size > 0 && !totais) {
       void qc.invalidateQueries({
-        queryKey: [PREFIXO_COLUNAS],
-        predicate: (q) => tags.has(q.queryKey[INDICE_TAG_NA_CHAVE] as string),
+        queryKey: [PREFIXO_CONTAGENS],
+        predicate: (q) => contagensTags.has(q.queryKey[INDICE_TAG_NA_CONTAGEM] as string),
       })
     }
   }
@@ -288,30 +427,56 @@ export function useQuadroTempoReal(comPrevia = false) {
     pendente.current.tudo = true
     agendar()
   }
-  const conhecido = (id: unknown) =>
-    qc
-      .getQueriesData<Dados>({ queryKey: [PREFIXO_COLUNAS] })
-      .some(([, d]) => d?.pages.some((p) => p.itens.some((l) => l.id === id)))
+  /** Recarrega as colunas e só as somas que dependem de `dependencia` (nenhuma, sem ela). */
+  const agendarColunas = (dependencia?: DependenciaSoma) => {
+    pendente.current.colunas = true
+    if (dependencia) pendente.current.somasPor.add(dependencia)
+    agendar()
+  }
+  const cards = () =>
+    qc.getQueriesData<Dados>({ queryKey: [PREFIXO_COLUNAS] }).flatMap(([, d]) => d?.pages.flatMap((p) => p.itens) ?? [])
+  const negocioConhecido = (id: unknown) => cards().some((n) => n.id === id)
+  const leadConhecido = (id: unknown) => cards().some((n) => n.lead_id === id)
   const temVarianteDaTag = (tagId: string) =>
     qc.getQueryCache().findAll({ queryKey: [PREFIXO_COLUNAS] }).some((q) => q.queryKey[INDICE_TAG_NA_CHAVE] === tagId)
 
   useRealtime(
-    'leads',
+    'negocios',
     (p) => {
-      if (p.eventType === 'DELETE' && !conhecido((p.old as { id?: string }).id)) return
+      if (p.eventType === 'DELETE' && !negocioConhecido((p.old as { id?: string }).id)) {
+        // Fora das colunas carregadas, mas pesa nas somas (coluna não carregada toda) e nas contagens.
+        pendente.current.totais = true
+        agendar()
+        return
+      }
+      if (p.eventType === 'UPDATE') {
+        const novo = p.new as { id?: string; valor?: unknown; etapa_id?: unknown }
+        const emCache = cards().filter((n) => n.id === novo.id)
+        if (!updateMudaSoma(emCache, novo)) {
+          // Ex.: só a última mensagem mudou. Ela pesa no filtro "sem interação há N dias".
+          agendarColunas('semInteracao')
+          return
+        }
+      }
       agendarTudo()
     },
     { aoReconectar: agendarTudo },
   )
-  const conversaConhecida = (id: unknown) =>
-    qc
-      .getQueriesData<Dados>({ queryKey: [PREFIXO_COLUNAS] })
-      .some(([, d]) => d?.pages.some((p) => p.itens.some((l) => l.conversas.some((c) => c.id === id))))
+  // Nome, foto ou telefone do lead de um card (a última mensagem chega pela cópia em `negocios`).
+  useRealtime(
+    'leads',
+    (p) => {
+      // Nome, e-mail ou telefone pesam só na busca.
+      if (leadConhecido((p.new as { id?: string }).id)) agendarColunas('busca')
+    },
+    { eventos: ['UPDATE'] },
+  )
+  const conversaConhecida = (id: unknown) => cards().some((n) => n.lead.conversas.some((c) => c.id === id))
   // Prévia nova de uma conversa na tela: recarrega (só com `mensagens.ver`; sem ela, nem assina).
   useRealtime(
     'conversa_previas',
     (p) => {
-      if (conversaConhecida((p.new as { conversa_id?: string }).conversa_id)) agendarTudo()
+      if (conversaConhecida((p.new as { conversa_id?: string }).conversa_id)) agendarColunas()
     },
     { ativo: comPrevia, eventos: ['INSERT', 'UPDATE'] },
   )
@@ -325,12 +490,13 @@ export function useQuadroTempoReal(comPrevia = false) {
   )
   useRealtime('lead_tags', (p) => {
     const linha = (p.eventType === 'DELETE' ? p.old : p.new) as { lead_id?: string; tag_id?: string }
-    if (linha.lead_id && !conhecido(linha.lead_id)) {
-      // Lead fora do cache ganhou uma tag: pode passar a aparecer nas colunas filtradas por ela.
-      if (p.eventType === 'INSERT' && linha.tag_id && temVarianteDaTag(linha.tag_id)) {
-        pendente.current.tags.add(linha.tag_id)
-        agendar()
-      }
+    if (linha.lead_id && !leadConhecido(linha.lead_id)) {
+      if (!linha.tag_id) return
+      // Lead fora do cache ganhou ou perdeu a tag: muda a contagem do Gráfico filtrado por ela.
+      pendente.current.contagensTags.add(linha.tag_id)
+      // Ganhou: seus negócios podem passar a aparecer nas colunas filtradas por ela.
+      if (p.eventType === 'INSERT' && temVarianteDaTag(linha.tag_id)) pendente.current.tags.add(linha.tag_id)
+      agendar()
       return
     }
     agendarTudo()
@@ -344,7 +510,7 @@ export function useQuadroTempoReal(comPrevia = false) {
  */
 export function porNoLugar(
   destino: Dados | undefined,
-  card: CardLead,
+  card: CardNegocio,
   etapaDestino: string,
   funilDestino: string = card.funil_id,
   ordem: OrdemQuadro = ORDEM_PADRAO,
@@ -354,7 +520,7 @@ export function porNoLugar(
   const pages = destino.pages.map((p) => ({ ...p, itens: p.itens.filter((l) => l.id !== card.id) }))
   const total = pages[0]!.total
   const carregados = pages.reduce((n, p) => n + p.itens.length, 0)
-  const cmp = compararLeads(ordem)
+  const cmp = compararCards(ordem)
   let colocado = false
   for (const p of pages) {
     const i = p.itens.findIndex((l) => cmp(movido, l) < 0)
@@ -372,20 +538,32 @@ export function porNoLugar(
   return { ...destino, pages }
 }
 
+/** Comparador da ordem do banco sobre o card (o nome é o do lead). */
+function compararCards(ordem: OrdemQuadro): (a: CardNegocio, b: CardNegocio) => number {
+  const cmp = compararLeads(ordem)
+  const chave = (c: CardNegocio) => ({
+    id: c.id,
+    nome: c.lead.nome,
+    ultima_mensagem_em: c.ultima_mensagem_em,
+    criado_em: c.criado_em ?? null,
+  })
+  return (a, b) => cmp(chave(a), chave(b))
+}
+
 /** Remove o card de uma coluna e põe no topo da outra (otimista). */
 export function moverNoCache(
   origem: Dados | undefined,
   destino: Dados | undefined,
-  leadId: string,
+  negocioId: string,
   etapaDestino: string,
   ordem: OrdemQuadro = ORDEM_PADRAO,
 ): { origem: Dados | undefined; destino: Dados | undefined } {
-  const card = origem?.pages.flatMap((p) => p.itens).find((l) => l.id === leadId)
+  const card = origem?.pages.flatMap((p) => p.itens).find((l) => l.id === negocioId)
   if (!card || !origem) return { origem, destino }
   const novaOrigem: Dados = {
     ...origem,
     pages: origem.pages.map((p, i) => ({
-      itens: p.itens.filter((l) => l.id !== leadId),
+      itens: p.itens.filter((l) => l.id !== negocioId),
       total: i === 0 && p.total !== null ? p.total - 1 : p.total,
     })),
   }
@@ -393,27 +571,29 @@ export function moverNoCache(
 }
 
 export type MoverCard = {
+  negocioId: string
+  /** Para invalidar a ficha e o histórico do lead. */
   leadId: string
   de: string
   para: string
   /** Funil da etapa de destino (muda quando o card vai para outra aba). */
   funilId: string
-  /** Para o toast: "Lead movido para {funil} · {etapa}". */
+  /** Para o toast: "Negócio movido para {funil} · {etapa}". */
   funilNome: string
   etapaNome: string
 }
 
-export const ERRO_MOVER = 'Não foi possível mover o lead. Tente novamente.'
+export const ERRO_MOVER = 'Não foi possível mover o negócio. Tente novamente.'
 
 type PosicaoNaOrigem = { chave: QueryKey; pagina: number; indice: number }
 
 /** Tira o card do destino e desfaz o +1 do total que `porNoLugar` somou (card que nem entrou: a recarga acerta). */
-export function tirarDoDestino(dados: Dados | undefined, leadId: string): Dados | undefined {
-  if (!dados || !dados.pages.some((p) => p.itens.some((l) => l.id === leadId))) return dados
+export function tirarDoDestino(dados: Dados | undefined, negocioId: string): Dados | undefined {
+  if (!dados || !dados.pages.some((p) => p.itens.some((l) => l.id === negocioId))) return dados
   return {
     ...dados,
     pages: dados.pages.map((p, i) => ({
-      itens: p.itens.filter((l) => l.id !== leadId),
+      itens: p.itens.filter((l) => l.id !== negocioId),
       total: i === 0 && p.total !== null ? Math.max(0, p.total - 1) : p.total,
     })),
   }
@@ -422,7 +602,7 @@ export function tirarDoDestino(dados: Dados | undefined, leadId: string): Dados 
 /** Recoloca o card onde estava na origem (página e índice), se ele ainda não voltou por outro caminho. */
 export function recolocarNaOrigem(
   dados: Dados | undefined,
-  card: CardLead,
+  card: CardNegocio,
   pagina: number,
   indice: number,
 ): Dados | undefined {
@@ -438,7 +618,7 @@ export function recolocarNaOrigem(
 }
 
 /**
- * Move o lead pela API, com atualização otimista em todas as variantes (filtros e ordem) das
+ * Move o negócio pela API, com atualização otimista em todas as variantes (filtros e ordem) das
  * colunas de origem e destino; no destino, o card entra no lugar que a ordem daquela variante dá a ele. Se falhar, desfaz só este movimento (tira o card do destino e
  * recoloca na origem), sem mexer nos outros cards que tenham sido movidos nesse meio-tempo.
  */
@@ -446,8 +626,8 @@ export function useMoverCard() {
   const qc = useQueryClient()
   return useMutation({
     mutationKey: CHAVE_MOVER,
-    mutationFn: ({ leadId, para }: MoverCard) => api.post(`/api/leads/${leadId}/mover`, { etapaId: para }),
-    onMutate: async ({ leadId, de, para, funilId }) => {
+    mutationFn: ({ negocioId, para }: MoverCard) => api.post(`/api/negocios/${negocioId}/mover`, { etapaId: para }),
+    onMutate: async ({ negocioId, de, para, funilId }) => {
       const prefixos = [[PREFIXO_COLUNAS, de], [PREFIXO_COLUNAS, para]]
       await Promise.all(prefixos.map((k) => qc.cancelQueries({ queryKey: k })))
       const origens = qc.getQueriesData<Dados>({ queryKey: prefixos[0] })
@@ -455,22 +635,22 @@ export function useMoverCard() {
       const posicoes: PosicaoNaOrigem[] = []
       for (const [chave, dados] of origens) {
         dados?.pages.forEach((p, pagina) => {
-          const indice = p.itens.findIndex((l) => l.id === leadId)
+          const indice = p.itens.findIndex((l) => l.id === negocioId)
           if (indice >= 0) posicoes.push({ chave, pagina, indice })
         })
       }
-      const card = origens.flatMap(([, d]) => d?.pages.flatMap((p) => p.itens) ?? []).find((l) => l.id === leadId)
+      const card = origens.flatMap(([, d]) => d?.pages.flatMap((p) => p.itens) ?? []).find((l) => l.id === negocioId)
       if (card) {
-        for (const [chave, dados] of origens) qc.setQueryData(chave, moverNoCache(dados, undefined, leadId, para).origem)
+        for (const [chave, dados] of origens) qc.setQueryData(chave, moverNoCache(dados, undefined, negocioId, para).origem)
         for (const [chave, dados] of destinos) qc.setQueryData(chave, porNoLugar(dados, card, para, funilId, ordemDaChave(chave)))
       }
       return { card, posicoes, destinos: destinos.map(([chave]) => chave) }
     },
-    onSuccess: (_d, v) => toast.success(`Lead movido para ${v.funilNome} · ${v.etapaNome}`),
+    onSuccess: (_d, v) => toast.success(`Negócio movido para ${v.funilNome} · ${v.etapaNome}`),
     onError: (_e, v, ctx) => {
       if (ctx?.card) {
         const card = ctx.card
-        for (const chave of ctx.destinos) qc.setQueryData<Dados>(chave, (d) => tirarDoDestino(d, v.leadId))
+        for (const chave of ctx.destinos) qc.setQueryData<Dados>(chave, (d) => tirarDoDestino(d, v.negocioId))
         for (const { chave, pagina, indice } of ctx.posicoes) {
           qc.setQueryData<Dados>(chave, (d) => recolocarNaOrigem(d, card, pagina, indice))
         }
@@ -480,8 +660,13 @@ export function useMoverCard() {
     onSettled: (_d, _e, v) => {
       void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS, v.de] })
       void qc.invalidateQueries({ queryKey: [PREFIXO_COLUNAS, v.para] })
+      void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS, v.de] })
+      void qc.invalidateQueries({ queryKey: [PREFIXO_SOMAS, v.para] })
       void qc.invalidateQueries({ queryKey: [PREFIXO_CONTAGENS] })
-      void qc.invalidateQueries({ queryKey: ['lead', v.leadId] })
+      void qc.invalidateQueries({ queryKey: ['negocio', v.negocioId] })
+      void qc.invalidateQueries({ queryKey: ['movimentos-negocio', v.negocioId] })
+      void qc.invalidateQueries({ queryKey: ['negocios-lead', v.leadId] })
+      void qc.invalidateQueries({ queryKey: ['lead-totais', v.leadId] })
       void qc.invalidateQueries({ queryKey: ['movimentos', v.leadId] })
     },
   })

@@ -343,7 +343,33 @@ describe('automações', () => {
     expect(exec!.status).toBe('concluida');
   });
 
-  it('condição de saída: execução sem negócio não sai pela etapa final', async () => {
+  it('condição de saída: negócio da execução em etapa final cancela a execução ao acordar', async () => {
+    const { admin, leadId, etapas } = await cenario();
+    const id = await publicarFluxo(
+      admin,
+      { tipo: 'lead_entrou_etapa', etapaId: etapas[1]!.id },
+      [{ id: 'esp', tipo: 'esperar_tempo', config: { quantidade: 10, unidade: 'minutos' } }, envioTexto('lembrete')],
+      [
+        ['gatilho', 'padrao', 'esp'],
+        ['esp', 'padrao', 'env'],
+      ],
+    );
+    const negocio = await amb.negocioDoLead(leadId);
+    expect((await amb.api(admin).post(`/api/negocios/${negocio.id}/mover`).send({ etapaId: etapas[1]!.id })).status).toBe(200);
+    const worker = amb.worker();
+    await worker.executarVolta();
+    const [exec] = await execucoes(id);
+    expect(exec).toMatchObject({ status: 'esperando', no_atual: 'esp', negocio_id: negocio.id });
+
+    expect((await amb.api(admin).post(`/api/negocios/${negocio.id}/mover`).send({ etapaId: etapas[2]!.id })).status).toBe(200);
+    await amb.admin.from('automacao_execucoes').update({ proximo_em: new Date(Date.now() - 1000).toISOString() }).eq('id', exec!.id);
+    await worker.executarVolta();
+    const [fim] = await execucoes(id);
+    expect(fim).toMatchObject({ status: 'cancelada', motivo_fim: 'etapa_final' });
+    expect(amb.fake.enviosTexto).toEqual([]);
+  });
+
+  it('condição de saída: execução sem negócio (gatilho manual) não sai pela etapa final', async () => {
     const { admin, leadId, etapas } = await cenario();
     const id = await publicarFluxo(
       admin,
@@ -358,15 +384,53 @@ describe('automações', () => {
     const worker = amb.worker();
     await worker.executarVolta();
     const [exec] = await execucoes(id);
-    expect(exec).toMatchObject({ status: 'esperando', no_atual: 'esp' });
+    expect(exec).toMatchObject({ status: 'esperando', negocio_id: null });
 
-    expect((await amb.api(admin).post(`/api/leads/${leadId}/mover`).send({ etapaId: etapas[2]!.id })).status).toBe(200);
+    expect((await amb.moverNegocioDoLead(admin, leadId, etapas[2]!.id)).status).toBe(200);
     await vencerEspera(exec!.id);
     await worker.executarVolta();
     const [fim] = await execucoes(id);
-    // Fluxo manual nasce sem negócio: a saída por etapa final só vale para a execução com negócio.
     expect(fim!.status).toBe('concluida');
     expect(amb.fake.enviosTexto.map((e) => e.texto)).toEqual(['lembrete']);
+  });
+
+  it('condição "está na etapa": sem negócio na execução olha os negócios do lead; com negócio, a etapa dele', async () => {
+    const { admin, contaId, leadId, etapas } = await cenario();
+    const cond = (etapaId: string): NoTeste => ({ id: 'cond', tipo: 'condicao', config: { teste: 'esta_na_etapa', etapaId } });
+    const sim = envioTexto('sim');
+    const nao: NoTeste = { id: 'env2', tipo: 'enviar_mensagem', config: { tipo: 'texto', texto: 'nao' } };
+    const arestas: ArestaTeste[] = [
+      ['gatilho', 'padrao', 'cond'],
+      ['cond', 'sim', 'env'],
+      ['cond', 'nao', 'env2'],
+    ];
+    // Lead com um negócio na entrada e outro (criado à mão) na etapa 1: sem negócio na execução, basta um deles.
+    const criado = await amb.api(admin).post('/api/negocios').send({ leadId, etapaId: etapas[1]!.id });
+    expect(criado.status).toBe(201);
+    const manual = await publicarFluxo(admin, { tipo: 'manual' }, [cond(etapas[1]!.id), sim, nao], arestas);
+    await amb.api(admin).post(`/api/leads/${leadId}/automacoes/${manual}/disparar`).send({});
+    // Sem ritmo por conexão: os dois fluxos enviam pela mesma conexão em seguida.
+    await amb.worker({ intervaloEnvioMs: 0 }).executarVolta();
+    expect(amb.fake.enviosTexto.map((e) => e.texto)).toEqual(['sim']);
+
+    // Gatilho de etapa: a execução é do negócio que entrou na etapa 1; a condição olha só ele (o outro está na etapa 0).
+    amb.fake.enviosTexto = [];
+    const porEtapa = await publicarFluxo(
+      admin,
+      { tipo: 'lead_entrou_etapa', etapaId: etapas[1]!.id },
+      [cond(etapas[0]!.id), sim, nao],
+      arestas,
+    );
+    const { data: outro } = await amb.admin
+      .from('negocios')
+      .insert({ conta_id: contaId, lead_id: leadId, funil_id: (await amb.negocioDoLead(leadId)).funil_id, etapa_id: etapas[0]!.id })
+      .select('id')
+      .single();
+    expect((await amb.api(admin).post(`/api/negocios/${outro!.id}/mover`).send({ etapaId: etapas[1]!.id })).status).toBe(200);
+    await amb.worker({ intervaloEnvioMs: 0 }).executarVolta();
+    const [exec] = await execucoes(porEtapa);
+    expect(exec).toMatchObject({ status: 'concluida', negocio_id: outro!.id });
+    expect(amb.fake.enviosTexto.map((e) => e.texto)).toEqual(['nao']);
   });
 
   it('esperar tempo: ao vencer segue pela saída padrão', async () => {
@@ -956,7 +1020,7 @@ describe('automações', () => {
       [envioTexto('Obrigado pela compra, {{primeiro_nome}}!')],
       [['gatilho', 'padrao', 'env']],
     );
-    expect((await amb.api(admin).post(`/api/leads/${leadId}/mover`).send({ etapaId: ganho.id })).status).toBe(200);
+    expect((await amb.moverNegocioDoLead(admin, leadId, ganho.id)).status).toBe(200);
     await amb.worker().executarVolta();
     const [exec] = await execucoes(id);
     expect(exec).toMatchObject({ status: 'concluida' });

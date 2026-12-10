@@ -19,7 +19,11 @@ describe('rotuloItem', () => {
 
 describe('itensPrincipais', () => {
   it('acesso total: tudo, com Conexões dentro de Configurações', () => {
-    expect(itensPrincipais(admin).map((i) => i.rotulo)).toEqual(['Mensagens', 'Funil', 'Leads', 'Automações', 'Configurações'])
+    expect(itensPrincipais(admin).map((i) => i.rotulo)).toEqual(['Dashboard', 'Mensagens', 'Funil', 'Leads', 'Automações', 'Configurações'])
+  })
+  it('Dashboard primeiro, pela chave dashboard.ver', () => {
+    expect(itensPrincipais(cargo('mensagens.ver', 'dashboard.ver')).map((i) => i.rotulo)).toEqual(['Dashboard', 'Mensagens', 'Configurações'])
+    expect(itensPrincipais(cargo('mensagens.ver')).map((i) => i.rotulo)).not.toContain('Dashboard')
   })
   it('cada tela pela sua chave ver; Configurações sempre fica (com "Meu perfil")', () => {
     expect(itensPrincipais(cargo('mensagens.ver', 'leads.ver')).map((i) => i.rotulo)).toEqual([
@@ -39,7 +43,9 @@ describe('itensPrincipais', () => {
 
 describe('primeiraTela', () => {
   it('é a primeira tela permitida, na ordem do menu; "Meu perfil" sozinho não conta', () => {
-    expect(primeiraTela(admin)).toBe('/mensagens')
+    expect(primeiraTela(admin)).toBe('/dashboard')
+    expect(primeiraTela(cargo('mensagens.ver', 'dashboard.ver'))).toBe('/dashboard')
+    expect(primeiraTela(cargo('mensagens.ver', 'funil.ver'))).toBe('/mensagens')
     expect(primeiraTela(cargo('leads.ver', 'funil.ver'))).toBe('/funil')
     expect(primeiraTela(cargo('automacoes.ver'))).toBe('/automacoes')
     expect(primeiraTela(cargo('funis.gerenciar'))).toBe('/configuracoes')

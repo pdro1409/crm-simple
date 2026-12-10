@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EtapaTipo, Membro } from '@/lib/tipos'
 import { CardFunil, type AcoesCard } from './CardFunil'
 import { rotuloUltimoContato } from './card-util'
-import type { CardLead, ConversaCard } from './hooks-quadro'
+import type { CardNegocio, ConversaCard } from './hooks-quadro'
 
 const h = vi.hoisted(() => ({ transferir: vi.fn() }))
 
@@ -48,21 +48,35 @@ const conversa = (c: Partial<ConversaCard> = {}): ConversaCard => ({
   ...c,
 })
 
-const base: CardLead = {
-  id: 'l1',
-  nome: 'Ana Souza',
-  telefone: '5511987650001',
+const navegar = vi.hoisted(() => vi.fn())
+vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => navegar }))
+
+const base: CardNegocio = {
+  id: 'n1',
+  lead_id: 'l1',
   etapa_id: 'e1',
   funil_id: 'f1',
+  titulo: null,
+  valor: null,
   ultima_mensagem_em: null,
   criado_em: '2026-11-03T10:00:00',
-  lead_tags: [],
-  conversas: [conversa()],
+  lead: {
+    id: 'l1',
+    nome: 'Ana Souza',
+    telefone: '5511987650001',
+    ultima_mensagem_em: null,
+    lead_tags: [],
+    conversas: [conversa()],
+  },
 }
 
 const membros = new Map<string, Membro>([['u9', { usuario_id: 'u9', nome: 'Bruno Lima' } as Membro]])
 
-function montar(acoes: Partial<AcoesCard> = {}, card: CardLead = base, tipoEtapa: EtapaTipo = 'normal') {
+/** Card com as conversas trocadas (o lead do negócio é o mesmo). */
+const comConversas = (conversas: ConversaCard[]): CardNegocio => ({ ...base, lead: { ...base.lead, conversas } })
+const comLead = (lead: Partial<CardNegocio['lead']>): CardNegocio => ({ ...base, lead: { ...base.lead, ...lead } })
+
+function montar(acoes: Partial<AcoesCard> = {}, card: CardNegocio = base, tipoEtapa: EtapaTipo = 'normal') {
   const completas: AcoesCard = {
     etapas: [],
     ganho: { id: 'e9', nome: 'Ganho', tipo: 'ganho', cor: 'verde', funil_id: 'f1', conta_id: 'ct', posicao: 9, criado_em: '' },
@@ -96,23 +110,53 @@ function montar(acoes: Partial<AcoesCard> = {}, card: CardLead = base, tipoEtapa
   return completas
 }
 
-beforeEach(() => h.transferir.mockReset())
+beforeEach(() => {
+  h.transferir.mockReset()
+  navegar.mockReset()
+})
+
+describe('CardFunil (negócio)', () => {
+  it('com título: título no topo, lead embaixo e valor em R$', () => {
+    montar({}, { ...base, titulo: 'Plano anual', valor: 12500.5 })
+    const artigo = screen.getByRole('article', { name: 'Plano anual' })
+    expect(artigo).toHaveTextContent('Ana Souza')
+    expect(artigo.querySelector('[data-valor]')?.textContent).toMatch(/R\$\s12\.500,50/)
+  })
+
+  it('sem título: nome do lead e telefone; sem valor, sem linha de valor', () => {
+    montar()
+    const artigo = screen.getByRole('article', { name: 'Ana Souza' })
+    expect(artigo).toHaveTextContent('(11) 98765-0001')
+    expect(artigo.querySelector('[data-valor]')).toBeNull()
+  })
+
+  it('clique no card abre o painel do negócio; o ícone do WhatsApp abre a conversa', async () => {
+    const aoAbrirNegocio = vi.fn()
+    // Sem arrasto: o sensor padrão do DndContext (sem distância mínima) engoliria o clique.
+    montar({ aoAbrirNegocio, podeMover: false })
+    await userEvent.click(screen.getByText('03/11/2026'))
+    expect(aoAbrirNegocio).toHaveBeenCalledWith(base)
+    expect(navegar).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir conversa com Ana Souza' }))
+    expect(navegar).toHaveBeenCalledWith('/mensagens/cv1')
+  })
+})
 
 describe('CardFunil por permissão', () => {
-  it('com leads.excluir: "Excluir lead" no menu chama a ação', async () => {
+  it('com negocios.excluir: "Excluir negócio" no menu chama a ação', async () => {
     const aoExcluir = vi.fn()
     montar({ aoExcluir })
     await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Excluir lead' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Excluir negócio' }))
     expect(aoExcluir).toHaveBeenCalledWith(base, 'Ana Souza')
   })
 
-  it('sem leads.excluir nem funil.mover: menu só com "Abrir conversa"', async () => {
+  it('sem negocios.excluir nem funil.mover: menu só com "Abrir conversa"', async () => {
     montar({ podeMover: false })
     await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
     expect(await screen.findByRole('menuitem', { name: 'Abrir conversa' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /Mover para/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Excluir lead' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Excluir negócio' })).not.toBeInTheDocument()
   })
 
   it('sem funil.mover o card não é arrastável', () => {
@@ -147,7 +191,7 @@ describe('CardFunil · conteúdo', () => {
   })
 
   it('ponto vermelho quando a conversa mais recente tem não lidas', () => {
-    montar({}, { ...base, conversas: [conversa({ nao_lidas: 2 })] })
+    montar({}, comConversas([conversa({ nao_lidas: 2 })]))
     const botao = screen.getByRole('button', { name: 'Abrir conversa com Ana Souza (mensagens não lidas)' })
     expect(botao.querySelector('[data-nao-lidas]')).not.toBeNull()
   })
@@ -172,7 +216,7 @@ describe('CardFunil · conteúdo', () => {
   })
 
   it('com atendente principal: foto e nome do principal', () => {
-    montar({}, { ...base, responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u9' })] })
+    montar({}, comLead({ responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u9' })] }))
     const linha = screen.getByTestId('atendente-principal-card')
     expect(within(linha).getByText('Bruno Lima')).toBeInTheDocument()
     expect(linha).toHaveAttribute('title', 'Atendente principal: Bruno Lima')
@@ -180,7 +224,7 @@ describe('CardFunil · conteúdo', () => {
   })
 
   it('conversa com outra pessoa: a dica cita as duas', () => {
-    montar({}, { ...base, responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u7' })] })
+    montar({}, comLead({ responsavel_id: 'u9', conversas: [conversa({ responsavel_id: 'u7' })] }))
     expect(screen.getByTestId('atendente-principal-card')).toHaveAttribute(
       'title',
       'Atendente principal: Bruno Lima · Conversa com Ex-membro',
@@ -188,7 +232,7 @@ describe('CardFunil · conteúdo', () => {
   })
 
   it('a linha mostra o principal, não o responsável da conversa', () => {
-    montar({ podeTransferir: () => false }, { ...base, conversas: [conversa({ responsavel_id: 'u9' })] })
+    montar({ podeTransferir: () => false }, comConversas([conversa({ responsavel_id: 'u9' })]))
     expect(screen.queryByText('Bruno Lima')).not.toBeInTheDocument()
     expect(screen.getByText('Sem atendente')).toHaveAttribute('title', 'Sem atendente principal · Conversa com Bruno Lima')
   })

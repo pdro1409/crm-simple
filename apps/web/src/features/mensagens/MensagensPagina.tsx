@@ -15,6 +15,7 @@ import { useFiltrosInbox } from './filtros-url'
 import { naoLidasAtuais, useConversa } from './hooks-conversas'
 import { decidirModoLead, LARGURA_GAVETA, useLarguraElemento, usePainelRecolhido } from './layout-lead'
 import { ListaConversas } from './ListaConversas'
+import { PainelNegocioDaUrl } from '../negocios/PainelNegocio'
 import { PainelLead } from './PainelLead'
 
 /** Celular: o painel do lead abre em tela cheia, com voltar. */
@@ -130,6 +131,7 @@ export function MensagensPagina() {
           </SheetContent>
         </Sheet>
       ) : null}
+      <PainelNegocioDaUrl />
     </div>
   )
 }

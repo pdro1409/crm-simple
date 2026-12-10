@@ -18,6 +18,7 @@ import { rotasFigurinhas } from './rotas/figurinhas.js';
 import { rotasForaHorario } from './rotas/fora-horario.js';
 import { rotasFunis } from './rotas/funis.js';
 import { rotasLeads } from './rotas/leads.js';
+import { rotasNegocios } from './rotas/negocios.js';
 import { rotasTags } from './rotas/tags.js';
 import { rotasWebhook } from './rotas/webhook.js';
 import { ErroProvedor } from './whatsapp/provedor.js';
@@ -114,7 +115,11 @@ export function criarApp(entrada: DepsApp) {
   api.use('/figurinhas/favoritas', limitador(limites.favoritasPorMinuto, MINUTO, chaveUsuario));
   api.post('/automacoes/midia', limiteMidia);
   api.post('/eu/foto', limiteMidia);
+  api.post('/negocios/:id/arquivos', limiteMidia);
+  api.post('/negocios/:id/arquivos/da-mensagem', limiteMidia);
   api.post('/leads/:id/foto/atualizar', limitador(limites.fotoPorMinuto, MINUTO, chaveUsuario));
+  // Dashboard: consulta pesada (até 366 dias de mensagens e negócios); limite próprio por usuário.
+  api.get('/dashboard', limitador(limites.dashboardPorMinuto, MINUTO, chaveUsuario));
   // Revelar o documento e buscar por documento: limites próprios, para não virar varredura de CPFs. A busca
   // tem contador separado: buscar (o web guarda o resultado por termo na sessão) não gasta o do revelar.
   const limiteDocumento = limitador(limites.documentoPorMinuto, MINUTO, chaveUsuario);
@@ -150,6 +155,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasAgendadas(deps));
   api.use(rotasFichaLead(deps));
   api.use(rotasLeads(deps));
+  api.use(rotasNegocios(deps));
   api.use(rotasTags(deps));
   api.use(rotasFunis(deps));
   api.use(rotasAutomacoes(deps));

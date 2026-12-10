@@ -167,7 +167,7 @@ describe('tipos de mensagem novos', () => {
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
     const { data: lead } = await amb.admin.from('leads').select('id').eq('conta_id', contaId).single();
     const ganho = funil.etapas.find((e) => e.tipo === 'ganho')!;
-    await amb.api(admin).post(`/api/leads/${lead!.id}/mover`).send({ etapaId: ganho.id });
+    await amb.moverNegocioDoLead(admin, lead!.id, ganho.id);
     await amb.webhook(webhook, upsert({ stickerMessage: { mimetype: 'image/webp' } }));
     const { data: depois } = await amb.admin.from('leads').select('etapa_id').eq('id', lead!.id).single();
     expect(depois!.etapa_id).toBe(funil.etapas[0]!.id);
@@ -193,7 +193,7 @@ describe('tipos de mensagem novos', () => {
     await amb.webhook(webhook, mensagemTexto(NUMERO, 'oi'));
     const { data: lead } = await amb.admin.from('leads').select('id').eq('conta_id', contaId).single();
     const ganho = funil.etapas.find((e) => e.tipo === 'ganho')!;
-    await amb.api(admin).post(`/api/leads/${lead!.id}/mover`).send({ etapaId: ganho.id });
+    await amb.moverNegocioDoLead(admin, lead!.id, ganho.id);
     const { count: eventosAntes } = await amb.admin
       .from('automacao_eventos')
       .select('id', { count: 'exact', head: true })

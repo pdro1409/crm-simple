@@ -9,3 +9,4 @@ supabase/.temp
 coverage
 *.log
 .vercel
+*.tsbuildinfo
