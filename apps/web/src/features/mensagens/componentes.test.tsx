@@ -200,6 +200,30 @@ describe('ItemConversa', () => {
     expect(screen.queryByText(/📷/)).not.toBeInTheDocument()
   })
 
+  it('atendente principal do lead na linha da etapa, com o primeiro nome; sem ele, o responsável da conversa', () => {
+    const item = (extra: { principal?: never; responsavel?: never }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ul>
+            <ItemConversa conversa={conversa} selecionada={false} agora={new Date(2026, 11, 8, 15, 0)} tags={[]} {...extra} />
+          </ul>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(
+      item({
+        principal: { usuario_id: 'u1', nome: 'Ana Souza', foto_path: null } as never,
+        responsavel: { usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never,
+      }),
+    )
+    expect(screen.getByTestId('atendente-item')).toHaveTextContent('Ana')
+    expect(screen.getByTestId('atendente-item')).toHaveAttribute('title', 'Atendente: Ana Souza')
+    rerender(item({ responsavel: { usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never }))
+    expect(screen.getByTestId('atendente-item')).toHaveTextContent('Bruna')
+    rerender(item({}))
+    expect(screen.queryByTestId('atendente-item')).not.toBeInTheDocument()
+  })
+
   it('apagada: sem ícone do tipo, com o aviso', () => {
     render(
       <MemoryRouter>

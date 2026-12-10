@@ -19,14 +19,26 @@ export const TIPOS_NO = [
   'esperar_resposta',
   'esperar_horario_comercial',
   'condicao',
+  'menu',
 ] as const;
 export type TipoNo = (typeof TIPOS_NO)[number];
 
-export const SAIDAS = ['padrao', 'sim', 'nao', 'respondeu', 'nao_respondeu'] as const;
-export type Saida = (typeof SAIDAS)[number];
+/** Saídas fixas. O nó `menu` tem também uma saída por opção: `opcao:<id da opção>`. */
+export const SAIDAS = ['padrao', 'sim', 'nao', 'respondeu', 'nao_respondeu', 'nao_entendeu'] as const;
+export type SaidaFixa = (typeof SAIDAS)[number];
+export type SaidaOpcao = `opcao:${string}`;
+export type Saida = SaidaFixa | SaidaOpcao;
 
-/** Saídas válidas de cada tipo de nó. */
-export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly Saida[]>> = {
+/** Id de uma opção do menu (vai dentro do nome da saída). */
+export const RE_ID_OPCAO = /^[A-Za-z0-9_-]{1,32}$/;
+const RE_SAIDA_OPCAO = /^opcao:[A-Za-z0-9_-]{1,32}$/;
+
+export function saidaDaOpcao(id: string): SaidaOpcao {
+  return `opcao:${id}`;
+}
+
+/** Saídas fixas de cada tipo de nó (as do menu dependem da config: ver `saidasDoNo`). */
+export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly SaidaFixa[]>> = {
   gatilho: ['padrao'],
   enviar_mensagem: ['padrao'],
   mover_etapa: ['padrao'],
@@ -38,7 +50,18 @@ export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly Saida[]>> = {
   esperar_resposta: ['respondeu', 'nao_respondeu'],
   esperar_horario_comercial: ['padrao'],
   condicao: ['sim', 'nao'],
+  menu: ['nao_entendeu'],
 };
+
+/** Saídas válidas do nó: as fixas do tipo e, no menu, uma por opção (lida sem exigir config completa). */
+export function saidasDoNo(no: { tipo: TipoNo; config?: Record<string, unknown> | null }): readonly Saida[] {
+  if (no.tipo !== 'menu') return SAIDAS_POR_TIPO[no.tipo];
+  const opcoes = Array.isArray(no.config?.opcoes) ? (no.config.opcoes as unknown[]) : [];
+  const ids = opcoes
+    .map((o) => (o && typeof o === 'object' ? (o as { id?: unknown }).id : undefined))
+    .filter((id): id is string => typeof id === 'string' && RE_ID_OPCAO.test(id));
+  return [...ids.map(saidaDaOpcao), ...SAIDAS_POR_TIPO.menu];
+}
 
 export const TIPOS_GATILHO = ['lead_entrou_etapa', 'lead_novo', 'mensagem_recebida', 'tag_aplicada', 'manual'] as const;
 export type TipoGatilho = (typeof TIPOS_GATILHO)[number];
@@ -86,12 +109,13 @@ export function duracaoMs(quantidade: number, u: z.infer<typeof unidade>): numbe
   return quantidade * MS_UNIDADE[u];
 }
 
-const esquemaEspera = z
-  .object({ quantidade: z.number().int().positive(), unidade })
-  .refine((c) => {
-    const ms = duracaoMs(c.quantidade, c.unidade);
-    return ms >= ESPERA_MIN_MS && ms <= ESPERA_MAX_MS;
-  }, 'A espera precisa ficar entre 1 minuto e 30 dias.');
+const esperaNaFaixa = (c: { quantidade: number; unidade: z.infer<typeof unidade> }) => {
+  const ms = duracaoMs(c.quantidade, c.unidade);
+  return ms >= ESPERA_MIN_MS && ms <= ESPERA_MAX_MS;
+};
+const MSG_ESPERA = 'A espera precisa ficar entre 1 minuto e 30 dias.';
+
+const esquemaEspera = z.object({ quantidade: z.number().int().positive(), unidade }).refine(esperaNaFaixa, MSG_ESPERA);
 
 const esquemaMidia = z.object({
   path: z.string().min(1).max(300),
@@ -124,6 +148,41 @@ export const esquemaCondicao = z.discriminatedUnion('teste', [
   z.object({ teste: z.literal('horario_comercial') }),
 ]);
 
+export const MAX_OPCOES_MENU = 10;
+export const MAX_TEXTO_OPCAO = 100;
+
+/** Comparação de textos sem diferenciar maiúsculas, acentos e espaços. */
+export function normalizarComparacao(texto: string): string {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, '');
+}
+
+/**
+ * Menu de opções: envia o texto com as opções numeradas e espera a resposta (número ou texto da opção).
+ * Resposta que não bate: manda uma vez "Não entendi…" e espera de novo; errou de novo ou passou o tempo
+ * limite (`quantidade` + `unidade`, padrão 1 dia) → saída `nao_entendeu`.
+ */
+export const esquemaMenu = z
+  .object({
+    texto: z.string().max(MAX_TEXTO).refine((t) => t.trim().length > 0, 'Escreva o texto do menu.'),
+    textoSemNome: z.string().max(200).optional().nullable(),
+    opcoes: z
+      .array(
+        z.object({
+          id: z.string().regex(RE_ID_OPCAO, 'Id de opção inválido.'),
+          texto: z.string().trim().min(1, 'Escreva o texto da opção.').max(MAX_TEXTO_OPCAO),
+        }),
+      )
+      .min(1, 'Crie ao menos 1 opção.')
+      .max(MAX_OPCOES_MENU, `No máximo ${MAX_OPCOES_MENU} opções.`)
+      .refine((l) => new Set(l.map((o) => o.id)).size === l.length, 'Há opções com o mesmo id.')
+      .refine((l) => new Set(l.map((o) => normalizarComparacao(o.texto))).size === l.length, 'Há opções repetidas.'),
+    quantidade: z.number().int().positive().default(1),
+    unidade: unidade.default('dias'),
+    soHorarioComercial: z.boolean().default(true),
+  })
+  .refine(esperaNaFaixa, { message: MSG_ESPERA, path: ['quantidade'] });
+export type ConfigMenu = z.infer<typeof esquemaMenu>;
+
 /** Esquema da config de cada tipo de nó (validação de publicação). */
 export const ESQUEMAS_NO = {
   gatilho: esquemaGatilho,
@@ -144,6 +203,7 @@ export const ESQUEMAS_NO = {
   esperar_resposta: esquemaEspera,
   esperar_horario_comercial: z.object({}),
   condicao: esquemaCondicao,
+  menu: esquemaMenu,
 } as const satisfies Record<TipoNo, z.ZodType>;
 
 export type ConfigNo<T extends TipoNo> = z.infer<(typeof ESQUEMAS_NO)[T]>;
@@ -161,10 +221,15 @@ export const esquemaNo = z.object({
 });
 export type No = z.infer<typeof esquemaNo>;
 
+const esquemaSaidaAresta = z.union([
+  z.enum(SAIDAS),
+  z.custom<SaidaOpcao>((v) => typeof v === 'string' && RE_SAIDA_OPCAO.test(v), 'Saída inválida.'),
+]);
+
 export const esquemaAresta = z.object({
   id: idNo,
   origem: idNo,
-  saida: z.enum(SAIDAS),
+  saida: esquemaSaidaAresta,
   destino: idNo,
 });
 export type Aresta = z.infer<typeof esquemaAresta>;
@@ -312,8 +377,12 @@ export function validarPublicacao(dados: unknown, saida: unknown = {}): Resultad
       erros.push({ noId: origem ? a.origem : undefined, mensagem: 'Há uma ligação com um nó que não existe.' });
       continue;
     }
-    if (!SAIDAS_POR_TIPO[origem.tipo].includes(a.saida)) {
-      erros.push({ noId: origem.id, mensagem: `Saída "${a.saida}" não existe neste tipo de nó.` });
+    if (!saidasDoNo(origem).includes(a.saida)) {
+      const mensagem =
+        origem.tipo === 'menu' && a.saida.startsWith('opcao:')
+          ? 'Há uma ligação de uma opção que não existe mais.'
+          : `Saída "${a.saida}" não existe neste tipo de nó.`;
+      erros.push({ noId: origem.id, mensagem });
     }
     if (destino.tipo === 'gatilho') {
       erros.push({ noId: origem.id, mensagem: 'Nenhuma ligação pode chegar ao gatilho.' });

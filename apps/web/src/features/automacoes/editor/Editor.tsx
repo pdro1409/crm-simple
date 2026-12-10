@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { EstadoVazio } from '@/components/estado'
 import { CATALOGO } from '../catalogo'
 import {
+  arestasSemSaida,
   conferirLigacao,
   MENSAGEM_LIGACAO,
   normalizarGrafo,
@@ -48,7 +49,7 @@ import {
 import { ehMensagemDeCampo, pendenciasNo } from '../resumo'
 import { Salvador, nomeDoConflito, type Documento, type EstadoSalvamento } from '../salvador'
 import { instanteDepois } from '../status'
-import { SAIDAS_POR_TIPO, type AutomacaoEditor, type ErroGrafo, type Grafo, type OpcoesSaida, type Saida, type TipoNo } from '../tipos'
+import { saidasDoNo, type AutomacaoEditor, type ErroGrafo, type Grafo, type OpcoesSaida, type Saida, type TipoNo } from '../tipos'
 import { ArestaFluxo } from './ArestaFluxo'
 import { BarraTopo, FaixaConflito, FaixaPausada, ListaProblemas, type Problema } from './BarraTopo'
 import { CanvasCtx, type ContextoCanvas } from './contexto'
@@ -257,7 +258,7 @@ export function Editor({ automacao, recarregar }: Props) {
       let pos = posicao
       let ligacao: { saida: Saida } | null = null
       if (!pos && origem) {
-        const saidas = SAIDAS_POR_TIPO[origem.data.tipo]
+        const saidas = saidasDoNo(origem.data.tipo, origem.data.config)
         const livre = saidas.findIndex((s) => !edges.some((e) => e.source === origem.id && (e.sourceHandle ?? 'padrao') === s))
         const desloc = saidas.length > 1 ? (livre === 1 ? 150 : -150) : 0
         pos = { x: origem.position.x + desloc, y: origem.position.y + (origem.measured?.height ?? 90) + 70 }
@@ -301,9 +302,18 @@ export function Editor({ automacao, recarregar }: Props) {
     [rf, adicionar],
   )
 
-  const atualizarConfig = useCallback((noId: string, config: Record<string, unknown>) => {
-    setNodes((nds) => nds.map((n) => (n.id === noId ? { ...n, data: { ...n.data, config } } : n)))
-  }, [])
+  const atualizarConfig = useCallback(
+    (noId: string, config: Record<string, unknown>) => {
+      setNodes((nds) => nds.map((n) => (n.id === noId ? { ...n, data: { ...n.data, config } } : n)))
+      // Opção do menu removida: a ligação dela sai junto (o tipo do nó nunca muda).
+      if (nodes.find((n) => n.id === noId)?.data.tipo !== 'menu') return
+      setEdges((eds) => {
+        const orfas = new Set(arestasSemSaida(eds, noId, 'menu', config).map((e) => e.id))
+        return orfas.size ? eds.filter((e) => !orfas.has(e.id)) : eds
+      })
+    },
+    [nodes],
+  )
 
   const removerNo = useCallback(
     (noId: string) => {

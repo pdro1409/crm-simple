@@ -2,10 +2,10 @@ import { memo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { CircleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CATALOGO, ROTULO_SAIDA } from '../catalogo'
+import { CATALOGO, ROTULO_SAIDA, rotuloSaida } from '../catalogo'
 import type { NoFlow } from '../grafo-flow'
-import { referenciaQuebrada, resumoNo } from '../resumo'
-import { SAIDAS_POR_TIPO } from '../tipos'
+import { pendenciasImportadas, referenciaQuebrada, resumoNo } from '../resumo'
+import { SAIDAS_POR_TIPO, opcoesDoMenu, saidaDaOpcao, type Config } from '../tipos'
 import { useCanvas } from './contexto'
 
 export const LARGURA_NO = 248
@@ -25,7 +25,9 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
   const resumo = resumoNo(data, refs)
   const quebrada = referenciaQuebrada(data, refs)
   const errosNo = erros.get(id) ?? []
-  const comErro = Boolean(quebrada) || errosNo.length > 0
+  const pendentes = pendenciasImportadas(data)
+  const comErro = Boolean(quebrada) || errosNo.length > 0 || pendentes.length > 0
+  const ehMenu = data.tipo === 'menu'
   const tom = data.tipo === 'gatilho' ? TOM_ICONE.gatilho : TOM_ICONE[item.grupo ?? 'acoes']
   const multiplas = saidas.length > 1
 
@@ -37,7 +39,7 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
         'relative rounded-cartao border bg-superficie text-left shadow-card-funil transition-[border-color,box-shadow]',
         comErro ? 'border-perigo' : 'border-borda hover:border-borda-forte',
         selected && (comErro ? 'ring-3 ring-perigo/20' : 'border-primaria ring-3 ring-primaria/20'),
-        multiplas && 'pb-5',
+        multiplas && !ehMenu && 'pb-5',
       )}
     >
       {data.tipo !== 'gatilho' ? (
@@ -54,16 +56,25 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
           </p>
           <p className="line-clamp-2 break-words text-xs leading-4 text-texto-2">{resumo}</p>
           {quebrada ? <p className="mt-1 text-xs font-medium leading-4 text-perigo-texto">{quebrada}</p> : null}
+          {!quebrada && pendentes[0] ? <p className="mt-1 text-xs font-medium leading-4 text-perigo-texto">{pendentes[0]}</p> : null}
         </div>
         {comErro ? (
           <CircleAlert
             className="size-4 shrink-0 text-perigo"
-            aria-label={errosNo.length ? `${errosNo.length} ${errosNo.length === 1 ? 'problema' : 'problemas'}` : 'Referência quebrada'}
+            aria-label={
+              errosNo.length
+                ? `${errosNo.length} ${errosNo.length === 1 ? 'problema' : 'problemas'}`
+                : quebrada
+                  ? 'Referência quebrada'
+                  : 'Configuração incompleta'
+            }
           />
         ) : null}
       </div>
 
-      {saidas.map((s, i) => {
+      {ehMenu ? <SaidasMenu id={id} config={data.config} ocupadas={ocupadas} /> : null}
+
+      {ehMenu ? null : saidas.map((s, i) => {
         const esquerda = multiplas ? `${i === 0 ? 28 : 72}%` : '50%'
         const ocupada = ocupadas.has(`${id}:${s}`)
         return (
@@ -93,6 +104,44 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Saídas do menu: uma linha por opção ("1  Comprar") e a linha "Não entendeu / não respondeu", cada uma com o
+ * ponto de ligação à direita (no lugar dos pontos embaixo, que não cabem com até 11 saídas).
+ */
+function SaidasMenu({ id, config, ocupadas }: { id: string; config: Config; ocupadas: ReadonlySet<string> }) {
+  const linhas = [
+    ...opcoesDoMenu(config).map((o, i) => ({ saida: saidaDaOpcao(o.id), numero: String(i + 1), texto: o.texto.trim() })),
+    { saida: 'nao_entendeu' as const, numero: null, texto: ROTULO_SAIDA.nao_entendeu },
+  ]
+  return (
+    <ul className="border-t border-borda py-1">
+      {linhas.map((l) => {
+        const ocupada = ocupadas.has(`${id}:${l.saida}`)
+        return (
+          <li key={l.saida} className="relative flex h-7 items-center gap-2 pl-3 pr-4 text-xs leading-4">
+            {l.numero ? (
+              <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-hover text-[10px] font-semibold tabular-nums text-texto-2">
+                {l.numero}
+              </span>
+            ) : null}
+            <span className={cn('min-w-0 flex-1 truncate', l.numero ? 'text-texto' : 'text-texto-3', l.numero && !l.texto && 'italic text-texto-3')}>
+              {l.texto || 'opção sem texto'}
+            </span>
+            <Handle
+              type="source"
+              id={l.saida}
+              position={Position.Right}
+              isConnectableStart={!ocupada}
+              aria-label={`Saída ${rotuloSaida(l.saida, config)}${ocupada ? ' (ligada)' : ''}`}
+              title={ocupada ? 'Saída já ligada' : 'Arraste para ligar'}
+            />
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

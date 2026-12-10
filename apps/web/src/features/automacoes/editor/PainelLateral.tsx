@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { CATALOGO, REENTRADA_OPCOES } from '../catalogo'
 import type { NoFlow } from '../grafo-flow'
-import { referenciaQuebrada, textoGatilho, type Referencias } from '../resumo'
+import { pendenciasImportadas, referenciaQuebrada, textoGatilho, type Referencias } from '../resumo'
 import type { Config, OpcoesSaida } from '../tipos'
 import { FormGatilho, FormularioNo } from './formularios'
 import { textosSaida } from '../saida'
@@ -113,7 +113,7 @@ function Resumo({
       </Bloco>
       {gatilho ? (
         <Bloco titulo="Gatilho" className="border-b-0">
-          <ErrosNo erros={erros} quebrada={referenciaQuebrada(gatilho.data, refs)} />
+          <ErrosNo erros={[...erros, ...pendenciasImportadas(gatilho.data)]} quebrada={referenciaQuebrada(gatilho.data, refs)} />
           <FormGatilho config={config} aoMudar={(c) => aoConfig(gatilho.id, c)} />
         </Bloco>
       ) : null}
@@ -156,7 +156,7 @@ function PainelNo({
         ) : null}
       </div>
       <div key={no.id} className="flex flex-col gap-4 px-4 py-4">
-        <ErrosNo erros={erros} quebrada={referenciaQuebrada(no.data, refs)} />
+        <ErrosNo erros={[...erros, ...pendenciasImportadas(no.data)]} quebrada={referenciaQuebrada(no.data, refs)} />
         <FormularioNo tipo={no.data.tipo} config={no.data.config} aoMudar={(c) => aoConfig(no.id, c)} />
         {ehGatilho ? <p className="text-xs text-texto-3">O gatilho é o início do fluxo e não pode ser apagado.</p> : null}
       </div>

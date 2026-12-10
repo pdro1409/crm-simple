@@ -238,3 +238,44 @@ describe('auxiliares', () => {
     expect(tipoGatilhoDe(com(g, 'g', { tipo: 'outro' }))).toBeNull();
   });
 });
+
+describe('nó menu', () => {
+  const opcoes = [
+    { id: 'o1', texto: 'Comprar' },
+    { id: 'o2', texto: 'Vender' },
+  ];
+  const menuGrafo = (config: Record<string, unknown>, arestas: Aresta[]): Grafo => ({
+    nos: [no('g', 'gatilho', { tipo: 'manual' }), no('m', 'menu', config), no('a', 'aplicar_tag', { tagId: TAG }), no('b', 'mover_etapa', { etapaId: ETAPA })],
+    arestas: [ar('g', 'padrao', 'm'), ...arestas],
+  });
+
+  it('saídas dinâmicas por opção e "não entendeu"; padrões de tempo (1 dia) e horário comercial', () => {
+    const r = validarPublicacao(menuGrafo({ texto: 'Escolha', opcoes }, [ar('m', 'opcao:o1', 'a'), ar('m', 'nao_entendeu', 'b')]));
+    expect(r.erros).toEqual([]);
+    expect(r.grafo!.nos[1]!.config).toEqual({ texto: 'Escolha', opcoes, quantidade: 1, unidade: 'dias', soHorarioComercial: true });
+  });
+
+  it('ligação de opção que não existe, saída fixa errada e formato de saída inválido', () => {
+    const r = validarPublicacao(menuGrafo({ texto: 'Escolha', opcoes }, [ar('m', 'opcao:o9', 'a'), ar('m', 'padrao', 'b')]));
+    expect(r.erros).toEqual([
+      { noId: 'm', mensagem: 'Há uma ligação de uma opção que não existe mais.' },
+      { noId: 'm', mensagem: 'Saída "padrao" não existe neste tipo de nó.' },
+    ]);
+    expect(validarRascunho(menuGrafo({}, [ar('m', 'opcao:com espaço' as Aresta['saida'], 'a')])).grafo).toBeNull();
+  });
+
+  it('config: texto, 1 a 10 opções, sem repetidas (sem acento e maiúsculas), tempo de 1 minuto a 30 dias', () => {
+    const erros = (config: Record<string, unknown>) =>
+      validarPublicacao(menuGrafo(config, [ar('m', 'nao_entendeu', 'a'), ar('a', 'padrao', 'b')])).erros.map((e) => e.mensagem);
+    expect(erros({ texto: ' ', opcoes })).toEqual(['texto: Escreva o texto do menu.']);
+    expect(erros({ texto: 'X', opcoes: [] })).toEqual(['opcoes: Crie ao menos 1 opção.']);
+    const onze = Array.from({ length: 11 }, (_, i) => ({ id: `o${i}`, texto: `Opção ${i}` }));
+    expect(erros({ texto: 'X', opcoes: onze })).toEqual(['opcoes: No máximo 10 opções.']);
+    expect(erros({ texto: 'X', opcoes: [{ id: 'o1', texto: 'Assistência' }, { id: 'o2', texto: ' assistencia ' }] })).toEqual([
+      'opcoes: Há opções repetidas.',
+    ]);
+    expect(erros({ texto: 'X', opcoes, quantidade: 31, unidade: 'dias' })).toEqual([
+      'quantidade: A espera precisa ficar entre 1 minuto e 30 dias.',
+    ]);
+  });
+});

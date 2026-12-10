@@ -41,7 +41,7 @@ export const ItemConversa = memo(function ItemConversa({
   etapa?: EtapaVisual | null
   /** Responsável pela conversa: mini-avatar no canto da foto do lead. */
   responsavel?: Membro | null
-  /** Atendente principal do lead (`leads.responsavel_id`): entra na dica do mini-avatar quando é outra pessoa. */
+  /** Atendente principal do lead (`leads.responsavel_id`): aparece na linha da etapa e entra na dica do mini-avatar. */
   principal?: Membro | null
   /** O usuário foi mencionado numa nota interna desta conversa e ainda não abriu. */
   mencionado?: boolean
@@ -52,6 +52,8 @@ export const ItemConversa = memo(function ItemConversa({
   const naoLidas = c.nao_lidas > 0
   // Apagada: a prévia vira "🚫 Mensagem apagada" e o tipo continua o da mensagem; sem ícone do tipo.
   const tipoPrevia = c.previa?.startsWith('🚫') ? null : (c.previaTipo ?? null)
+  // Atendente do lead na lista: o principal; sem ele, quem responde a conversa.
+  const atendente = principal ?? responsavel ?? null
   return (
     <li>
       <Link
@@ -97,10 +99,22 @@ export const ItemConversa = memo(function ItemConversa({
               <Contador valor={c.nao_lidas} />
             </span>
           </div>
-          {etapa || tags.length > 0 ? (
-            <div className="mt-1.5 flex min-w-0 items-center gap-1 overflow-hidden">
-              {etapa ? <ChipEtapa etapa={etapa} className="shrink-0" /> : null}
-              <ListaTags tags={tags} max={2} />
+          {etapa || tags.length > 0 || atendente ? (
+            <div className="mt-1.5 flex min-w-0 items-center gap-1">
+              <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                {etapa ? <ChipEtapa etapa={etapa} className="shrink-0" /> : null}
+                <ListaTags tags={tags} max={2} />
+              </span>
+              {atendente ? (
+                <span
+                  className="ml-auto flex min-w-0 shrink-0 items-center gap-1 pl-1 text-xs text-texto-3"
+                  data-testid="atendente-item"
+                  title={`Atendente: ${atendente.nome}`}
+                >
+                  <AvatarMembro membro={atendente} className="size-4 text-[8px]" />
+                  <span className="max-w-24 truncate">{atendente.nome.trim().split(/\s+/)[0]}</span>
+                </span>
+              ) : null}
             </div>
           ) : null}
         </div>

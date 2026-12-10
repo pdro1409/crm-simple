@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RadioGroup as R } from 'radix-ui'
-import { FileText, Image as IconeImagem, Loader2, Paperclip, RotateCcw, X } from 'lucide-react'
+import { FileText, Image as IconeImagem, Loader2, Paperclip, Plus, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input, Textarea } from '@/components/ui/input'
@@ -25,10 +25,12 @@ import { useFunis } from '../../funil/hooks-funis'
 import { useTags } from '../../tags/hooks'
 import { GATILHOS, ROTULO_MOTIVO, ROTULO_TESTE, configGatilhoPadrao } from '../catalogo'
 import { enviarMidia } from '../hooks'
-import { erroEspera } from '../resumo'
+import { erroEspera, normalizarComparacao } from '../resumo'
 import {
+  MAX_OPCOES_MENU,
   MAX_PALAVRA_CHAVE,
   MAX_RODIZIO,
+  MAX_TEXTO_OPCAO,
   MAX_TEXTO,
   MAX_TEXTO_SEM_NOME,
   MOTIVOS_MOVIMENTO,
@@ -36,6 +38,7 @@ import {
   type Midia,
   type TipoGatilho,
   type TipoNo,
+  opcoesDoMenu,
 } from '../tipos'
 
 type PropsForm = { config: Config; aoMudar: (config: Config) => void }
@@ -410,7 +413,11 @@ export function FormEnviarMensagem({ config, aoMudar }: PropsForm) {
         <UploadMidia
           tipo={tipo as 'imagem' | 'documento'}
           midia={midia}
-          aoMudar={(m) => aoMudar({ ...config, midia: m })}
+          faltando={str(config.arquivoFaltando)}
+          aoMudar={(m) => {
+            const { arquivoFaltando: _f, ...resto } = config
+            aoMudar({ ...(m ? resto : config), midia: m })
+          }}
         />
       ) : null}
 
@@ -503,10 +510,13 @@ type EstadoUpload = { tipo: 'ocioso' } | { tipo: 'enviando'; nome: string } | { 
 function UploadMidia({
   tipo,
   midia,
+  faltando,
   aoMudar,
 }: {
   tipo: 'imagem' | 'documento'
   midia: Midia | null
+  /** Nome do arquivo que veio de uma importação sem o arquivo (precisa ser escolhido de novo). */
+  faltando?: string
   aoMudar: (m: Midia | null) => void
 }) {
   const entrada = useRef<HTMLInputElement>(null)
@@ -586,7 +596,11 @@ function UploadMidia({
           <Paperclip /> {tipo === 'imagem' ? 'Escolher imagem' : 'Escolher documento'}
         </Button>
       )}
-      {!midia && estado.tipo === 'ocioso' ? (
+      {!midia && estado.tipo === 'ocioso' && faltando ? (
+        <p role="alert" className="text-xs text-perigo-texto">
+          Arquivo faltando: {faltando}. A importação não traz arquivos; escolha de novo.
+        </p>
+      ) : !midia && estado.tipo === 'ocioso' ? (
         <p className="text-xs text-texto-3">{tipo === 'imagem' ? 'JPEG, PNG, WebP ou GIF.' : 'PDF, planilha, texto ou outro arquivo.'}</p>
       ) : null}
     </div>
@@ -713,7 +727,7 @@ function FormRodizio({ config, aoMudar }: PropsForm) {
   )
 }
 
-function FormEspera({ config, aoMudar, tipo }: PropsForm & { tipo: 'esperar_tempo' | 'esperar_resposta' }) {
+function FormEspera({ config, aoMudar, tipo }: PropsForm & { tipo: 'esperar_tempo' | 'esperar_resposta' | 'menu' }) {
   const base = useId()
   const [texto, setTexto] = useState(String(config.quantidade ?? ''))
   const [ultimo, setUltimo] = useState(config.quantidade)
@@ -726,7 +740,7 @@ function FormEspera({ config, aoMudar, tipo }: PropsForm & { tipo: 'esperar_temp
   return (
     <div className="flex flex-col gap-3">
       <CampoPainel
-        rotulo={tipo === 'esperar_tempo' ? 'Esperar por' : 'Esperar a resposta por até'}
+        rotulo={tipo === 'esperar_tempo' ? 'Esperar por' : tipo === 'menu' ? 'Tempo para responder' : 'Esperar a resposta por até'}
         htmlFor={`${base}-qtd`}
         erro={erro}
         dica="De 1 minuto a 30 dias."
@@ -807,6 +821,130 @@ function FormCondicao({ config, aoMudar }: PropsForm) {
   )
 }
 
+/** Id novo de opção do menu (`o1`, `o2`...), sem repetir os que existem. */
+function novoIdOpcao(usados: readonly { id: string }[]): string {
+  for (let i = usados.length + 1; ; i++) if (!usados.some((o) => o.id === `o${i}`)) return `o${i}`
+}
+
+function FormMenu({ config, aoMudar }: PropsForm) {
+  const base = useId()
+  const texto = typeof config.texto === 'string' ? config.texto : ''
+  const opcoes = opcoesDoMenu(config)
+  const [tocado, setTocado] = useState(false)
+  const erroTexto = !texto.trim() && tocado ? 'Escreva o texto do menu' : texto.length > MAX_TEXTO ? 'Texto longo demais' : null
+  const repetidas = new Set(
+    opcoes
+      .map((o) => normalizarComparacao(o.texto))
+      .filter((t, i, l) => t && l.indexOf(t) !== i),
+  )
+  const mudarOpcoes = (novas: typeof opcoes) => aoMudar({ ...config, opcoes: novas })
+
+  return (
+    <div className="flex flex-col gap-4">
+      <CampoPainel rotulo="Mensagem" htmlFor={`${base}-texto`} erro={erroTexto} dica="As opções vão numeradas embaixo do texto.">
+        <Textarea
+          id={`${base}-texto`}
+          rows={4}
+          value={texto}
+          placeholder="Olá, {{primeiro_nome}}! Como podemos ajudar?"
+          aria-invalid={Boolean(erroTexto) || undefined}
+          aria-describedby={erroTexto ? `${base}-texto-erro` : undefined}
+          onChange={(e) => aoMudar({ ...config, texto: e.target.value })}
+          onBlur={() => setTocado(true)}
+          className="resize-y text-[13px] leading-5"
+        />
+      </CampoPainel>
+
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 flex w-full items-center justify-between text-[13px] font-medium leading-5">
+          Opções
+          <span className="text-xs font-normal tabular-nums text-texto-3">
+            {opcoes.length}/{MAX_OPCOES_MENU}
+          </span>
+        </legend>
+        <ol className="flex flex-col gap-1.5">
+          {opcoes.map((o, i) => {
+            const vazia = !o.texto.trim()
+            const repetida = repetidas.has(normalizarComparacao(o.texto))
+            return (
+              <li key={o.id} className="flex items-center gap-2">
+                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-hover text-xs font-semibold tabular-nums text-texto-2">
+                  {i + 1}
+                </span>
+                <Input
+                  aria-label={`Opção ${i + 1}`}
+                  maxLength={MAX_TEXTO_OPCAO}
+                  value={o.texto}
+                  placeholder="Ex.: Quero comprar"
+                  aria-invalid={(tocado && vazia) || repetida || undefined}
+                  className={cn('h-8 flex-1 text-[13px]', ((tocado && vazia) || repetida) && 'border-perigo')}
+                  onChange={(e) => mudarOpcoes(opcoes.map((x) => (x.id === o.id ? { ...x, texto: e.target.value } : x)))}
+                  onBlur={() => setTocado(true)}
+                />
+                <Button
+                  variant="fantasma"
+                  tamanho="icone-sm"
+                  aria-label={`Remover opção ${i + 1}`}
+                  title="Remover opção (a ligação dela sai junto)"
+                  disabled={opcoes.length <= 1}
+                  onClick={() => mudarOpcoes(opcoes.filter((x) => x.id !== o.id))}
+                >
+                  <X />
+                </Button>
+              </li>
+            )
+          })}
+        </ol>
+        {repetidas.size > 0 ? <p className="text-xs text-perigo-texto">Há opções repetidas</p> : null}
+        <Button
+          variant="secundaria"
+          tamanho="sm"
+          className="self-start"
+          disabled={opcoes.length >= MAX_OPCOES_MENU}
+          onClick={() => mudarOpcoes([...opcoes, { id: novoIdOpcao(opcoes), texto: '' }])}
+        >
+          <Plus /> Adicionar opção
+        </Button>
+      </fieldset>
+
+      <FormEspera config={{ quantidade: 1, unidade: 'dias', ...config }} aoMudar={aoMudar} tipo="menu" />
+
+      <p className="text-xs text-texto-2">
+        Aceita o número ou o texto da opção. Se a resposta não bater, manda uma vez “Não entendi, responda com o número da
+        opção.”; se errar de novo ou o tempo acabar, segue por{' '}
+        <strong className="font-medium text-texto">Não entendeu / não respondeu</strong>.
+      </p>
+
+      <CampoPainel
+        rotulo="Texto sem nome"
+        htmlFor={`${base}-sem-nome`}
+        dica="Usado no lugar de {{nome}} e {{primeiro_nome}} quando o lead não tem nome."
+      >
+        <Input
+          id={`${base}-sem-nome`}
+          maxLength={MAX_TEXTO_SEM_NOME}
+          placeholder="Ex.: cliente"
+          value={str(config.textoSemNome) ?? ''}
+          onChange={(e) => aoMudar({ ...config, textoSemNome: e.target.value })}
+        />
+      </CampoPainel>
+
+      <div className="flex items-start justify-between gap-3 rounded-ui border border-borda px-3 py-2.5">
+        <label htmlFor={`${base}-horario`} className="min-w-0 text-[13px] leading-5">
+          Só enviar em horário comercial
+          <span className="block text-xs leading-4 text-texto-3">Fora do horário, espera abrir.</span>
+        </label>
+        <Switch
+          id={`${base}-horario`}
+          checked={config.soHorarioComercial !== false}
+          onCheckedChange={(v) => aoMudar({ ...config, soHorarioComercial: v })}
+          className="mt-0.5"
+        />
+      </div>
+    </div>
+  )
+}
+
 function FormHorario() {
   return (
     <p className="text-[13px] text-texto-2">
@@ -840,5 +978,7 @@ export function FormularioNo({ tipo, config, aoMudar }: PropsForm & { tipo: Tipo
       return <FormHorario />
     case 'condicao':
       return <FormCondicao config={config} aoMudar={aoMudar} />
+    case 'menu':
+      return <FormMenu config={config} aoMudar={aoMudar} />
   }
 }

@@ -3,6 +3,7 @@ import { ErroApi } from '../erros.js';
 import { ErroProvedor } from '../whatsapp/provedor.js';
 import {
   ErroBanco,
+  casarOpcao,
   codigoErro,
   decidirEsperaResposta,
   ehLeasePerdido,
@@ -11,6 +12,7 @@ import {
   type Esperando,
   primeiroNome,
   renderizarTexto,
+  textoDoMenu,
 } from './motor.js';
 
 describe('variáveis da mensagem', () => {
@@ -86,5 +88,35 @@ describe('erros do banco', () => {
     expect(codigoErro(new ErroProvedor('rede', 'Não foi possível falar com a Evolution em https://x'))).toBe('provedor:rede');
     expect(codigoErro(new ErroApi(500, 'erro_interno', 'Erro interno.'))).toBe('api:erro_interno');
     expect(codigoErro(new Error('segredo'))).toBe('interno');
+  });
+});
+
+describe('menu de opções', () => {
+  const opcoes = [
+    { id: 'o1', texto: 'Quero comprar' },
+    { id: 'o2', texto: 'Assistência Técnica' },
+    { id: 'o3', texto: 'Falar com atendente' },
+  ];
+
+  it('texto enviado: texto, linha em branco e opções numeradas', () => {
+    expect(textoDoMenu('Olá! Escolha:\n', opcoes)).toBe('Olá! Escolha:\n\n1 - Quero comprar\n2 - Assistência Técnica\n3 - Falar com atendente');
+  });
+
+  it('aceita o número (com pontuação) ou o texto, sem maiúsculas, acentos e espaços', () => {
+    expect(casarOpcao('2', opcoes)).toBe('o2');
+    expect(casarOpcao(' 3. ', opcoes)).toBe('o3');
+    expect(casarOpcao('1)', opcoes)).toBe('o1');
+    expect(casarOpcao('assistencia   tecnica', opcoes)).toBe('o2');
+    expect(casarOpcao('QUERO COMPRAR!', opcoes)).toBe('o1');
+    expect(casarOpcao('2 - Assistência Técnica', opcoes)).toBe('o2');
+  });
+
+  it('não bate: número fora da lista, texto parcial, vazio', () => {
+    expect(casarOpcao('4', opcoes)).toBeNull();
+    expect(casarOpcao('0', opcoes)).toBeNull();
+    expect(casarOpcao('quero', opcoes)).toBeNull();
+    expect(casarOpcao('quero comprar um notebook', opcoes)).toBeNull();
+    expect(casarOpcao('   ', opcoes)).toBeNull();
+    expect(casarOpcao('', opcoes)).toBeNull();
   });
 });

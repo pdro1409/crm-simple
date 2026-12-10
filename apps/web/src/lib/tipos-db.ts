@@ -1612,6 +1612,9 @@ isOneToOne: false
 "horario_comercial_aberto":
 { Args: { "p_conta_id": string,"p_instante"?: string }; Returns: boolean
                            },
+"importar_automacoes":
+{ Args: { "p_automacoes": Json,"p_conta_id": string,"p_etapas": Json,"p_funis": Json,"p_grupos": Json,"p_prefixo": string,"p_tags": Json,"p_usuario_id": string }; Returns: (string)[]
+                           },
 "iniciar_conversa":
 { Args: { "p_conexao_id": string,"p_conta_id": string,"p_lead_id": string,"p_usuario_id": string }; Returns: string
                            },

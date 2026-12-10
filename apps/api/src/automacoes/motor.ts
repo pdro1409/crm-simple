@@ -9,8 +9,11 @@ import {
   ESQUEMAS_NO,
   caminhoMidiaAutomacaoValido,
   duracaoMs,
+  normalizarComparacao,
   proximoNo,
+  saidaDaOpcao,
   type ConfigEnviarMensagem,
+  type ConfigMenu,
   type ConfigNo,
   type Grafo,
   type No,
@@ -146,6 +149,30 @@ export function decidirEsperaResposta(esperando: Esperando, agoraBanco: string, 
   return 'continuar';
 }
 
+/** Mensagem do menu quando a resposta não bate com nenhuma opção (vai uma vez só). */
+export const MENSAGEM_NAO_ENTENDI = 'Não entendi, responda com o número da opção.';
+
+/** Texto enviado pelo nó menu: o texto, uma linha em branco e as opções numeradas ("1 - Comprar"). */
+export function textoDoMenu(texto: string, opcoes: readonly { texto: string }[]): string {
+  return `${texto.trimEnd()}\n\n${opcoes.map((o, i) => `${i + 1} - ${o.texto.trim()}`).join('\n')}`;
+}
+
+/**
+ * Opção escolhida numa resposta: o número da opção ("2", "2.", "2)"), o texto dela ou a linha inteira como
+ * foi enviada ("2 - Vender"), sem diferenciar maiúsculas, acentos e espaços. Null = não bate.
+ */
+export function casarOpcao(resposta: string, opcoes: readonly { id: string; texto: string }[]): string | null {
+  const r = normalizarComparacao(resposta).replace(/[.!?]+$/, '');
+  if (!r) return null;
+  const numero = /^(\d{1,2})[.)-]?$/.exec(r);
+  if (numero) return opcoes[Number(numero[1]) - 1]?.id ?? null;
+  const i = opcoes.findIndex((o, n) => {
+    const t = normalizarComparacao(o.texto).replace(/[.!?]+$/, '');
+    return t === r || `${n + 1}-${t}` === r;
+  });
+  return i >= 0 ? opcoes[i]!.id : null;
+}
+
 /** Envio sem confirmação há mais que isto (pelo relógio do banco) vira falha reenviável na retomada. */
 export const ENVIO_SEM_CONFIRMACAO_MS = 10 * 60_000;
 
@@ -279,7 +306,7 @@ async function rodar(ctx: Contexto): Promise<void> {
     }
 
     // Retomada de envio já iniciado: fecha o passo antes de qualquer outra coisa (a mensagem já existe).
-    const retomarEnvio = retomada !== null && no.tipo === 'enviar_mensagem';
+    const retomarEnvio = retomada !== null && (no.tipo === 'enviar_mensagem' || no.tipo === 'menu');
     if (!retomarEnvio) {
       const motivo = talvezDb(await ctx.deps.supabase.rpc('automacao_checar_saida', { p_execucao_id: exec.id }));
       if (motivo) {
@@ -414,6 +441,7 @@ async function executarNo(ctx: Contexto, no: No, esperando: Esperando | null, re
     if (no.tipo === 'condicao') {
       return { tipo: 'terminar', status: 'erro', motivo: 'config_invalida', passo: { status: 'erro', saida: null, detalhe: 'config_invalida' } };
     }
+    if (no.tipo === 'menu') return seguir('nao_entendeu', { status: 'erro', detalhe: 'config_invalida' });
     return seguir('padrao', { status: 'erro', detalhe: 'config_invalida' });
   }
   const cfg = parse.data;
@@ -438,6 +466,8 @@ async function executarNo(ctx: Contexto, no: No, esperando: Esperando | null, re
       return esperarHorarioComercial(ctx);
     case 'condicao':
       return condicao(ctx, no, cfg as ConfigNo<'condicao'>);
+    case 'menu':
+      return menu(ctx, no, cfg as ConfigMenu, esperando, retomada);
   }
 }
 
@@ -534,10 +564,20 @@ async function enviarMensagem(
   cfg: ConfigEnviarMensagem,
   retomada: Retomada | null,
 ): Promise<Resultado> {
-  const { deps, exec } = ctx;
-
   // Retomada: o passo 'iniciado' (com a mensagem) foi gravado antes do provedor. Nunca reenvia.
   if (retomada) return retomarEnvio(ctx, retomada);
+  return despachar(ctx, no, cfg);
+}
+
+/** O que `despachar` envia: o enviar_mensagem e o menu (texto do menu, ou o "Não entendi"). */
+type Envio = Pick<ConfigEnviarMensagem, 'tipo' | 'texto' | 'midia' | 'textoSemNome' | 'soHorarioComercial'>;
+
+/**
+ * Envia uma mensagem do fluxo pela conversa de contexto. Termina com `seguir('padrao')` e o passo (ok, erro,
+ * pulado) ou com `reagendar` (fora do horário comercial, ritmo da conexão).
+ */
+async function despachar(ctx: Contexto, no: No, cfg: Envio): Promise<Resultado> {
+  const { deps, exec } = ctx;
 
   // Checagem rápida do teto (a que vale é a de automacao_iniciar_envio, sob a trava do lead).
   const envios = checar(await deps.supabase.rpc('automacao_envios_24h', { p_lead_id: exec.lead_id })) ?? 0;
@@ -851,6 +891,177 @@ async function esperarResposta(
     status: 'esperando',
     esperando: { tipo: 'resposta', duracaoMs: duracaoMs(cfg.quantidade, cfg.unidade) },
   };
+}
+
+/** Mensagem do lead depois de um marco: id do evento (ordem de chegada) e texto (sem texto = ''). */
+interface Resposta {
+  evento: number;
+  texto: string;
+}
+
+/** Respostas lidas de uma vez: as de depois do aviso (decidem o erro) e as de antes (só procuram uma opção). */
+const RESPOSTAS_POR_LEITURA = 20;
+const RESPOSTAS_ANTES_DO_AVISO = 200;
+
+/**
+ * Mensagens que o lead mandou depois de um marco, na ordem de chegada (as `limite` primeiras): `desdeEvento` (id do
+ * evento) ou, sem ele, `desde` (instante do banco).
+ */
+async function respostasDesde(
+  ctx: Contexto,
+  marco: Pick<Esperando, 'desde' | 'desdeEvento'>,
+  limite = RESPOSTAS_POR_LEITURA,
+): Promise<Resposta[]> {
+  let q = ctx.deps.supabase
+    .from('automacao_eventos')
+    .select('id, dados')
+    .eq('conta_id', ctx.exec.conta_id)
+    .eq('lead_id', ctx.exec.lead_id)
+    .eq('tipo', 'mensagem_recebida');
+  q = marco.desdeEvento !== undefined ? q.gt('id', marco.desdeEvento) : q.gt('criado_em', marco.desde);
+  const eventos = checar(await q.order('id').limit(limite));
+  const ids = eventos
+    .map((e) => (e.dados as { mensagem_id?: unknown } | null)?.mensagem_id)
+    .filter((id): id is string => typeof id === 'string');
+  const textos = new Map<string, string>();
+  // Em lotes, para a lista de ids caber na URL do PostgREST.
+  for (let i = 0; i < ids.length; i += 50) {
+    const msgs = checar(
+      await ctx.deps.supabase
+        .from('mensagens')
+        .select('id, texto')
+        .eq('conta_id', ctx.exec.conta_id)
+        .in('id', ids.slice(i, i + 50)),
+    );
+    for (const m of msgs) textos.set(m.id, m.texto ?? '');
+  }
+  return eventos.map((e) => ({
+    evento: Number(e.id),
+    texto: textos.get((e.dados as { mensagem_id?: string } | null)?.mensagem_id ?? '') ?? '',
+  }));
+}
+
+/** Marcas do menu no histórico (passos sem saída do próprio nó, nesta execução). */
+const MENU_ENVIADO = 'menu_enviado';
+/** Grava junto o último evento avaliado: `menu_resposta_invalida:<id do evento>`. */
+const MENU_RESPOSTA_INVALIDA = 'menu_resposta_invalida';
+const MENU_REPETIDO = 'menu_repetido';
+
+type FaseMenu = 'enviar' | 'aguardar' | 'repetir' | 'aguardar_de_novo';
+
+/**
+ * Em que ponto o menu está, pelos passos já fechados deste nó nesta execução (o fluxo não tem ciclo: cada nó
+ * roda no máximo uma vez por execução). Não depende de `esperando`, que some num adiamento de horário comercial.
+ * `avaliadoAte`: último evento lido na primeira rodada (as respostas da segunda rodada contam a partir dele).
+ */
+async function faseDoMenu(ctx: Contexto, noId: string): Promise<{ fase: FaseMenu; avaliadoAte: number | null }> {
+  const linhas = checar(
+    await ctx.deps.supabase
+      .from('automacao_passos')
+      .select('detalhe')
+      .eq('execucao_id', ctx.exec.id)
+      .eq('no_id', noId)
+      .in('status', ['ok', 'erro', 'pulado'])
+      .not('detalhe', 'is', null),
+  );
+  const detalhes = linhas.map((l) => l.detalhe ?? '');
+  const invalida = detalhes.find((d) => d === MENU_RESPOSTA_INVALIDA || d.startsWith(`${MENU_RESPOSTA_INVALIDA}:`));
+  const n = invalida ? Number(invalida.slice(MENU_RESPOSTA_INVALIDA.length + 1)) : NaN;
+  const avaliadoAte = Number.isSafeInteger(n) && n > 0 ? n : null;
+  if (detalhes.includes(MENU_REPETIDO)) return { fase: 'aguardar_de_novo', avaliadoAte };
+  if (invalida) return { fase: 'repetir', avaliadoAte };
+  if (detalhes.includes(MENU_ENVIADO)) return { fase: 'aguardar', avaliadoAte: null };
+  return { fase: 'enviar', avaliadoAte: null };
+}
+
+/**
+ * Nó menu: envia o menu → espera a resposta → opção que bate segue por `opcao:<id>`; resposta que não bate manda
+ * "Não entendi…" uma vez e espera de novo; errou de novo ou passou o tempo → `nao_entendeu`. Envio que falha ou é
+ * pulado (teto de 24 h) também segue por `nao_entendeu`, com o passo de erro.
+ *
+ * Na segunda rodada, as respostas contam a partir do último evento da primeira (não do início da nova espera):
+ * uma opção válida mandada enquanto o "Não entendi" esperava o horário comercial não se perde.
+ */
+async function menu(
+  ctx: Contexto,
+  no: No,
+  cfg: ConfigMenu,
+  esperando: Esperando | null,
+  retomada: Retomada | null,
+): Promise<Resultado> {
+  const { fase, avaliadoAte } = await faseDoMenu(ctx, no.id);
+  const espera = { tipo: 'resposta' as const, duracaoMs: duracaoMs(cfg.quantidade, cfg.unidade) };
+  const comum = { textoSemNome: cfg.textoSemNome, soHorarioComercial: cfg.soHorarioComercial, tipo: 'texto' as const };
+  const opcaoEm = (rs: Resposta[]) => {
+    for (const r of rs) {
+      const id = casarOpcao(r.texto, cfg.opcoes);
+      if (id) return id;
+    }
+    return null;
+  };
+
+  /** Depois do envio: ok → fecha o passo do envio com a marca e começa a esperar; falha → `nao_entendeu`. */
+  const depoisDoEnvio = (r: Resultado, marca: string): Resultado => {
+    if (r.tipo !== 'seguir') return r;
+    if (r.passo?.status === 'ok') {
+      return { tipo: 'reagendar', status: 'esperando', esperando: espera, passo: { ...r.passo, saida: null, detalhe: marca } };
+    }
+    return seguir('nao_entendeu', r.passo);
+  };
+  const repetir = async () =>
+    depoisDoEnvio(await despachar(ctx, no, { ...comum, texto: MENSAGEM_NAO_ENTENDI, textoSemNome: null }), MENU_REPETIDO);
+
+  if (retomada) return depoisDoEnvio(await retomarEnvio(ctx, retomada), fase === 'repetir' ? MENU_REPETIDO : MENU_ENVIADO);
+  if (fase === 'enviar') {
+    return depoisDoEnvio(await despachar(ctx, no, { ...comum, texto: textoDoMenu(cfg.texto, cfg.opcoes) }), MENU_ENVIADO);
+  }
+  if (fase === 'repetir') {
+    // Antes de mandar o "Não entendi" (que pode ter esperado o horário comercial): já veio uma opção válida?
+    if (avaliadoAte !== null) {
+      const id = opcaoEm(
+        await respostasDesde(ctx, { desde: ctx.exec.agora_banco, desdeEvento: avaliadoAte }, RESPOSTAS_ANTES_DO_AVISO),
+      );
+      if (id) return seguir(saidaDaOpcao(id), { status: 'ok' });
+    }
+    return repetir();
+  }
+
+  // Aguardando. Sem espera em curso (a marca foi gravada, mas a espera não começou): começa agora.
+  if (esperando?.tipo !== 'resposta') return { tipo: 'reagendar', status: 'esperando', esperando: espera };
+
+  if (fase === 'aguardar_de_novo') {
+    // Entre a primeira rodada e o "Não entendi": só procura uma opção válida (o erro não conta aí).
+    if (avaliadoAte !== null && esperando.desdeEvento !== undefined && esperando.desdeEvento > avaliadoAte) {
+      const antes = await respostasDesde(ctx, { desde: esperando.desde, desdeEvento: avaliadoAte }, RESPOSTAS_ANTES_DO_AVISO);
+      const id = opcaoEm(antes.filter((r) => r.evento <= esperando.desdeEvento!));
+      if (id) return seguir(saidaDaOpcao(id), { status: 'ok' });
+    }
+    // Depois do "Não entendi" (marco da espera nova): opção segue; qualquer outra coisa é o segundo erro.
+    const depoisDoAviso = await respostasDesde(ctx, esperando);
+    const id = opcaoEm(depoisDoAviso);
+    if (id) return seguir(saidaDaOpcao(id), { status: 'ok' });
+    if (depoisDoAviso.length > 0) return seguir('nao_entendeu', { status: 'ok', detalhe: 'resposta_invalida' });
+    if (esperaVenceu(esperando, ctx.exec.agora_banco)) return seguir('nao_entendeu', { status: 'ok', detalhe: 'sem_resposta' });
+    return { tipo: 'reagendar', status: 'esperando', esperando: { tipo: 'resposta' } };
+  }
+
+  const respostas = await respostasDesde(ctx, esperando, RESPOSTAS_ANTES_DO_AVISO);
+  if (respostas.length === 0) {
+    if (esperaVenceu(esperando, ctx.exec.agora_banco)) return seguir('nao_entendeu', { status: 'ok', detalhe: 'sem_resposta' });
+    return { tipo: 'reagendar', status: 'esperando', esperando: { tipo: 'resposta' } };
+  }
+  const id = opcaoEm(respostas);
+  if (id) return seguir(saidaDaOpcao(id), { status: 'ok' });
+  // Primeira resposta que não bate: grava a marca com o último evento avaliado (sai da espera, mantém o lease) e
+  // manda o "Não entendi".
+  const ultimo = respostas.at(-1)!.evento;
+  await avancar(ctx, {
+    status: 'ativa',
+    proximoNo: no.id,
+    no,
+    passo: { status: 'ok', detalhe: `${MENU_RESPOSTA_INVALIDA}:${ultimo}` },
+  });
+  return repetir();
 }
 
 async function esperarHorarioComercial(ctx: Contexto): Promise<Resultado> {

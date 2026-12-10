@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   Ellipsis,
   Folder,
   FolderInput,
@@ -15,11 +16,13 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
   Workflow,
 } from 'lucide-react'
 import { Cabecalho, EstadoErro, EstadoVazio } from '@/components/estado'
 import { ConfirmarDialog } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogRodape } from '@/components/ui/dialog'
 import {
   Menu,
@@ -45,6 +48,7 @@ import {
   useDuplicarAutomacao,
   useExcluirAutomacao,
   useExcluirGrupo,
+  useExportarAutomacoes,
   useGruposAutomacao,
   useMoverParaGrupo,
   usePausarAtivar,
@@ -52,6 +56,7 @@ import {
   useRenomearGrupo,
 } from './hooks'
 import { contarNoGrupo, textoExcluirGrupo, FILTROS_STATUS, lerRecolhidos, montarSecoes, salvarRecolhidos, type FiltroStatus, type SecaoLista } from './lista'
+import { ImportarDialog } from './ImportarDialog'
 import { NovaAutomacaoDialog } from './NovaAutomacaoDialog'
 import { BadgeNaoPublicadas, BadgeRevisao, BadgeStatus, TextoTruncado } from './partes'
 import { textoGatilho, type Referencias } from './resumo'
@@ -62,6 +67,9 @@ type Acoes = {
   grupos: GrupoAutomacao[]
   aoExcluir: (a: AutomacaoLista) => void
   aoNovoGrupoPara: (a: AutomacaoLista) => void
+  aoExportar: (lista: AutomacaoLista[]) => void
+  selecionadas: ReadonlySet<string>
+  aoSelecionar: (id: string, marcada: boolean) => void
 }
 
 export function AutomacoesPagina() {
@@ -77,6 +85,9 @@ export function AutomacoesPagina() {
   const [status, setStatus] = useState<FiltroStatus>('todos')
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => lerRecolhidos())
   const [criando, setCriando] = useState(false)
+  const [importando, setImportando] = useState(false)
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(() => new Set())
+  const exportar = useExportarAutomacoes()
   const [excluindo, setExcluindo] = useState<AutomacaoLista | null>(null)
   const [renomeando, setRenomeando] = useState<GrupoAutomacao | null>(null)
   const [excluindoGrupo, setExcluindoGrupo] = useState<GrupoAutomacao | null>(null)
@@ -109,7 +120,32 @@ export function AutomacoesPagina() {
     setStatus('todos')
   }
 
-  const acoes: Acoes = { grupos: listaGrupos, aoExcluir: setExcluindo, aoNovoGrupoPara: setNovoGrupoPara }
+  // Seleção para exportar: só das automações que ainda existem na lista.
+  const marcadas = todas.filter((a) => selecionadas.has(a.id))
+  const aoSelecionar = useCallback((id: string, marcada: boolean) => {
+    setSelecionadas((atual) => {
+      const nova = new Set(atual)
+      if (marcada) nova.add(id)
+      else nova.delete(id)
+      return nova
+    })
+  }, [])
+  const aoExportar = useCallback(
+    (lista: AutomacaoLista[]) =>
+      exportar.mutate(
+        { ids: lista.map((a) => a.id), nomes: lista.map((a) => a.nome) },
+        { onSuccess: () => toast.success(lista.length === 1 ? 'Automação exportada' : `${lista.length} automações exportadas`) },
+      ),
+    [exportar],
+  )
+  const acoes: Acoes = {
+    grupos: listaGrupos,
+    aoExcluir: setExcluindo,
+    aoNovoGrupoPara: setNovoGrupoPara,
+    aoExportar,
+    selecionadas,
+    aoSelecionar,
+  }
   const carregando = lista.isPending || grupos.isPending
   const erro = lista.isError || grupos.isError
   // Sem `automacoes.ver` só se enxergam as ativas, então "vazio" é não ter nenhuma ativa.
@@ -130,9 +166,14 @@ export function AutomacoesPagina() {
         }
       >
         {editar ? (
-          <Button tamanho="sm" onClick={() => setCriando(true)}>
-            <Plus /> Nova automação
-          </Button>
+          <>
+            <Button tamanho="sm" variant="secundaria" onClick={() => setImportando(true)}>
+              <Upload /> Importar
+            </Button>
+            <Button tamanho="sm" onClick={() => setCriando(true)}>
+              <Plus /> Nova automação
+            </Button>
+          </>
         ) : null}
       </Cabecalho>
 
@@ -170,8 +211,21 @@ export function AutomacoesPagina() {
               </SelectContent>
             </Select>
           ) : null}
+          {marcadas.length > 0 ? (
+            <div className="ml-auto flex items-center gap-2" role="group" aria-label="Automações selecionadas">
+              <span className="text-xs tabular-nums text-texto-2" aria-live="polite">
+                {marcadas.length} {marcadas.length === 1 ? 'selecionada' : 'selecionadas'}
+              </span>
+              <Button tamanho="sm" variant="secundaria" carregando={exportar.isPending} onClick={() => aoExportar(marcadas)}>
+                <Download /> Exportar
+              </Button>
+              <Button tamanho="sm" variant="fantasma" onClick={() => setSelecionadas(new Set())}>
+                Limpar seleção
+              </Button>
+            </div>
+          ) : null}
           {filtrando ? (
-            <p className="ml-auto flex items-center gap-1.5 text-xs text-texto-2" aria-live="polite">
+            <p className={cn('flex items-center gap-1.5 text-xs text-texto-2', marcadas.length === 0 && 'ml-auto')} aria-live="polite">
               <span className="tabular-nums">
                 {formatarNumero(visiveis)} de {formatarNumero(total)}
               </span>
@@ -208,9 +262,14 @@ export function AutomacoesPagina() {
                 texto="Fluxos que enviam mensagens, movem leads e distribuem conversas sozinhos."
                 acao={
                   editar ? (
-                    <Button onClick={() => setCriando(true)}>
-                      <Plus /> Nova automação
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button variant="secundaria" onClick={() => setImportando(true)}>
+                        <Upload /> Importar
+                      </Button>
+                      <Button onClick={() => setCriando(true)}>
+                        <Plus /> Nova automação
+                      </Button>
+                    </div>
                   ) : undefined
                 }
               />
@@ -249,6 +308,7 @@ export function AutomacoesPagina() {
       {editar ? (
         <>
           <NovaAutomacaoDialog aberto={criando} aoMudar={setCriando} grupos={listaGrupos} />
+          <ImportarDialog aberto={importando} aoMudar={setImportando} />
           <ConfirmarDialog
             aberto={Boolean(excluindo)}
             aoMudar={(v) => !v && setExcluindo(null)}
@@ -413,6 +473,14 @@ function LinhaAutomacao({
 
   return (
     <li className="relative flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-superficie-2 max-sm:flex-wrap">
+      {editar && completo ? (
+        <Checkbox
+          checked={acoes.selecionadas.has(a.id)}
+          onCheckedChange={(v) => acoes.aoSelecionar(a.id, v === true)}
+          aria-label={`Selecionar ${a.nome}`}
+          className="relative z-10"
+        />
+      ) : null}
       <div className="min-w-0 flex-1">
         {editar ? (
           <Link
@@ -467,6 +535,9 @@ function MenuAutomacao({ automacao: a, acoes }: { automacao: AutomacaoLista; aco
           }
         >
           <Copy /> Duplicar
+        </MenuItem>
+        <MenuItem onSelect={() => acoes.aoExportar([a])}>
+          <Download /> Exportar
         </MenuItem>
         <MenuSub>
           <MenuSubTrigger>

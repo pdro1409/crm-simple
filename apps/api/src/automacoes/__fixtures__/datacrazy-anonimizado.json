@@ -1,0 +1,1067 @@
+{
+  "hasInvalidReferences": false,
+  "data": {
+    "tags": [],
+    "additionalFields": [],
+    "businessLossReasons": [],
+    "activityTypes": [],
+    "pipelines": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": null,
+        "name": "GARANTIA (EQUIPE A)",
+        "description": "",
+        "image": "",
+        "group": "Grupo exemplo",
+        "stagesCount": 3,
+        "icon": "",
+        "color": "",
+        "permissions": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "disableAttendantChange": false,
+          "disableDelete": false,
+          "showOnlyMine": false,
+          "disableCreate": false
+        },
+        "stages": [
+          {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Ag. Atendimento",
+            "color": "#3B82F6",
+            "index": 0,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 2",
+            "color": "#3B82F6",
+            "index": 1,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 3",
+            "color": "#3B82F6",
+            "index": 2,
+            "activitiesCount": 0,
+            "activities": []
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": null,
+        "name": "ASSISTÊNCIA (EQUIPE A)",
+        "description": "",
+        "image": "",
+        "group": "Grupo exemplo",
+        "stagesCount": 9,
+        "icon": "",
+        "color": "",
+        "permissions": {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "disableAttendantChange": false,
+          "disableDelete": false,
+          "showOnlyMine": false,
+          "disableCreate": false
+        },
+        "stages": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "AG. ATENDIMENTO",
+            "color": "#3B82F6",
+            "index": 0,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 2",
+            "color": "#3B82F6",
+            "index": 1,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 3",
+            "color": "#3B82F6",
+            "index": 2,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000011",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 4",
+            "color": "#3B82F6",
+            "index": 3,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 5",
+            "color": "#3B82F6",
+            "index": 4,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000013",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 6",
+            "color": "#3B82F6",
+            "index": 5,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000014",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 7",
+            "color": "#3B82F6",
+            "index": 6,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000015",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 8",
+            "color": "#3B82F6",
+            "index": 7,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000016",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 9",
+            "color": "#3B82F6",
+            "index": 8,
+            "activitiesCount": 0,
+            "activities": []
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000017",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "name": "VENDAS (EQUIPE B)",
+        "description": "",
+        "image": "",
+        "group": "Grupo exemplo",
+        "stagesCount": 12,
+        "icon": "",
+        "color": "",
+        "permissions": {
+          "id": "00000000-0000-4000-8000-000000000018",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "disableAttendantChange": false,
+          "disableDelete": false,
+          "showOnlyMine": false,
+          "disableCreate": false
+        },
+        "stages": [
+          {
+            "id": "00000000-0000-4000-8000-000000000019",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "AG. Atendimento",
+            "color": "#3B82F6",
+            "index": 0,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000020",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 2",
+            "color": "#3B82F6",
+            "index": 1,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000021",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 3",
+            "color": "#3B82F6",
+            "index": 2,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000022",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 4",
+            "color": "#3B82F6",
+            "index": 3,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000023",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 5",
+            "color": "#3B82F6",
+            "index": 4,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000024",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 6",
+            "color": "#3B82F6",
+            "index": 5,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000025",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 7",
+            "color": "#3B82F6",
+            "index": 6,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000026",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 8",
+            "color": "#3B82F6",
+            "index": 7,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000027",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 9",
+            "color": "#3B82F6",
+            "index": 8,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 10",
+            "color": "#3B82F6",
+            "index": 9,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000029",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 11",
+            "color": "#3B82F6",
+            "index": 10,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000030",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 12",
+            "color": "#3B82F6",
+            "index": 11,
+            "activitiesCount": 0,
+            "activities": []
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000031",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": null,
+        "name": "COMPRAS (EQUIPE A)",
+        "description": "",
+        "image": "",
+        "group": "Grupo exemplo",
+        "stagesCount": 5,
+        "icon": "",
+        "color": "",
+        "permissions": {
+          "id": "00000000-0000-4000-8000-000000000032",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "disableAttendantChange": false,
+          "disableDelete": false,
+          "showOnlyMine": false,
+          "disableCreate": false
+        },
+        "stages": [
+          {
+            "id": "00000000-0000-4000-8000-000000000033",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Ag. Atendimento",
+            "color": "#3B82F6",
+            "index": 0,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000034",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 2",
+            "color": "#3B82F6",
+            "index": 1,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000035",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 3",
+            "color": "#3B82F6",
+            "index": 2,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000036",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 4",
+            "color": "#3B82F6",
+            "index": 3,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000037",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 5",
+            "color": "#3B82F6",
+            "index": 4,
+            "activitiesCount": 0,
+            "activities": []
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000038",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "name": "VENDAS (EQUIPE A)",
+        "description": "",
+        "image": "",
+        "group": "Grupo exemplo",
+        "stagesCount": 11,
+        "icon": "",
+        "color": "",
+        "permissions": {
+          "id": "00000000-0000-4000-8000-000000000039",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "disableAttendantChange": false,
+          "disableDelete": false,
+          "showOnlyMine": false,
+          "disableCreate": false
+        },
+        "stages": [
+          {
+            "id": "00000000-0000-4000-8000-000000000040",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "AG. Atendimento",
+            "color": "#3B82F6",
+            "index": 0,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000041",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 2",
+            "color": "#3B82F6",
+            "index": 1,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000042",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 3",
+            "color": "#3B82F6",
+            "index": 2,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000043",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 4",
+            "color": "#3B82F6",
+            "index": 3,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000044",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 5",
+            "color": "#3B82F6",
+            "index": 4,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000045",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 6",
+            "color": "#3B82F6",
+            "index": 5,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000046",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 7",
+            "color": "#3B82F6",
+            "index": 6,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000047",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 8",
+            "color": "#3B82F6",
+            "index": 7,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000048",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 9",
+            "color": "#3B82F6",
+            "index": 8,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000049",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 10",
+            "color": "#3B82F6",
+            "index": 9,
+            "activitiesCount": 0,
+            "activities": []
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000050",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": null,
+            "name": "Etapa 11",
+            "color": "#3B82F6",
+            "index": 10,
+            "activitiesCount": 0,
+            "activities": []
+          }
+        ]
+      }
+    ],
+    "departments": [],
+    "workingHours": [],
+    "automations": [
+      {
+        "id": "00000000-0000-4000-8000-000000000051",
+        "name": "Loja Exemplo - boas-vindas",
+        "description": "Bot de boas-vindas (exemplo)",
+        "group": "Loja Exemplo",
+        "active": true,
+        "imageUrl": "https://example.test/imagem.png",
+        "loopLevel": null,
+        "versionId": "00000000-0000-4000-8000-000000000052",
+        "versionName": "Loja Exemplo - boas-vindas",
+        "version": 1,
+        "tenantId": "00000000-0000-4000-8000-000000000053",
+        "notes": [],
+        "blocks": [
+          {
+            "id": "00000000-0000-4000-8000-000000000054",
+            "type": "action",
+            "presentation": {
+              "x": 3301.638341942746,
+              "y": 653.1225247374886
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                },
+                {
+                  "name": "change-conversation-attendant-action",
+                  "group": "messages",
+                  "options": {
+                    "type": "current-conversation",
+                    "instanceId": "",
+                    "attendantId": "00000000-0000-4000-8000-000000000055"
+                  }
+                },
+                {
+                  "name": "create-business-action",
+                  "group": "business",
+                  "options": {
+                    "stageId": "00000000-0000-4000-8000-000000000003",
+                    "resolvedReferences": {
+                      "stages": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "name": "Ag. Atendimento",
+                          "color": "#3B82F6",
+                          "pipelineId": "00000000-0000-4000-8000-000000000001",
+                          "pipelineName": "GARANTIA (EQUIPE A)"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "nextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000056",
+            "type": "action",
+            "presentation": {
+              "x": 698.73363823058,
+              "y": 10.83961533100145
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                }
+              ],
+              "nextBlockId": "00000000-0000-4000-8000-000000000057"
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000058",
+            "type": "action",
+            "presentation": {
+              "x": 3305.341142334376,
+              "y": 280.9395947314351
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                },
+                {
+                  "name": "change-conversation-attendant-action",
+                  "group": "messages",
+                  "options": {
+                    "type": "current-conversation",
+                    "instanceId": "",
+                    "attendantId": "00000000-0000-4000-8000-000000000055"
+                  }
+                },
+                {
+                  "name": "create-business-action",
+                  "group": "business",
+                  "options": {
+                    "stageId": "00000000-0000-4000-8000-000000000008",
+                    "resolvedReferences": {
+                      "stages": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000008",
+                          "name": "AG. ATENDIMENTO",
+                          "color": "#3B82F6",
+                          "pipelineId": "00000000-0000-4000-8000-000000000006",
+                          "pipelineName": "ASSISTÊNCIA (EQUIPE A)"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "nextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000059",
+            "type": "action",
+            "presentation": {
+              "x": 3301.859028976974,
+              "y": 1039.181630549566
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                },
+                {
+                  "name": "change-conversation-attendant-action",
+                  "group": "messages",
+                  "options": {
+                    "type": "current-conversation",
+                    "instanceId": "",
+                    "attendantId": "00000000-0000-4000-8000-000000000055"
+                  }
+                },
+                {
+                  "name": "create-business-action",
+                  "group": "business",
+                  "options": {
+                    "stageId": "00000000-0000-4000-8000-000000000019",
+                    "resolvedReferences": {
+                      "stages": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000019",
+                          "name": "AG. Atendimento",
+                          "color": "#3B82F6",
+                          "pipelineId": "00000000-0000-4000-8000-000000000017",
+                          "pipelineName": "VENDAS (EQUIPE B)"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "nextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000060",
+            "type": "condition",
+            "presentation": {
+              "x": 364.8947122605774,
+              "y": -279.6965454745318
+            },
+            "options": {
+              "conditions": [
+                {
+                  "name": "conversation-has-attendant-condition",
+                  "group": "messages",
+                  "options": {
+                    "attendantIds": []
+                  }
+                }
+              ],
+              "trueNextBlockId": "",
+              "falseNextBlockId": "00000000-0000-4000-8000-000000000056"
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000061",
+            "type": "action",
+            "presentation": {
+              "x": 3295.004276930398,
+              "y": -100.0302093862258
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                },
+                {
+                  "name": "change-conversation-attendant-action",
+                  "group": "messages",
+                  "options": {
+                    "type": "current-conversation",
+                    "instanceId": "",
+                    "attendantId": "00000000-0000-4000-8000-000000000055"
+                  }
+                },
+                {
+                  "name": "create-business-action",
+                  "group": "business",
+                  "options": {
+                    "stageId": "00000000-0000-4000-8000-000000000033",
+                    "resolvedReferences": {
+                      "stages": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000033",
+                          "name": "Ag. Atendimento",
+                          "color": "#3B82F6",
+                          "pipelineId": "00000000-0000-4000-8000-000000000031",
+                          "pipelineName": "COMPRAS (EQUIPE A)"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "nextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000062",
+            "type": "trigger",
+            "presentation": {
+              "x": 0,
+              "y": 0
+            },
+            "options": {
+              "triggers": [
+                {
+                  "name": "message-received-trigger",
+                  "group": "messages",
+                  "options": {
+                    "type": "contains",
+                    "keywords": [],
+                    "instanceId": "instancia-de-teste-01",
+                    "listenGroup": false,
+                    "receiveJson": false,
+                    "initializeSession": "only-if-finished"
+                  }
+                }
+              ],
+              "nextBlockId": "00000000-0000-4000-8000-000000000060"
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000057",
+            "type": "chat",
+            "presentation": {
+              "x": 1033.118784963574,
+              "y": 134.4271270284689
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000063",
+                  "options": {
+                    "text": "Olá! Bem-vindo(a) à Loja Exemplo.\n\nEscolha uma opção",
+                    "buttons": [
+                      {
+                        "id": "00000000-0000-4000-8000-000000000064",
+                        "text": "Quero comprar um produto",
+                        "type": "button",
+                        "nextBlockId": "00000000-0000-4000-8000-000000000065"
+                      },
+                      {
+                        "id": "00000000-0000-4000-8000-000000000066",
+                        "text": "Quero vender meu produto",
+                        "type": "button",
+                        "nextBlockId": "00000000-0000-4000-8000-000000000067"
+                      },
+                      {
+                        "id": "00000000-0000-4000-8000-000000000068",
+                        "text": "Assistência técnica",
+                        "type": "button",
+                        "nextBlockId": "00000000-0000-4000-8000-000000000069"
+                      },
+                      {
+                        "id": "00000000-0000-4000-8000-000000000070",
+                        "text": "Acionar garantia",
+                        "type": "button",
+                        "nextBlockId": "00000000-0000-4000-8000-000000000071"
+                      },
+                      {
+                        "id": "00000000-0000-4000-8000-000000000072",
+                        "text": "Fazer uma troca",
+                        "type": "button",
+                        "nextBlockId": "00000000-0000-4000-8000-000000000073"
+                      }
+                    ],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000069",
+            "type": "chat",
+            "presentation": {
+              "x": 1444.172083689876,
+              "y": 175.1884910687587
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000074",
+                  "options": {
+                    "text": "Texto de exemplo da assistência técnica.",
+                    "buttons": [],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "00000000-0000-4000-8000-000000000058",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000067",
+            "type": "chat",
+            "presentation": {
+              "x": 1367.297697119946,
+              "y": -139.4737850693734
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000075",
+                  "options": {
+                    "text": "Texto de exemplo para quem quer vender: conte marca e modelo.",
+                    "buttons": [],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "00000000-0000-4000-8000-000000000061",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000076",
+            "type": "action",
+            "presentation": {
+              "x": 3281.739091072031,
+              "y": -551.3040728779467
+            },
+            "options": {
+              "actions": [
+                {
+                  "name": "create-lead-action",
+                  "group": "lead",
+                  "options": {}
+                },
+                {
+                  "name": "change-conversation-attendant-action",
+                  "group": "messages",
+                  "options": {
+                    "type": "current-conversation",
+                    "instanceId": "",
+                    "attendantId": "00000000-0000-4000-8000-000000000055"
+                  }
+                },
+                {
+                  "name": "create-business-action",
+                  "group": "business",
+                  "options": {
+                    "stageId": "00000000-0000-4000-8000-000000000040",
+                    "resolvedReferences": {
+                      "stages": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000040",
+                          "name": "AG. Atendimento",
+                          "color": "#3B82F6",
+                          "pipelineId": "00000000-0000-4000-8000-000000000038",
+                          "pipelineName": "VENDAS (EQUIPE A)"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "nextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000071",
+            "type": "chat",
+            "presentation": {
+              "x": 1426.970424448653,
+              "y": 479.5633051637319
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000077",
+                  "options": {
+                    "text": "Texto de exemplo da garantia.",
+                    "buttons": [],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "00000000-0000-4000-8000-000000000054",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000065",
+            "type": "chat",
+            "presentation": {
+              "x": 1327.621991020352,
+              "y": -380.1904064910191
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000078",
+                  "options": {
+                    "text": "Texto de exemplo para quem quer comprar. Visite www.example.test.",
+                    "buttons": [],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "00000000-0000-4000-8000-000000000076",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000073",
+            "type": "chat",
+            "presentation": {
+              "x": 1361.970424448653,
+              "y": 718.0526497985838
+            },
+            "options": {
+              "messages": [
+                {
+                  "name": "send-text-message",
+                  "group": "messages",
+                  "stepId": "00000000-0000-4000-8000-000000000079",
+                  "options": {
+                    "text": "Texto de exemplo da troca.",
+                    "buttons": [],
+                    "breakMessages": false,
+                    "breakMessagesIntervalInSeconds": 2
+                  }
+                }
+              ],
+              "platform": "",
+              "provider": "",
+              "timezone": "",
+              "contactId": "",
+              "instanceId": "",
+              "nextBlockId": "00000000-0000-4000-8000-000000000059",
+              "isAnnotation": false,
+              "scheduledDate": "",
+              "errorNextBlockId": ""
+            },
+            "sourceBlockId": null
+          }
+        ]
+      }
+    ]
+  }
+}

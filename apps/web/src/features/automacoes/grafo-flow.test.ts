@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conferirLigacao, criaCiclo, novoIdAresta, novoIdNo, paraFlow, paraGrafo } from './grafo-flow'
+import { arestasSemSaida, conferirLigacao, criaCiclo, novoIdAresta, novoIdNo, paraFlow, paraGrafo } from './grafo-flow'
 import type { Grafo } from './tipos'
 
 const grafo: Grafo = {
@@ -95,5 +95,45 @@ describe('ids', () => {
     expect(id).toMatch(/^esperar-horario-comercial-[a-z0-9]+$/)
     expect(id.length).toBeLessThanOrEqual(64)
     expect(novoIdAresta('x'.repeat(40), 'nao_respondeu', 'y'.repeat(40))).toHaveLength(64)
+  })
+})
+
+describe('menu de opções', () => {
+  const menu: Grafo = {
+    nos: [
+      { id: 'gatilho', tipo: 'gatilho', config: { tipo: 'manual' }, posicao: { x: 0, y: 0 } },
+      {
+        id: 'menu',
+        tipo: 'menu',
+        config: { texto: 'Escolha', opcoes: [{ id: 'o1', texto: 'Comprar' }, { id: 'o2', texto: 'Vender' }] },
+        posicao: { x: 0, y: 100 },
+      },
+      { id: 'a', tipo: 'aplicar_tag', config: {}, posicao: { x: 0, y: 200 } },
+    ],
+    arestas: [
+      { id: 'e1', origem: 'gatilho', saida: 'padrao', destino: 'menu' },
+      { id: 'e2', origem: 'menu', saida: 'opcao:o1', destino: 'a' },
+    ],
+  }
+
+  it('cada opção é uma saída; opção que não existe é recusada', () => {
+    expect(conferirLigacao(menu, { origem: 'menu', saida: 'opcao:o2', destino: 'a' })).toBe('ok')
+    expect(conferirLigacao(menu, { origem: 'menu', saida: 'nao_entendeu', destino: 'a' })).toBe('ok')
+    expect(conferirLigacao(menu, { origem: 'menu', saida: 'opcao:o1', destino: 'a' })).toBe('ocupada')
+    expect(conferirLigacao(menu, { origem: 'menu', saida: 'opcao:o9', destino: 'a' })).toBe('saida_invalida')
+    expect(conferirLigacao(menu, { origem: 'menu', saida: 'padrao', destino: 'a' })).toBe('saida_invalida')
+  })
+
+  it('a saída da opção vai e volta no grafo', () => {
+    const { nodes, edges } = paraFlow(menu)
+    expect(paraGrafo(nodes, edges).arestas).toContainEqual(
+      expect.objectContaining({ origem: 'menu', saida: 'opcao:o1', destino: 'a' }),
+    )
+  })
+
+  it('ao remover uma opção, a ligação dela é apontada para sair', () => {
+    const { edges } = paraFlow(menu)
+    const orfas = arestasSemSaida(edges, 'menu', 'menu', { texto: 'x', opcoes: [{ id: 'o2', texto: 'Vender' }] })
+    expect(orfas.map((e) => e.id)).toEqual(['e2'])
   })
 })
