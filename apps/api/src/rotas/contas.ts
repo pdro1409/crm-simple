@@ -107,7 +107,8 @@ export function rotasContas(deps: Deps): Router {
    */
   r.get('/eu', exigirMembro, async (_req, res) => {
     const m = membroDe(res);
-    const alcance = await carregarAlcance(deps, m);
+    // Já sai em `autenticar`, junto com o membro.
+    const alcance = await (res.locals.alcance ?? carregarAlcance(deps, m));
     res.json({
       usuarioId: m.usuarioId,
       contaId: m.contaId,

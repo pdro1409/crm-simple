@@ -192,11 +192,21 @@ export function useMencoesTempoReal({
   )
 }
 
-/** Depois de `POST /lida` (que também marca as menções da conversa): tira a conversa do sino na hora. */
+/**
+ * Menções da conversa no `POST /lida` (que também as marca): `otimista` tira a conversa do sino na hora, antes da
+ * resposta; `confirmar` recarrega do servidor quando a chamada termina (deu certo ou não: no erro, a menção volta).
+ */
 export function useAoMarcarMencoesLidas() {
   const qc = useQueryClient()
-  return (conversaId: string) => {
-    qc.setQueryData<{ nota_id: string; conversa_id: string }[]>(chaveNaoLidas, (d) => d?.filter((m) => m.conversa_id !== conversaId))
-    void qc.invalidateQueries({ queryKey: CHAVE_MENCOES })
-  }
+  return useMemo(
+    () => ({
+      otimista: (conversaId: string) => {
+        qc.setQueryData<{ nota_id: string; conversa_id: string }[]>(chaveNaoLidas, (d) =>
+          d?.filter((m) => m.conversa_id !== conversaId),
+        )
+      },
+      confirmar: () => void qc.invalidateQueries({ queryKey: CHAVE_MENCOES }),
+    }),
+    [qc],
+  )
 }

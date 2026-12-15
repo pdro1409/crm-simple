@@ -10,6 +10,7 @@ import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
 import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
 import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '../fora-horario.js';
 import { descreverErro } from '../log.js';
+import { emOrdem } from '../paralelo.js';
 import { caminhoMidia, mimeAceito, removerMidia, subirMidia } from '../midia.js';
 import { provedorDaConexao } from '../whatsapp/conexao.js';
 import { esquemaUuid, idDe, validar } from '../validacao.js';
@@ -59,10 +60,17 @@ export function rotasConversas(deps: Deps): Router {
 
   r.post('/conversas/:id/mensagens', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
-    const conversa = await conversaVisivel(deps, membro, idDe(req));
-    const { texto, respondeA } = validar(corpoTexto, req.body);
-    if (respondeA) await conferirCitacao(deps, membro.contaId, conversa.id, respondeA);
-    const assinatura = await resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto');
+    const conversaId = idDe(req);
+    // Conversa, citação e assinatura numa ida só. Os erros saem na ordem de antes: 404 da conversa, corpo
+    // inválido, citação inválida. A citação é conferida com o id da URL (a conversa ainda pode dar 404 e então
+    // nada é gravado).
+    const corpo = Promise.resolve().then(() => validar(corpoTexto, req.body));
+    const [conversa, { texto, respondeA }, , assinatura] = await emOrdem(
+      conversaVisivel(deps, membro, conversaId),
+      corpo,
+      corpo.then((c) => (c.respondeA ? conferirCitacao(deps, membro.contaId, conversaId, c.respondeA) : undefined)),
+      resolverAssinatura(deps, membro.contaId, membro.usuarioId, 'texto'),
+    );
     const mensagemId = ok(
       await registrarEnvio(deps, membro.contaId, {
         conversaId: conversa.id,
@@ -73,7 +81,9 @@ export function rotasConversas(deps: Deps): Router {
         respondeA,
       }),
     );
-    res.status(201).json(await despacharMensagem(deps, mensagemId, membro.contaId));
+    res
+      .status(201)
+      .json(await despacharMensagem(deps, mensagemId, membro.contaId, undefined, { conversaId: conversa.id, conexaoId: conversa.conexao_id }));
   });
 
   r.post('/conversas/:id/midia', exigir('mensagens.enviar'), upload.single('arquivo'), async (req, res) => {
@@ -218,19 +228,20 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/lida', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    ok(
-      await deps.supabase.from('conversas').update({ nao_lidas: 0 }).eq('id', conversa.id).eq('conta_id', membro.contaId),
-    );
-    // Menções ao próprio usuário nesta conversa (o "@" da lista e o sino) também ficam lidas.
-    ok(
-      await deps.supabase
+    // Os dois updates não dependem um do outro: saem juntos. Menções ao próprio usuário nesta conversa (o "@" da
+    // lista e o sino) também ficam lidas.
+    const [conversas, mencoes] = await Promise.all([
+      deps.supabase.from('conversas').update({ nao_lidas: 0 }).eq('id', conversa.id).eq('conta_id', membro.contaId),
+      deps.supabase
         .from('nota_mencoes')
         .update({ lida_em: new Date().toISOString() })
         .eq('conta_id', membro.contaId)
         .eq('conversa_id', conversa.id)
         .eq('usuario_id', membro.usuarioId)
         .is('lida_em', null),
-    );
+    ]);
+    ok(conversas);
+    ok(mencoes);
     res.status(204).end();
   });
 

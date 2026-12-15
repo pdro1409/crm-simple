@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('../mensagens/adiantar', () => ({ abreConversa: () => false, useAdiantarConversa: () => {} }))
 vi.mock('./sessao', () => ({
   useSessao: () => h.sessao,
   useEu: () => h.eu,
