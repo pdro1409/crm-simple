@@ -2,6 +2,7 @@ import { pode, type Membro } from './auth.js';
 import type { Deps } from './deps.js';
 import { ok, talvez, type Linha } from './db/cliente.js';
 import { naoEncontrado } from './erros.js';
+import { emOrdem } from './paralelo.js';
 
 /** Permissões efetivas de um usuário numa conexão: ter o número e o cargo ter a chave (ou acesso total). */
 export interface PermissaoConexao {
@@ -96,17 +97,23 @@ export async function permissoesDoMembro(deps: Deps, membro: Membro): Promise<Pe
   }));
 }
 
-/** Carrega a conversa da conta do membro; 404 se não existe ou não é visível para ele. */
+/**
+ * Carrega a conversa da conta do membro; 404 se não existe ou não é visível para ele. Sem acesso total, os números
+ * do membro (`carregarAcesso`) saem junto com a conversa: uma ida ao Supabase em vez de duas.
+ */
 export async function conversaVisivel(deps: Deps, membro: Membro, conversaId: string): Promise<Linha<'conversas'>> {
-  const conversa = talvez(
-    await deps.supabase.from('conversas').select('*').eq('id', conversaId).eq('conta_id', membro.contaId).maybeSingle(),
-  );
+  const consulta = deps.supabase
+    .from('conversas')
+    .select('*')
+    .eq('id', conversaId)
+    .eq('conta_id', membro.contaId)
+    .maybeSingle()
+    .then((r) => talvez(r));
+  const precisaAcesso = !membro.acessoTotal && veConversas(membro);
+  const [conversa, acesso] = await emOrdem(consulta, precisaAcesso ? carregarAcesso(deps, membro) : Promise.resolve(null));
   if (!conversa) throw naoEncontrado('Conversa não encontrada.');
   if (membro.acessoTotal) return conversa;
-  if (veConversas(membro)) {
-    if (conversa.responsavel_id === membro.usuarioId) return conversa;
-    if (podeVerConversa(await carregarAcesso(deps, membro), conversa)) return conversa;
-  }
+  if (acesso && podeVerConversa(acesso, conversa)) return conversa;
   throw naoEncontrado('Conversa não encontrada.');
 }
 

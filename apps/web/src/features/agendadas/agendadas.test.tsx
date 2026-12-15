@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
 import type { MensagemAgendada } from '@/lib/tipos'
 import {
@@ -245,6 +245,12 @@ describe('FaixaAgendadas', () => {
   })
 
   it('editar troca texto e hora', async () => {
+    // O diálogo de edição calcula os atalhos ("Segunda às 9h") pelo relógio: fixa a data para o teste não depender do dia.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     h.linhas = [ag({})]
     h.patch.mockResolvedValue(ag({ texto: 'Lembrete novo', agendada_para: new Date(2026, 11, 14, 9, 0).toISOString() }))
     render(comQuery(<FaixaAgendadas conversaId="cv1" agora={() => AGORA} />))

@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
   type UseQueryResult,
   type QueryKey,
 } from '@tanstack/react-query'
@@ -15,6 +16,7 @@ import { supabase } from '@/lib/supabase'
 import type { Conversa, MensagemTipo } from '@/lib/tipos'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosConversas, selectConversas, type FiltrosInbox } from './filtros'
+import { CHAVE_NAO_LIDAS } from './hooks-nao-lidas'
 
 export const TAMANHO_PAGINA_CONVERSAS = 30
 
@@ -232,18 +234,45 @@ function useAoFalharNaConversa() {
   }
 }
 
+/** Zera `nao_lidas` da conversa no detalhe e em todas as listas carregadas. */
+function zerarNaoLidasNoCache(qc: QueryClient, conversaId: string) {
+  qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) => (c ? { ...c, nao_lidas: 0 } : c))
+  qc.setQueriesData<InfiniteData<ConversaItem[]>>({ queryKey: ['conversas'] }, (d) =>
+    d ? { ...d, pages: d.pages.map((p) => p.map((c) => (c.id === conversaId ? { ...c, nao_lidas: 0 } : c))) } : d,
+  )
+}
+
+/** A conversa aparece com não lidas em algum cache (detalhe ou lista)? */
+function temNaoLidasNoCache(qc: QueryClient, conversaId: string): boolean {
+  if ((qc.getQueryData<ConversaDetalhe | null>(['conversa', conversaId])?.nao_lidas ?? 0) > 0) return true
+  return qc
+    .getQueriesData<InfiniteData<ConversaItem[]>>({ queryKey: ['conversas'] })
+    .some(([, d]) => d?.pages.some((p) => p.some((c) => c.id === conversaId && c.nao_lidas > 0)))
+}
+
+/**
+ * Marca como lida sem esperar a API: zera na hora a conversa (detalhe e listas) e tira uma do contador de não lidas;
+ * o POST segue em segundo plano. Se falhar, recarrega do servidor e volta o valor real.
+ */
 export function useMarcarLida() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (conversaId: string) => api.post(`/api/conversas/${conversaId}/lida`),
+    onMutate: (conversaId) => {
+      if (temNaoLidasNoCache(qc, conversaId)) {
+        qc.setQueryData<number>(CHAVE_NAO_LIDAS, (n) => (n === undefined ? n : Math.max(0, n - 1)))
+      }
+      zerarNaoLidasNoCache(qc, conversaId)
+    },
     onSuccess: (_d, conversaId) => {
-      void qc.invalidateQueries({ queryKey: ['nao-lidas'] })
-      qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) => (c ? { ...c, nao_lidas: 0 } : c))
-      qc.setQueriesData<InfiniteData<ConversaItem[]>>({ queryKey: ['conversas'] }, (d) =>
-        d
-          ? { ...d, pages: d.pages.map((p) => p.map((c) => (c.id === conversaId ? { ...c, nao_lidas: 0 } : c))) }
-          : d,
-      )
+      void qc.invalidateQueries({ queryKey: CHAVE_NAO_LIDAS })
+      // Uma recarga que saiu antes do POST pode ter trazido o valor antigo de volta.
+      zerarNaoLidasNoCache(qc, conversaId)
+    },
+    onError: (_e, conversaId) => {
+      void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
+      void qc.invalidateQueries({ queryKey: ['conversas'] })
+      void qc.invalidateQueries({ queryKey: CHAVE_NAO_LIDAS })
     },
   })
 }

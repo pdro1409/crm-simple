@@ -1,7 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
+import { carregarAlcance, type Alcance } from './alcance.js';
 import type { Deps } from './deps.js';
-import { talvez } from './db/cliente.js';
+import { talvez, type Supabase } from './db/cliente.js';
 import { ErroApi, proibido } from './erros.js';
+import { antecipar } from './paralelo.js';
 import { CHAVES, ehChave, type Chave } from './permissoes.js';
 
 export interface Usuario {
@@ -27,6 +29,8 @@ declare global {
     interface Locals {
       usuario?: Usuario;
       membro?: Membro | null;
+      /** Alcance de `GET /api/eu`, lido junto com o membro (ver `autenticar`). */
+      alcance?: Promise<Alcance>;
     }
   }
 }
@@ -59,19 +63,51 @@ export async function carregarMembro(deps: Deps, usuarioId: string, contaId?: st
 }
 
 /**
- * Valida o Bearer JWT do Supabase e carrega o membro com o cargo (null se o usuário ainda não tem conta).
- * Sem cache: troca de cargo ou de chaves vale na próxima requisição.
+ * Confere o JWT do Supabase sem ida à rede. `getClaims` verifica a assinatura com a chave pública do projeto
+ * (`/auth/v1/.well-known/jwks.json`, guardada em memória pelo cliente por 10 min) quando o token é assimétrico, como
+ * em produção (ES256). Token HS256 (chave legada) cai no servidor de Auth, como antes.
+ * Só vale sessão de usuário: `sub` presente, `role` authenticated e `exp` no futuro. Token anon e service_role não
+ * passam como usuário.
+ * Consequência de não perguntar ao Auth: usuário apagado ou com a sessão encerrada (sair, troca de senha) continua
+ * válido até o token expirar (`jwt_expiry`, 1 h). Quem saiu da conta é barrado mesmo assim: `carregarMembro` não acha
+ * o membro e as rotas respondem 403.
+ */
+export async function usuarioDoToken(supabase: Supabase, token: string): Promise<Usuario | null> {
+  let claims: Record<string, unknown>;
+  try {
+    const { data, error } = await supabase.auth.getClaims(token);
+    if (error || !data) return null;
+    claims = data.claims;
+  } catch {
+    // `alg` desconhecido no cabeçalho ou chave que não casa com o algoritmo: token inválido, não erro do servidor.
+    return null;
+  }
+  const { sub, role, exp, email } = claims;
+  if (typeof sub !== 'string' || sub === '') return null;
+  if (role !== 'authenticated') return null;
+  // getClaims já recusa token vencido; conferido de novo aqui para a regra não depender da biblioteca.
+  if (typeof exp !== 'number' || exp <= Math.floor(Date.now() / 1000)) return null;
+  return { id: sub, email: typeof email === 'string' ? email : '' };
+}
+
+/**
+ * Valida o Bearer JWT do Supabase (localmente, ver `usuarioDoToken`) e carrega o membro com o cargo (null se o
+ * usuário ainda não tem conta). Sem cache: troca de cargo ou de chaves vale na próxima requisição.
+ * `GET /api/eu` precisa do alcance, que só depende do usuário: sai junto com o membro, numa ida só.
  */
 export function autenticar(deps: Deps) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const cab = req.header('authorization') ?? '';
     const m = /^Bearer\s+(.+)$/i.exec(cab);
     if (!m) throw naoAutenticado();
-    const { data, error } = await deps.supabase.auth.getUser(m[1]!.trim());
-    if (error || !data.user) throw naoAutenticado();
+    const usuario = await usuarioDoToken(deps.supabase, m[1]!.trim());
+    if (!usuario) throw naoAutenticado();
 
-    res.locals.usuario = { id: data.user.id, email: data.user.email ?? '' };
-    res.locals.membro = await carregarMembro(deps, data.user.id);
+    res.locals.usuario = usuario;
+    if (req.method === 'GET' && req.path === '/eu') {
+      res.locals.alcance = antecipar(carregarAlcance(deps, { usuarioId: usuario.id }));
+    }
+    res.locals.membro = await carregarMembro(deps, usuario.id);
     next();
   };
 }

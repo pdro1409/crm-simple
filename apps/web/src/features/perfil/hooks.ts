@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, avisarErro } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
@@ -20,12 +20,15 @@ export type Perfil = {
 
 export const CHAVE_PERFIL = ['eu-perfil'] as const
 
+/** Opções da consulta (também usadas para adiantar a busca ao abrir uma conversa, ver `useAdiantarConversa`). */
+export const consultaPerfil = queryOptions({
+  queryKey: CHAVE_PERFIL,
+  staleTime: 5 * 60_000,
+  queryFn: ({ signal }) => api.get<Perfil>('/api/eu/perfil', signal),
+})
+
 export function usePerfil() {
-  return useQuery({
-    queryKey: CHAVE_PERFIL,
-    staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => api.get<Perfil>('/api/eu/perfil', signal),
-  })
+  return useQuery(consultaPerfil)
 }
 
 export const MAX_NOME_ASSINATURA = 60

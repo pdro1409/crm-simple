@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { EstadoErro } from '@/components/estado'
 import { Monograma } from '@/components/logo'
 import { Spinner } from '@/components/ui/spinner'
+import { abreConversa, useAdiantarConversa } from '../mensagens/adiantar'
 import { SemAcessoPagina } from './paginas'
 import { useEu, useSessao } from './sessao'
 
@@ -19,6 +20,8 @@ export function RotaProtegida() {
   const { sessao, carregandoSessao } = useSessao()
   const eu = useEu()
   const local = useLocation()
+  // Com a conversa aberta, as consultas do Chat saem junto com /api/eu (sem esperar por ele).
+  useAdiantarConversa(Boolean(sessao) && abreConversa(local.pathname))
 
   if (carregandoSessao) return <TelaCarregando />
   if (!sessao) return <Navigate to="/entrar" replace state={{ de: `${local.pathname}${local.search}` }} />

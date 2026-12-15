@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { CHAVES } from '../src/permissoes.js';
 import { Ambiente, mensagemTexto } from './ambiente.js';
@@ -41,6 +41,14 @@ describe('autenticação, cargos e visibilidade', () => {
     const r = await amb.api({ id: '', email: '', jwt: 'invalido' }).get('/api/eu');
     expect(r.status).toBe(401);
     expect(r.body.erro.codigo).toBe('nao_autenticado');
+  });
+
+  it('chave anon ou service_role no lugar do token de usuário → 401', async () => {
+    for (const chave of [inject('supabaseAnonKey'), inject('supabaseServiceKey')]) {
+      const r = await amb.api({ id: '', email: '', jwt: chave }).get('/api/eu');
+      expect(r.status).toBe(401);
+      expect(r.body.erro.codigo).toBe('nao_autenticado');
+    }
   });
 
   it('atendente não cria conexão (403)', async () => {

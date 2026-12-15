@@ -37,8 +37,6 @@ import type { AutorAudio } from './PlayerAudio'
 import { rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
 import { BolhaNota } from '../notas/BolhaNota'
 import {
-  useAoMarcarMencoesLidas,
-  useConversasComMencao,
   useEnviarNota,
   useMencionaveis,
   useNotas,
@@ -59,7 +57,8 @@ import {
   type ContextoCitacao,
 } from './citacao'
 import { avisarErro } from '@/lib/api'
-import { useMarcarLida, type ConversaDetalhe } from './hooks-conversas'
+import { type ConversaDetalhe } from './hooks-conversas'
+import { useMarcarComoLida } from './marcar-como-lida'
 import { ehTemporaria } from './reconciliar-mensagens'
 import { useAbrirConversaContato, useConversasDoLead, useIniciarConversa } from './hooks-iniciar'
 import { caminhoFavoritaDe, useAlternarFavorita, useFavoritasFigurinhas } from './hooks-figurinhas'
@@ -306,29 +305,6 @@ export function NovaConversa({
 /** Nome para a bolha otimista: só quando a regra da conta assina (a API decide de verdade). */
 function nomeAssinado(a: { ligado: boolean; nome: string | null }): string | null {
   return a.ligado ? a.nome : null
-}
-
-/**
- * Marca como lida ao abrir: com não lidas ou com menção não lida ao usuário (a API marca as duas).
- * Espera a contagem atual (`naoLidas` definido): marcar antes zeraria o número que o separador ainda vai ler.
- */
-function useMarcarComoLida(conversaId: string, naoLidas: number | undefined) {
-  const marcar = useMarcarLida()
-  const mencionado = useConversasComMencao().has(conversaId)
-  const aoMarcarMencoes = useAoMarcarMencoesLidas()
-  const ultimo = useRef<string | null>(null)
-  const { mutate } = marcar
-  useEffect(() => {
-    if (naoLidas === undefined) return
-    if (naoLidas <= 0 && !mencionado) {
-      ultimo.current = null
-      return
-    }
-    const chave = `${conversaId}:${naoLidas}:${mencionado}`
-    if (ultimo.current === chave) return
-    ultimo.current = chave
-    mutate(conversaId, { onSuccess: () => aoMarcarMencoes(conversaId) })
-  }, [conversaId, naoLidas, mencionado, mutate, aoMarcarMencoes])
 }
 
 /** Favoritas da empresa e a estrela das bolhas de figurinha (só com `mensagens.enviar`). */

@@ -4,7 +4,8 @@ import { ok, talvez, type Enum, type Linha } from './db/cliente.js';
 import { invalido } from './erros.js';
 import { descreverErro } from './log.js';
 import { baixarMidiaStorage, mimeAceito } from './midia.js';
-import { provedorDaConexao } from './whatsapp/conexao.js';
+import { antecipar, emOrdem } from './paralelo.js';
+import { montarProvedor, segredoDaConexao } from './whatsapp/conexao.js';
 import { ErroProvedor, type Citacao, type ResultadoEnvio } from './whatsapp/provedor.js';
 
 export interface NovaMensagem {
@@ -75,35 +76,57 @@ async function citacaoDoEnvio(deps: Deps, msg: Linha<'mensagens'>): Promise<Cita
   return { externoId: original.externo_id, fromMe: original.direcao === 'saida', texto };
 }
 
+/** O que a rota já sabe da mensagem que vai despachar (conversa e número): deixa as consultas saírem juntas. */
+export interface DicaDespacho {
+  conversaId: string;
+  conexaoId: string;
+}
+
 /**
  * Passo 2 em diante do envio: chama o provedor da conexão da conversa para uma mensagem
  * já registrada (status pendente) e grava `enviada` + externo_id, ou `falhou` + erro.
  * `conteudo` evita baixar do storage a mídia que acabou de subir.
+ * `dica`: com a conversa e o número já conhecidos, mensagem, conversa e segredo da conexão saem numa ida só. A
+ * linha da mensagem continua mandando: se a conversa ou o número não batem com a dica, são lidos de novo.
  */
 export async function despacharMensagem(
   deps: Deps,
   mensagemId: string,
   contaId: string,
   conteudo?: Buffer,
+  dica?: DicaDespacho,
 ): Promise<Linha<'mensagens'>> {
-  const msg = ok(
-    await deps.supabase.from('mensagens').select('*').eq('id', mensagemId).eq('conta_id', contaId).single(),
-  );
-  const conversa = ok(
-    await deps.supabase
+  const buscarConversa = (conversaId: string) =>
+    deps.supabase
       .from('conversas')
       .select('id, lead:leads!inner(telefone), conexao:conexoes!inner(id, conta_id, evolution_url, instancia)')
-      .eq('id', msg.conversa_id)
+      .eq('id', conversaId)
       .eq('conta_id', contaId)
-      .single(),
-  );
+      .single()
+      .then((r) => ok(r));
+  const buscarMensagem = deps.supabase
+    .from('mensagens')
+    .select('*')
+    .eq('id', mensagemId)
+    .eq('conta_id', contaId)
+    .single()
+    .then((r) => ok(r));
+  // O segredo só é aguardado dentro do try (falha dele marca o envio como falhou, como antes).
+  const segredoAntecipado = dica ? antecipar(segredoDaConexao(deps, { id: dica.conexaoId, conta_id: contaId })) : null;
+  const [msg, conversaDica] = await emOrdem(buscarMensagem, dica ? buscarConversa(dica.conversaId) : Promise.resolve(null));
+  // A linha da mensagem manda: dica que não bate (não deveria acontecer) só custa a consulta de antes.
+  const conversa = conversaDica?.id === msg.conversa_id ? conversaDica : await buscarConversa(msg.conversa_id);
 
   let resultado: ResultadoEnvio;
   try {
-    const provedor = await provedorDaConexao(deps, conversa.conexao);
-    const numero = conversa.lead.telefone;
+    const segredo =
+      segredoAntecipado && conversa.conexao.id === dica?.conexaoId
+        ? segredoAntecipado
+        : segredoDaConexao(deps, conversa.conexao);
     // O reenvio passa por aqui também: a citação vem da linha, então "Tentar de novo" a mantém.
-    const citacao = await citacaoDoEnvio(deps, msg);
+    const [token, citacao] = await Promise.all([segredo, citacaoDoEnvio(deps, msg)]);
+    const provedor = montarProvedor(deps, conversa.conexao, token);
+    const numero = conversa.lead.telefone;
     if (msg.tipo === 'texto') {
       // O banco guarda o texto sem o prefixo; a assinatura vai só no que sai para o WhatsApp.
       resultado = await provedor.enviarTexto(numero, aplicarAssinatura(msg.assinatura, msg.texto ?? '') ?? '', citacao);

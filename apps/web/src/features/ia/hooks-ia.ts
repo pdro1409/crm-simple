@@ -1,17 +1,20 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { gravarDicaVista, lerDicaVista, type IaCaixa, type ModoMelhorar, type StatusIa } from './ia'
 
 const CHAVE_STATUS = ['ia-status']
 
 /** O que a API tem configurado e os usos do Melhorar (para o selo "Novo"). */
+/** Opções da consulta (também usadas para adiantar a busca ao abrir uma conversa, ver `useAdiantarConversa`). */
+export const consultaStatusIa = queryOptions({
+  queryKey: CHAVE_STATUS,
+  queryFn: () => api.get<StatusIa>('/api/ia'),
+  staleTime: 5 * 60_000,
+})
+
 export function useStatusIa() {
-  return useQuery({
-    queryKey: CHAVE_STATUS,
-    queryFn: () => api.get<StatusIa>('/api/ia'),
-    staleTime: 5 * 60_000,
-  })
+  return useQuery(consultaStatusIa)
 }
 
 /**

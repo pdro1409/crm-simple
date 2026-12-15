@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
 export const CHAVE_PERMISSOES = ['eu-permissoes'] as const
@@ -10,13 +10,16 @@ export const CHAVE_PERMISSOES = ['eu-permissoes'] as const
  */
 export type PermissaoConexao = { conexaoId: string; verTodas: boolean; iniciarConversa: boolean; transferir: boolean }
 
+/** Opções da consulta (também usadas para adiantar a busca ao abrir uma conversa, ver `useAdiantarConversa`). */
+export const consultaPermissoes = queryOptions({
+  queryKey: CHAVE_PERMISSOES,
+  staleTime: 60_000,
+  refetchOnWindowFocus: 'always',
+  queryFn: ({ signal }) => api.get<PermissaoConexao[]>('/api/eu/permissoes', signal),
+})
+
 export function usePermissoes() {
-  return useQuery({
-    queryKey: CHAVE_PERMISSOES,
-    staleTime: 60_000,
-    refetchOnWindowFocus: 'always',
-    queryFn: ({ signal }) => api.get<PermissaoConexao[]>('/api/eu/permissoes', signal),
-  })
+  return useQuery(consultaPermissoes)
 }
 
 export function useMapaPermissoes(): Map<string, PermissaoConexao> {
