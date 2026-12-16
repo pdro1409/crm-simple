@@ -20,7 +20,10 @@ export function SeletorNumero({
   opcoes,
   atual,
   aoEscolher,
+  variante = 'caixa',
 }: {
+  /** `texto`: gatilho só com o nome e a seta ("Nativa ▾"), embaixo do nome do lead. */
+  variante?: 'caixa' | 'texto'
   opcoes: OpcaoNumero[]
   /** conexaoId em uso (conversa aberta ou nova conversa). */
   atual: string
@@ -33,11 +36,16 @@ export function SeletorNumero({
     <Menu>
       <MenuTrigger
         aria-label={`Número: ${selecionada.nome}. Trocar número`}
-        className="inline-flex h-7 min-w-20 max-w-44 shrink-[10] items-center gap-1.5 rounded-ui border border-borda bg-superficie px-2 text-xs font-medium text-texto-2 hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco data-[state=open]:bg-hover pointer-coarse:h-11 @max-lg:min-w-11 @max-lg:shrink-0 @max-lg:justify-center @max-lg:gap-1"
+        data-variante={variante}
+        className={
+          variante === 'texto'
+            ? 'relative inline-flex max-w-full items-center gap-1 rounded-[4px] text-xs font-medium text-texto-2 after:absolute after:-inset-x-1 after:-inset-y-1.5 hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:after:-inset-y-3'
+            : 'inline-flex h-7 min-w-20 max-w-44 shrink-[10] items-center gap-1.5 rounded-ui border border-borda bg-superficie px-2 text-xs font-medium text-texto-2 hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco data-[state=open]:bg-hover pointer-coarse:h-11 @max-lg:min-w-11 @max-lg:shrink-0 @max-lg:justify-center @max-lg:gap-1'
+        }
       >
         <PontoStatus status={selecionada.status} />
-        {/* Linha estreita (celular, chat apertado): só o ponto; o nome do número fica no menu e o do lead ganha a linha. */}
-        <span className="truncate @max-lg:sr-only">{selecionada.nome}</span>
+        {/* Caixa numa linha estreita (celular, chat apertado): só o ponto; o nome do número fica no menu. */}
+        <span className={cn('truncate', variante === 'caixa' && '@max-lg:sr-only')}>{selecionada.nome}</span>
         <ChevronDown className="size-3.5 shrink-0 text-texto-3" aria-hidden />
       </MenuTrigger>
       <MenuContent

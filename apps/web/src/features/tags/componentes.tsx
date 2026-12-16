@@ -93,10 +93,16 @@ export function TagCombobox({
   aplicadas,
   aoAplicar,
   aoCriar,
+  rotulo = 'Tag',
+  classeGatilho,
 }: {
   aplicadas: string[]
   aoAplicar: (tagId: string) => void
   aoCriar: (nome: string, cor: CorTag) => void
+  /** Texto do botão que abre a busca (padrão "Tag", com o "+" antes). */
+  rotulo?: string
+  /** Troca o estilo do botão (ex.: pílula "+ Adicionar tags" da ficha). */
+  classeGatilho?: string
 }) {
   const { data: tags = [] } = useTags()
   const [aberto, setAberto] = useState(false)
@@ -120,9 +126,12 @@ export function TagCombobox({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-6 items-center gap-1 rounded-[5px] border border-dashed border-borda-forte px-1.5 text-[11px] font-medium text-texto-2 hover:border-solid hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:h-9 pointer-coarse:px-2.5"
+          className={
+            classeGatilho ??
+            'inline-flex h-6 items-center gap-1 rounded-[5px] border border-dashed border-borda-forte px-1.5 text-[11px] font-medium text-texto-2 hover:border-solid hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:h-9 pointer-coarse:px-2.5'
+          }
         >
-          <Plus className="size-3" /> Tag
+          <Plus className="size-3" /> {rotulo}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-0">

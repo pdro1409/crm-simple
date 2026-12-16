@@ -19,16 +19,16 @@ describe('corpoEnvio', () => {
 })
 
 describe('caixa de envio sem botão de assinar', () => {
-  it('nem no botão solto nem no menu "+"', async () => {
+  it('nem na fileira de ações nem na folha do celular (a assinatura é regra da conta)', async () => {
     const assinatura: AssinaturaCaixa = { ligado: true, nome: 'Pedro' }
     render(
       <TooltipProvider>
-        <CaixaEnvio aoEnviarTexto={vi.fn()} aoEnviarArquivo={vi.fn()} assinatura={assinatura} />
+        <CaixaEnvio aoEnviarTexto={vi.fn()} aoEnviarArquivo={vi.fn()} aoAgendar={vi.fn()} assinatura={assinatura} />
       </TooltipProvider>,
     )
     expect(screen.queryByRole('button', { name: /Assinar/ })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Mais opções' }))
-    expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ações' }))
+    expect(await screen.findByRole('dialog', { name: 'Mais ações' })).toBeInTheDocument()
     expect(screen.queryByText(/Assinar como/)).not.toBeInTheDocument()
   })
 })

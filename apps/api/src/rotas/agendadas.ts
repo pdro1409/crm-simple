@@ -7,6 +7,7 @@ import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Atualizacao, type Linha } from '../db/cliente.js';
 import { conflito, ErroApi, invalido, naoEncontrado, proibido } from '../erros.js';
+import { conferirNaoArquivada } from '../envio.js';
 import { descreverErro } from '../log.js';
 import { caminhoMidia, removerMidia, subirMidia } from '../midia.js';
 import { idDe, validar } from '../validacao.js';
@@ -65,6 +66,7 @@ export function rotasAgendadas(deps: Deps): Router {
   r.post('/conversas/:id/agendadas', exigir('mensagens.enviar'), upload.single('arquivo'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
+    conferirNaoArquivada(conversa);
     const arquivo = req.file;
     const tipoPedido = (req.body as { tipo?: unknown } | undefined)?.tipo;
 

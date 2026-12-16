@@ -288,6 +288,14 @@ describe('histórico: responder e ir até a original', () => {
     expect(screen.queryByRole('group', { name: 'Respondendo a' })).toBeNull()
   })
 
+  it('conversa arquivada: sem Responder nem Reagir', () => {
+    h.paginas = [{ itens: [msg({ texto: 'Tem azul?' })], proximo: null }]
+    comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar arquivada leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
+    expect(screen.getByText('Tem azul?')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Responder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reagir/ })).toBeNull()
+  })
+
   it('clicar na citação rola até a original carregada e a destaca', async () => {
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll

@@ -381,7 +381,7 @@ select ok(not has_function_privilege('authenticated', 'public.preencher_responsa
   'authenticated não executa preencher_responsavel_dos_leads');
 select ok(not has_function_privilege('authenticated', 'public.mencionaveis_da_conversa(uuid, uuid)', 'execute'),
   'authenticated não executa mencionaveis_da_conversa');
-select ok(not has_function_privilege('authenticated', 'public.atribuir_responsavel_conversa(uuid, uuid, uuid, boolean)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'public.atribuir_responsavel_conversa(uuid, uuid, uuid, boolean, uuid)', 'execute'),
   'authenticated não executa atribuir_responsavel_conversa');
 select is(
   (select array_agg(distinct array_to_string(proconfig, ',')) from pg_proc

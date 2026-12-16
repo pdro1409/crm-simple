@@ -72,6 +72,11 @@ const MENSAGENS: Record<string, string> = {
   produto_em_uso: 'O produto está em negócios. Arquive-o em vez de excluir.',
   nome_repetido: 'Já existe um registro com esse nome.',
   valor_grande: 'O valor passa do limite de R$ 999.999.999.999,99.',
+  situacao_invalida: 'A conversa não está numa situação que permita isso.',
+  desfazer_expirado: 'Não dá mais para desfazer: o prazo passou.',
+  prazo_invalido: 'Escolha um prazo no futuro, até 1 ano à frente.',
+  conversa_arquivada: 'Conversa arquivada. Desarquive para enviar mensagens.',
+  limite_excedido: 'Envie no máximo 1000 conversas por vez.',
 };
 
 const POR_CODIGO: Record<string, { status: number; codigo: string; mensagem: string }> = {

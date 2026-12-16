@@ -956,6 +956,15 @@ function FormHorario() {
   )
 }
 
+function FormFinalizar() {
+  return (
+    <p className="text-[13px] text-texto-2">
+      Finaliza o atendimento aberto ou em espera da conversa e tira o responsável. Se a conversa já estiver finalizada
+      ou arquivada, o passo é pulado.
+    </p>
+  )
+}
+
 export function FormularioNo({ tipo, config, aoMudar }: PropsForm & { tipo: TipoNo }) {
   switch (tipo) {
     case 'gatilho':
@@ -976,6 +985,8 @@ export function FormularioNo({ tipo, config, aoMudar }: PropsForm & { tipo: Tipo
       return <FormEspera config={config} aoMudar={aoMudar} tipo={tipo} />
     case 'esperar_horario_comercial':
       return <FormHorario />
+    case 'finalizar_atendimento':
+      return <FormFinalizar />
     case 'condicao':
       return <FormCondicao config={config} aoMudar={aoMudar} />
     case 'menu':

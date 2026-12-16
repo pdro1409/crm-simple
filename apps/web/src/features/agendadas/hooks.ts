@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
-import type { MensagemAgendada } from '@/lib/tipos'
+import type { MensagemAgendada, MensagemTipo } from '@/lib/tipos'
 
 export const chaveAgendadas = (conversaId: string) => ['agendadas', conversaId] as const
 
@@ -125,4 +125,39 @@ export function useReenviarMensagemAgendada() {
   return useMutation({
     mutationFn: (mensagemId: string) => api.post(`/api/mensagens/${mensagemId}/reenviar`),
   })
+}
+
+export type AgendadaPendente = {
+  id: string
+  conversa_id: string
+  texto: string | null
+  tipo: MensagemTipo
+  agendada_para: string
+  conversa: { lead: { nome: string | null; telefone: string } }
+}
+
+/** Até quantas o popover mostra (as próximas). */
+const LIMITE = 50
+const CHAVE = ['agendadas-pendentes']
+
+/** Agendadas pendentes de todas as conversas que o usuário vê (a RLS filtra), as próximas primeiro. */
+export function useAgendadasPendentes(ativo: boolean) {
+  const qc = useQueryClient()
+  const consulta = useQuery({
+    queryKey: CHAVE,
+    enabled: ativo,
+    queryFn: async ({ signal }): Promise<AgendadaPendente[]> => {
+      const { data, error } = await supabase
+        .from('mensagens_agendadas')
+        .select('id, conversa_id, texto, tipo, agendada_para, conversa:conversas!inner(lead:leads!inner(nome, telefone))')
+        .eq('status', 'pendente')
+        .order('agendada_para')
+        .limit(LIMITE)
+        .abortSignal(signal)
+      if (error) throw error
+      return data as unknown as AgendadaPendente[]
+    },
+  })
+  useRealtime('mensagens_agendadas', () => void qc.invalidateQueries({ queryKey: CHAVE }), { ativo })
+  return consulta
 }

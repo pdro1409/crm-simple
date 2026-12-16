@@ -13,7 +13,7 @@ import { sair, useEuObrigatorio, useEuTempoReal, useNomeConta, useSessao, type E
 import { useConexoes, useConexoesTempoReal } from '@/features/conexoes/hooks'
 import { useMapaMembros } from '@/features/config/hooks'
 import { CAMINHO_PERFIL } from '@/features/config/secoes'
-import { useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
+import { useAlertaEsperaEncerrada, useAlertaNovasMensagens, useSomNovasMensagens } from '@/features/alertas/hooks'
 import { useTituloNaoLidas } from '@/features/alertas/titulo'
 import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
 import { useMencoesTempoReal } from '@/features/notas/hooks'
@@ -33,6 +33,7 @@ export function AppLayout() {
   useTituloNaoLidas(naoLidas)
   const [som] = useSomNovasMensagens(eu.usuarioId)
   useAlertaNovasMensagens({ ligado: som, conversaAberta: emConversa?.params.conversaId })
+  useAlertaEsperaEncerrada({ ligado: som, conversaAberta: emConversa?.params.conversaId, usuarioId: eu.usuarioId })
   // Menções a quem vê Mensagens (a nota vive na conversa): sino, selo "@" da lista e plim.
   const veMensagens = pode(eu, 'mensagens.ver')
   useMencoesTempoReal({ usuarioId: eu.usuarioId, som, conversaAberta: emConversa?.params.conversaId, ativo: veMensagens })

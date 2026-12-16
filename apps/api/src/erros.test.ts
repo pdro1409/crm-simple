@@ -12,4 +12,18 @@ describe('erroDoBanco e log', () => {
       expect(JSON.stringify(log)).not.toContain('contato@example.test');
     }
   });
+
+  it('erros da situação da conversa viram 409/422 com mensagem em português', () => {
+    const casos = [
+      ['55000', 'situacao_invalida', 409, 'A conversa não está numa situação que permita isso.'],
+      ['55000', 'desfazer_expirado', 409, 'Não dá mais para desfazer: o prazo passou.'],
+      ['55000', 'conversa_arquivada', 409, 'Conversa arquivada. Desarquive para enviar mensagens.'],
+      ['22023', 'prazo_invalido', 422, 'Escolha um prazo no futuro, até 1 ano à frente.'],
+      ['22023', 'limite_excedido', 422, 'Envie no máximo 1000 conversas por vez.'],
+    ] as const;
+    for (const [code, message, status, mensagem] of casos) {
+      const e = erroDoBanco({ code, message });
+      expect({ status: e.status, codigo: e.codigo, mensagem: e.message }).toEqual({ status, codigo: message, mensagem });
+    }
+  });
 });

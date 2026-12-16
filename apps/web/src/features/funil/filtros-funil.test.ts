@@ -317,13 +317,13 @@ describe('consulta', () => {
     const s = selectCards(SEM_FILTROS)
     expect(s).toContain('foto_path')
     expect(s).toContain('responsavel_id, documento_mascarado, lead_tags(tag_id)')
-    expect(s).toContain('conversas(id, conexao_id, previas:conversa_previas(previa, tipo), ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))')
+    expect(s).toContain('conversas(id, conexao_id, previas:conversa_previas(previa, tipo), ultima_mensagem_em, responsavel_id, situacao, nao_lidas, conexoes(nome))')
   })
 
   it('sem mensagens.ver, o select nem toca em conversa_previas', () => {
     const s = selectCards(SEM_FILTROS, false)
     expect(s).not.toContain('conversa_previas')
-    expect(s).toContain('conversas(id, conexao_id, ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))')
+    expect(s).toContain('conversas(id, conexao_id, ultima_mensagem_em, responsavel_id, situacao, nao_lidas, conexoes(nome))')
   })
 })
 

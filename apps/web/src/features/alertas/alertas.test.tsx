@@ -1,4 +1,6 @@
-import { act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TITULO_APP, tituloComNaoLidas, useTituloNaoLidas } from './titulo'
 import { chaveSom, criarLimitador, deveTocarSom, lerSomLigado, salvarSomLigado } from './regra-som'
@@ -12,8 +14,14 @@ vi.mock('@/lib/realtime', () => ({
   },
 }))
 vi.mock('./som', () => ({ prepararSom: vi.fn(), tocarPlim: vi.fn() }))
+const consulta = vi.hoisted(() => ({ linha: null as null | Record<string, unknown> }))
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: consulta.linha, error: null }) }) }) }),
+  },
+}))
 
-import { useAlertaNovasMensagens, useSomNovasMensagens } from './hooks'
+import { useAlertaEsperaEncerrada, useAlertaNovasMensagens, useSomNovasMensagens } from './hooks'
 
 describe('título da aba', () => {
   afterEach(() => {
@@ -133,5 +141,63 @@ describe('useAlertaNovasMensagens', () => {
     expect(h.ativo).toBe(false)
     h.handler!(insert(doLead))
     expect(tocar).not.toHaveBeenCalled()
+  })
+})
+
+describe('alerta e situação da conversa', () => {
+  const insert = (m: object) => ({ eventType: 'INSERT', new: m })
+  function comCache(dados: Record<string, unknown>) {
+    const qc = new QueryClient()
+    for (const [id, c] of Object.entries(dados)) qc.setQueryData(['conversa', id], c)
+    return ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  }
+
+  it('conversa arquivada não toca (situação do cache)', () => {
+    const tocar = vi.fn()
+    renderHook(() => useAlertaNovasMensagens({ ligado: true, conversaAberta: 'c1', tocar }), {
+      wrapper: comCache({ c2: { id: 'c2', situacao: 'arquivada', responsavel_id: null } }),
+    })
+    h.handler!(insert(doLead))
+    expect(tocar).not.toHaveBeenCalled()
+  })
+
+  it('fora do cache: consulta leve; arquivada não toca, aberta toca', async () => {
+    const tocar = vi.fn()
+    consulta.linha = { situacao: 'arquivada', responsavel_id: null }
+    renderHook(() => useAlertaNovasMensagens({ ligado: true, conversaAberta: 'c1', tocar }), { wrapper: comCache({}) })
+    h.handler!(insert(doLead))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(tocar).not.toHaveBeenCalled()
+    consulta.linha = { situacao: 'aberta', responsavel_id: null }
+    h.handler!(insert({ ...doLead, conversa_id: 'c5' }))
+    await waitFor(() => expect(tocar).toHaveBeenCalledTimes(1))
+  })
+
+  it('espera encerrada pelo prazo toca só para o responsável, com a conversa fora da tela', async () => {
+    const tocar = vi.fn()
+    h.tabelas = []
+    const { rerender } = renderHook(
+      ({ aberta }) => useAlertaEsperaEncerrada({ ligado: true, conversaAberta: aberta, usuarioId: 'u1', tocar }),
+      {
+        initialProps: { aberta: 'c9' as string },
+        wrapper: comCache({ c2: { id: 'c2', situacao: 'aberta', responsavel_id: 'u1' }, c3: { id: 'c3', situacao: 'aberta', responsavel_id: 'u2' } }),
+      },
+    )
+    expect(h.tabelas).toContain('conversa_eventos')
+    const evento = (conversa_id: string, motivo = 'prazo') => insert({ tipo: 'espera_encerrada', conversa_id, dados: { motivo } })
+    h.handler!(evento('c3'))
+    h.handler!(evento('c2', 'lead_escreveu'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(tocar).not.toHaveBeenCalled()
+    h.handler!(evento('c2'))
+    await waitFor(() => expect(tocar).toHaveBeenCalledTimes(1))
+    // Na conversa aberta, com a aba visível, não toca.
+    rerender({ aberta: 'c2' })
+    vi.useFakeTimers()
+    vi.advanceTimersByTime(3000)
+    vi.useRealTimers()
+    h.handler!(evento('c2'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(tocar).toHaveBeenCalledTimes(1)
   })
 })

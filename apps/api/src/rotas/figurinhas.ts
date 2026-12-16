@@ -6,7 +6,7 @@ import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
 import type { Json } from '../db/tipos.js';
-import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
+import { conferirCitacao, conferirNaoArquivada, despacharMensagem, registrarEnvio } from '../envio.js';
 import { ErroApi, invalido, naoEncontrado } from '../erros.js';
 import {
   caminhoFavorita,
@@ -102,6 +102,7 @@ export function rotasFigurinhas(deps: Deps): Router {
   r.post('/conversas/:id/figurinha', exigir('mensagens.enviar'), talvezUpload, async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
+    conferirNaoArquivada(conversa);
     let bytes: Buffer;
     let respondeA: string | undefined;
     if (req.is('multipart/form-data')) {

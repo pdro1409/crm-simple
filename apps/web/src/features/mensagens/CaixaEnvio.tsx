@@ -1,21 +1,24 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
+  Bot,
   CalendarClock,
-  ChevronUp,
+  Ellipsis,
   FileText,
   Lightbulb,
   Lock,
   MessageSquare,
   Mic,
-  Paperclip,
   Plus,
   SendHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Spinner } from '@/components/ui/spinner'
 import { duracao, tamanhoArquivo } from '@/lib/formato'
 import { cn } from '@/lib/utils'
 import { DialogoAgendar, type ValoresAgendamento } from '../agendadas/DialogoAgendar'
@@ -23,7 +26,7 @@ import { inserirNoCursor } from '../emoji/inserir-no-cursor'
 import type { EscolhaFigurinha } from '../emoji/PainelFigurinhas'
 import { SeletorEmoji } from '../emoji/SeletorEmoji'
 import { BotaoMelhorar } from '../ia/BotaoMelhorar'
-import { MSG_IA_NAO_CONFIGURADA, type IaCaixa, type ModoMelhorar } from '../ia/ia'
+import { MODOS_MELHORAR, MSG_IA_NAO_CONFIGURADA, type IaCaixa, type ModoMelhorar } from '../ia/ia'
 import { PainelSugestoes, type EstadoSugestoes } from '../ia/PainelSugestoes'
 import { PreviaMelhorar } from '../ia/PreviaMelhorar'
 import { ListaMencionaveis } from '../notas/ListaMencionaveis'
@@ -75,6 +78,23 @@ export type NotaCaixa = {
   soNota?: boolean
 }
 
+/**
+ * Liga o botão "Executar automação" (`Bot`): popover com as automações publicadas de gatilho manual. `aoExecutar`
+ * dispara nesta conversa; rejeitar mostra o erro.
+ */
+export type AutomacoesCaixa = {
+  lista: readonly { id: string; nome: string }[]
+  carregando?: boolean
+  erro?: boolean
+  aoExecutar: (automacaoId: string) => Promise<unknown>
+}
+
+/** Caixa trocada por uma faixa (ex.: "Conversa arquivada" + Desarquivar). */
+export type BloqueioCaixa = { texto: string; acao?: ReactNode }
+
+/** Botão-ícone fantasma da fileira de ações: 32 px no desktop, 44 px no toque. */
+const classeIcone = 'rounded-full text-texto-2 [&_svg]:size-[18px]'
+
 export const AVISO_SO_NOTA = 'Seu cargo não envia mensagens ao cliente; você pode escrever notas internas.'
 
 export function CaixaEnvio({
@@ -89,6 +109,8 @@ export function CaixaEnvio({
   aoEnviarFigurinha,
   nota,
   ia,
+  automacoes,
+  bloqueio,
 }: {
   /** Se devolver uma promessa que rejeita (ex.: a conversa não pôde ser criada), o texto volta para a caixa. */
   aoEnviarTexto: (texto: string) => void | Promise<unknown>
@@ -109,6 +131,10 @@ export function CaixaEnvio({
   nota?: NotaCaixa
   /** Liga o ✨ (Melhorar texto) e, com `sugerir`, o copiloto. Só no modo "Mensagem". */
   ia?: IaCaixa
+  /** Liga o botão de executar automação nesta conversa. Só no modo "Mensagem". */
+  automacoes?: AutomacoesCaixa
+  /** Troca a caixa por uma faixa com o texto e a ação (ex.: conversa arquivada). */
+  bloqueio?: BloqueioCaixa
 }) {
   const [texto, setTexto] = useState('')
   const [modoNota, setModoNota] = useState(false)
@@ -123,11 +149,9 @@ export function CaixaEnvio({
   const [opcaoAtiva, setOpcaoAtiva] = useState(0)
   const idLista = useId()
   const [anexo, setAnexo] = useState<{ arquivo: File; tipo: TipoArquivo } | null>(null)
-  const [menuAberto, setMenuAberto] = useState(false)
   const [agendando, setAgendando] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null)
   const inputArquivo = useRef<HTMLInputElement>(null)
-  const setaAgendar = useRef<HTMLButtonElement>(null)
   const gravador = useGravadorAudio()
   const finalizacaoAtual = useRef<Promise<File | null> | null>(null)
   /** Cursor a aplicar depois de inserir um emoji (o textarea só tem o valor novo após o render). */
@@ -389,6 +413,19 @@ export function CaixaEnvio({
     toast.success('Mensagem agendada')
   }
 
+  if (bloqueio) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-16 flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t border-borda bg-superficie-2 px-4 py-3 text-center"
+        data-testid="caixa-bloqueada"
+      >
+        <span className="text-sm text-texto-2">{bloqueio.texto}</span>
+        {bloqueio.acao}
+      </div>
+    )
+  }
+
   if (gravador.estado === 'gravando') {
     return (
       <div className="flex min-h-16 items-center gap-2 border-t border-borda bg-superficie-2 px-3 py-2.5">
@@ -435,6 +472,8 @@ export function CaixaEnvio({
   const mostrarContadorNota = emNota && textoNota.length >= AVISO_NOTA
   const idContador = mostrarContador ? 'contador-legenda' : mostrarContadorNota ? 'contador-nota' : undefined
   const iaNaMensagem = ia && !emNota ? ia : null
+  // "⋯" do celular: só quando há algo para pôr na folha.
+  const temMaisAcoes = Boolean(automacoes || aoAgendar || iaNaMensagem)
   const previaAberta = Boolean(iaNaMensagem && previa)
   const botaoCopiloto = iaNaMensagem?.sugerir ? (
     <span className="ml-auto inline-flex" title={iaNaMensagem.configurada ? undefined : MSG_IA_NAO_CONFIGURADA}>
@@ -516,13 +555,7 @@ export function CaixaEnvio({
           </Button>
         </div>
       ) : null}
-      {/*
-        Caixa estreita (menos de 32rem: celular, ou chat apertado entre lista e painel): "+" (anexar, agendar),
-        emoji dentro da pílula do campo e enviar/microfone; o campo fica com ~65% da largura.
-        Caixa larga (`@lg`, container query): anexar, emoji, campo e enviar, cada um solto
-        (a pílula vira `contents` e a ordem vem de `@lg:order-*`).
-      */}
-      <div className="flex min-h-16 items-end gap-1.5 px-3 py-2.5 @max-lg:px-2">
+      <div className="flex min-h-16 items-end gap-2 px-3 py-3 max-md:gap-1.5 max-md:px-2">
         <input
           ref={inputArquivo}
           type="file"
@@ -531,39 +564,74 @@ export function CaixaEnvio({
           onChange={(e) => aoEscolherArquivo(e.target.files)}
           data-testid="input-arquivo"
         />
-        <Menu>
-          <MenuTrigger asChild>
-            <Button
-              variant="fantasma"
-              tamanho="icone"
-              aria-label="Mais opções"
-              disabled={desabilitado}
-              className={cn('relative size-11 rounded-full text-texto-2 @lg:hidden [&_svg]:size-6', emNota && 'hidden')}
-            >
-              <Plus />
-            </Button>
-          </MenuTrigger>
-          <MenuContent side="top" align="start" className="w-64">
-            <MenuItem onSelect={() => inputArquivo.current?.click()}>
-              <Paperclip /> Anexar arquivo
-            </MenuItem>
-            {aoAgendar ? (
-              <MenuItem disabled={legendaGrande} onSelect={() => setAgendando(true)}>
-                <CalendarClock /> Agendar mensagem…
-              </MenuItem>
+        {/*
+          Ações à esquerda, botões-ícone fantasmas de 32 px (44 px no toque): anexar, automação, agendar, IA e gravar.
+          No celular (< md) ficam anexar e gravar; o resto vai para o "⋯", que abre uma folha de baixo rotulada.
+          No modo nota a caixa só tem texto e emoji.
+        */}
+        {!emNota ? (
+          <div role="group" aria-label="Ações da mensagem" className="mb-1 flex shrink-0 items-center gap-0.5 pointer-coarse:mb-0">
+                          <Button
+                variant="fantasma"
+                tamanho="icone-sm"
+                aria-label="Anexar arquivo"
+                title="Anexar arquivo"
+                disabled={desabilitado}
+                onClick={() => inputArquivo.current?.click()}
+                className={classeIcone}
+              >
+                <Plus />
+              </Button>
+            {automacoes ? (
+              <BotaoAutomacoes automacoes={automacoes} desabilitado={desabilitado} className="max-md:hidden" />
             ) : null}
-          </MenuContent>
-        </Menu>
-        <Button
-          variant="fantasma"
-          tamanho="icone"
-          aria-label="Anexar arquivo"
-          disabled={desabilitado}
-          onClick={() => inputArquivo.current?.click()}
-          className={cn('size-11 rounded-full text-texto-2 @max-lg:hidden [&_svg]:size-5', emNota && 'hidden')}
-        >
-          <Paperclip />
-        </Button>
+            {aoAgendar ? (
+                              <Button
+                  variant="fantasma"
+                  tamanho="icone-sm"
+                  aria-label="Agendar mensagem"
+                title="Agendar mensagem"
+                  disabled={desabilitado || legendaGrande}
+                  onClick={() => setAgendando(true)}
+                  className={cn(classeIcone, 'max-md:hidden')}
+                >
+                  <CalendarClock />
+                </Button>
+            ) : null}
+            {iaNaMensagem ? (
+              <BotaoMelhorar
+                ia={iaNaMensagem}
+                texto={texto}
+                desabilitado={desabilitado}
+                carregando={Boolean(previa?.carregando)}
+                aoEscolher={(modo) => void melhorar(modo)}
+                className="max-md:hidden"
+              />
+            ) : null}
+                          <Button
+                variant="fantasma"
+                tamanho="icone-sm"
+                aria-label="Gravar áudio"
+                title="Gravar áudio"
+                disabled={desabilitado || gravador.estado === 'pedindo'}
+                onClick={() => void gravador.iniciar()}
+                className={classeIcone}
+              >
+                <Mic />
+              </Button>
+            {temMaisAcoes ? (
+              <FolhaMaisAcoes
+                desabilitado={desabilitado}
+                automacoes={automacoes}
+                aoAgendar={aoAgendar ? () => setAgendando(true) : undefined}
+                agendarDesabilitado={legendaGrande}
+                ia={iaNaMensagem}
+                texto={texto}
+                aoMelhorar={(modo) => void melhorar(modo)}
+              />
+            ) : null}
+          </div>
+        ) : null}
         {listaAberta ? (
           <ListaMencionaveis
             id={idLista}
@@ -573,13 +641,8 @@ export function CaixaEnvio({
             aoPassar={setOpcaoAtiva}
           />
         ) : null}
-        <div className="flex min-w-0 flex-1 items-end rounded-[22px] border border-transparent bg-superficie shadow-ui has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 @lg:contents">
-          <SeletorEmoji
-            aoEscolher={inserirEmoji}
-            desabilitado={desabilitado || previaAberta}
-            aoFecharFocar={() => area.current?.focus()}
-            aoEscolherFigurinha={emNota ? undefined : aoEnviarFigurinha}
-          />
+        {/* Campo em pílula (cantos totalmente arredondados numa linha), com o emoji dentro, à direita. */}
+        <div className="flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] border border-borda bg-superficie has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 pointer-coarse:min-h-11 pointer-coarse:rounded-[22px]">
           <textarea
             ref={area}
             rows={1}
@@ -600,7 +663,7 @@ export function CaixaEnvio({
                   ? 'Só a equipe vê — não vai para o cliente'
                   : anexo
                     ? 'Adicionar legenda'
-                    : 'Digite uma mensagem'
+                    : 'Mensagem…'
             }
             aria-label={emNota ? 'Texto da nota' : anexo ? 'Legenda' : 'Mensagem'}
             maxLength={emNota ? LIMITE_NOTA : anexo ? LIMITE_LEGENDA : undefined}
@@ -609,72 +672,34 @@ export function CaixaEnvio({
             aria-autocomplete={emNota ? 'list' : undefined}
             aria-controls={listaAberta ? idLista : undefined}
             aria-activedescendant={listaAberta ? idOpcaoMencao(idLista, ativa) : undefined}
-            className={cn(
-              'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] pl-0.5 pr-3 text-[15px] leading-5 placeholder:text-texto-3 focus-visible:outline-none disabled:cursor-not-allowed pointer-coarse:text-base',
-              '@lg:order-2 @lg:rounded-[22px] @lg:border @lg:border-transparent @lg:bg-superficie @lg:px-4 @lg:shadow-ui @lg:focus-visible:border-primaria @lg:focus-visible:ring-3 @lg:focus-visible:ring-primaria/15 @lg:disabled:opacity-70',
-            )}
+            className="max-h-40 min-h-[38px] min-w-0 flex-1 resize-none bg-transparent py-[9px] pl-4 pr-1 text-[15px] leading-5 placeholder:text-texto-3 focus-visible:outline-none disabled:cursor-not-allowed pointer-coarse:min-h-[42px] pointer-coarse:py-[11px] pointer-coarse:text-base"
           />
-          {iaNaMensagem ? (
-            <BotaoMelhorar
-              ia={iaNaMensagem}
-              texto={texto}
-              desabilitado={desabilitado}
-              carregando={Boolean(previa?.carregando)}
-              aoEscolher={(modo) => void melhorar(modo)}
-              className="@lg:order-2"
-            />
-          ) : null}
+          <SeletorEmoji
+            aoEscolher={inserirEmoji}
+            desabilitado={desabilitado || previaAberta}
+            aoFecharFocar={() => area.current?.focus()}
+            aoEscolherFigurinha={emNota ? undefined : aoEnviarFigurinha}
+            alinhar="end"
+            className="m-[3px] size-8 shrink-0 pointer-coarse:m-0 pointer-coarse:size-[42px] [&_svg]:size-5"
+          />
         </div>
         {podeEnviar ? (
-          <div className="flex shrink-0 items-center @lg:order-3">
-            <Button
-              tamanho="icone"
-              aria-label={emNota ? 'Enviar nota' : 'Enviar'}
-              onClick={enviar}
-              disabled={desabilitado || legendaGrande || notaVazia || notaGrande}
-              onContextMenu={(e) => {
-                // Na caixa estreita o agendamento fica no "+" (a seta ao lado do enviar some).
-                if (emNota || !aoAgendar || !setaAgendar.current?.offsetParent) return
-                e.preventDefault()
-                setMenuAberto(true)
-              }}
-              className={cn('size-11 rounded-full [&_svg]:size-5', aoAgendar && !emNota && '@lg:rounded-r-none')}
-            >
-              <SendHorizontal />
-            </Button>
-            {aoAgendar && !emNota ? (
-              <Menu open={menuAberto} onOpenChange={setMenuAberto}>
-                <MenuTrigger asChild>
-                  <Button
-                    ref={setaAgendar}
-                    tamanho="icone"
-                    aria-label="Mais opções de envio"
-                    disabled={desabilitado || legendaGrande}
-                    className="h-11 w-8 rounded-l-none rounded-r-full border-l border-sobre-primaria/25 @max-lg:hidden pointer-coarse:w-9 [&_svg]:size-4"
-                  >
-                    <ChevronUp />
-                  </Button>
-                </MenuTrigger>
-                <MenuContent side="top" align="end">
-                  <MenuItem onSelect={() => setAgendando(true)}>
-                    <CalendarClock /> Agendar mensagem…
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            ) : null}
-          </div>
-        ) : (
           <Button
-            variant="fantasma"
             tamanho="icone"
-            aria-label="Gravar áudio"
-            disabled={desabilitado || gravador.estado === 'pedindo'}
-            onClick={() => void gravador.iniciar()}
-            className="size-11 rounded-full text-texto-2 @lg:order-3 [&_svg]:size-5"
+            aria-label={emNota ? 'Enviar nota' : 'Enviar'}
+            onClick={enviar}
+            disabled={desabilitado || legendaGrande || notaVazia || notaGrande}
+            onContextMenu={(e) => {
+              // Atalho: clique direito no enviar abre o agendamento (a seta colada no botão saiu).
+              if (emNota || !aoAgendar || desabilitado || legendaGrande) return
+              e.preventDefault()
+              setAgendando(true)
+            }}
+            className="size-10 shrink-0 rounded-full pointer-coarse:size-11 [&_svg]:size-5"
           >
-            <Mic />
+            <SendHorizontal />
           </Button>
-        )}
+        ) : null}
       </div>
       {mostrarContador ? (
         <p
@@ -711,6 +736,199 @@ export function CaixaEnvio({
   )
 }
 
+
+/** Dispara a automação e avisa o resultado; guarda qual está em andamento para travar a lista. */
+function useExecutarAutomacao(automacoes: AutomacoesCaixa | undefined, aoTerminar?: () => void) {
+  const [executando, setExecutando] = useState<string | null>(null)
+  async function executar(a: { id: string; nome: string }) {
+    if (!automacoes || executando) return
+    setExecutando(a.id)
+    try {
+      await automacoes.aoExecutar(a.id)
+      toast.success(`Automação "${a.nome}" iniciada`)
+      aoTerminar?.()
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : 'Não foi possível executar a automação.')
+    } finally {
+      setExecutando(null)
+    }
+  }
+  return { executando, executar }
+}
+
+/** Lista das automações manuais (popover do desktop e folha do celular). */
+function ListaAutomacoes({
+  automacoes,
+  executando,
+  aoEscolher,
+  grande,
+}: {
+  automacoes: AutomacoesCaixa
+  executando: string | null
+  aoEscolher: (a: { id: string; nome: string }) => void
+  /** Itens de 44 px (folha do celular). */
+  grande?: boolean
+}) {
+  if (automacoes.carregando) {
+    return (
+      <div className="flex justify-center py-3">
+        <Spinner rotulo="Carregando automações" />
+      </div>
+    )
+  }
+  if (automacoes.erro) return <p className="px-2 py-2 text-[13px] text-perigo-texto">Não foi possível carregar as automações.</p>
+  if (automacoes.lista.length === 0) {
+    return <p className="px-2 py-2 text-[13px] text-texto-3">Nenhuma automação publicada com gatilho manual.</p>
+  }
+  return (
+    <ul className="flex flex-col">
+      {automacoes.lista.map((a) => (
+        <li key={a.id}>
+          <button
+            type="button"
+            disabled={executando !== null}
+            onClick={() => aoEscolher(a)}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-[6px] px-2 text-left text-sm text-texto hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60',
+              grande ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11',
+            )}
+          >
+            <Bot className="size-4 shrink-0 text-texto-3" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{a.nome}</span>
+            {executando === a.id ? <Spinner className="size-4" /> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** `Bot`: executar automação nesta conversa (popover). */
+function BotaoAutomacoes({
+  automacoes,
+  desabilitado,
+  className,
+}: {
+  automacoes: AutomacoesCaixa
+  desabilitado?: boolean
+  className?: string
+}) {
+  const [aberto, setAberto] = useState(false)
+  const { executando, executar } = useExecutarAutomacao(automacoes, () => setAberto(false))
+  return (
+    <Popover open={aberto} onOpenChange={setAberto}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="fantasma"
+          tamanho="icone-sm"
+          aria-label="Executar automação"
+          title="Executar automação"
+          disabled={desabilitado}
+          className={cn(classeIcone, aberto && 'bg-hover text-texto', className)}
+        >
+          <Bot />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" sideOffset={8} className="w-72 p-1.5" aria-label="Executar automação">
+        <p className="px-2 pb-1 pt-0.5 text-xs font-semibold text-texto-2">Executar automação nesta conversa</p>
+        <ListaAutomacoes automacoes={automacoes} executando={executando} aoEscolher={(a) => void executar(a)} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Celular (< md): "⋯" abre uma folha de baixo com automação, agendar e IA, cada um rotulado. */
+function FolhaMaisAcoes({
+  desabilitado,
+  automacoes,
+  aoAgendar,
+  agendarDesabilitado,
+  ia,
+  texto,
+  aoMelhorar,
+}: {
+  desabilitado?: boolean
+  automacoes?: AutomacoesCaixa
+  aoAgendar?: () => void
+  agendarDesabilitado?: boolean
+  ia: IaCaixa | null
+  texto: string
+  aoMelhorar: (modo: ModoMelhorar) => void
+}) {
+  const [aberta, setAberta] = useState(false)
+  const { executando, executar } = useExecutarAutomacao(automacoes, () => setAberta(false))
+  const motivoIa = !ia ? null : !ia.configurada ? MSG_IA_NAO_CONFIGURADA : !texto.trim() ? 'Escreva uma mensagem para melhorar' : null
+  const classeItem =
+    'flex min-h-11 w-full items-center gap-3 rounded-ui px-3 text-left text-sm text-texto hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-texto-2'
+  return (
+    <Sheet open={aberta} onOpenChange={setAberta}>
+      <SheetTrigger asChild>
+        <Button
+          variant="fantasma"
+          tamanho="icone-sm"
+          aria-label="Mais ações"
+          title="Mais ações"
+          disabled={desabilitado}
+          className={cn(classeIcone, 'md:hidden')}
+        >
+          <Ellipsis />
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-cartao pb-[env(safe-area-inset-bottom)]">
+        <div className="border-b border-borda px-4 py-3 pr-14">
+          <SheetTitle className="text-base font-semibold">Mais ações</SheetTitle>
+          <SheetDescription className="sr-only">Agendar, executar automação e melhorar o texto com IA</SheetDescription>
+        </div>
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-2">
+          {aoAgendar ? (
+            <button
+              type="button"
+              className={classeItem}
+              disabled={agendarDesabilitado}
+              onClick={() => {
+                setAberta(false)
+                aoAgendar()
+              }}
+            >
+              <CalendarClock aria-hidden /> Agendar mensagem
+            </button>
+          ) : null}
+          {automacoes ? (
+            <section aria-label="Executar automação">
+              <h3 className="flex items-center gap-2 px-3 pb-1 text-xs font-semibold text-texto-2">
+                <Bot className="size-4" aria-hidden /> Executar automação
+              </h3>
+              <ListaAutomacoes automacoes={automacoes} executando={executando} aoEscolher={(a) => void executar(a)} grande />
+            </section>
+          ) : null}
+          {ia ? (
+            <section aria-label="Melhorar texto com IA">
+              <h3 className="flex items-center gap-2 px-3 pb-1 text-xs font-semibold text-texto-2">
+                <Sparkles className="size-4 text-primaria-texto" aria-hidden /> Melhorar texto com IA
+              </h3>
+              {motivoIa ? <p className="px-3 pb-1 text-xs text-texto-3">{motivoIa}</p> : null}
+              {MODOS_MELHORAR.map((m) => (
+                <button
+                  key={m.modo}
+                  type="button"
+                  className={cn(classeItem, 'flex-col items-start justify-center gap-0 py-1.5')}
+                  disabled={Boolean(motivoIa)}
+                  onClick={() => {
+                    setAberta(false)
+                    aoMelhorar(m.modo)
+                  }}
+                >
+                  <span>{m.rotulo}</span>
+                  <span className="text-xs text-texto-3">{m.descricao}</span>
+                </button>
+              ))}
+            </section>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
 
 function SegmentoModo({
   ativo,

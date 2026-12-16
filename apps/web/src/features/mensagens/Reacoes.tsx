@@ -44,7 +44,7 @@ export function BotaoReagir({
         aria-label={desabilitado ? 'Reagir (aguardando confirmação do WhatsApp)' : 'Reagir'}
         title={desabilitado ? 'Aguardando confirmação do WhatsApp' : undefined}
         className={cn(
-          'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 data-[state=open]:opacity-100 max-md:hidden pointer-coarse:hidden',
+          'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-borda bg-superficie text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 disabled:cursor-not-allowed disabled:group-hover:opacity-50 data-[state=open]:opacity-100 max-md:hidden pointer-coarse:hidden',
           saida ? 'right-full mr-1.5' : 'left-full ml-1.5',
         )}
       >

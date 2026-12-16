@@ -381,7 +381,7 @@ select is(
   or has_function_privilege('authenticated', 'public.reservar_agendadas(integer, timestamptz, uuid)', 'execute')
   or has_function_privilege('authenticated', 'public.recuperar_agendadas_presas(timestamptz, integer, uuid)', 'execute')
   or has_function_privilege('authenticated',
-    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid)',
+    'public.registrar_mensagem_enviada(uuid, uuid, uuid, public.mensagem_tipo, text, text, text, text, public.mensagem_origem, text, uuid, boolean)',
     'execute')
   or has_function_privilege('authenticated',
     'public.registrar_mensagem_recebida(uuid, text, text, text, boolean, public.mensagem_tipo, text, text, text, text, timestamptz, text, text, jsonb)',

@@ -17,6 +17,7 @@ import { useRealtime } from '@/lib/realtime'
 import { supabase } from '@/lib/supabase'
 import type { Etapa, Lead, Negocio } from '@/lib/tipos'
 import { somarValores } from '../negocios/formato'
+import type { SituacaoConversa } from '../atendimento/situacao'
 import { useAlcanceLeads } from '../auth/sessao'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { partesBuscaLead } from '../mensagens/filtros'
@@ -51,6 +52,8 @@ export type ConversaCard = {
   previa: string | null
   ultima_mensagem_em: string | null
   responsavel_id: string | null
+  /** Situação: o "Atendente ▸" e o "Sem atendente" só agem em conversa aberta ou em espera. Opcional nos testes. */
+  situacao?: SituacaoConversa
   /** Mensagens não lidas da conversa (ponto vermelho no card). Opcional nos testes; a consulta sempre traz. */
   nao_lidas?: number
   conexoes?: { nome: string } | null

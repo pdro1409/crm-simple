@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api'
 import type { Chave } from '@/lib/permissoes'
 import type { LeadAnotacao } from '@/lib/tipos'
 import { CampoEditavel } from './CampoEditavel'
-import { BlocoPessoal } from './BlocosDados'
+import { BlocoEndereco, BlocoPerfil } from './BlocosDados'
 import { BlocoAnotacoes } from './BlocoAnotacoes'
 import { FormEndereco } from './DialogoEndereco'
 import { leadDeTeste } from './lead-de-teste'
@@ -116,10 +116,10 @@ describe('CampoEditavel (edição no lugar)', () => {
   })
 })
 
-describe('Dados pessoais: documento', () => {
+describe('Perfil: documento e aniversário', () => {
   it('mostra a máscara; Revelar busca o número inteiro na API; Ocultar esconde', async () => {
     h.post.mockResolvedValue({ documento: '38471926555' })
-    envolver(<BlocoPessoal lead={leadDeTeste({ documento_mascarado: '***.***.***-55' })} />)
+    envolver(<BlocoPerfil lead={leadDeTeste({ documento_mascarado: '***.***.***-55' })} />)
     expect(screen.getByText('***.***.***-55')).toBeInTheDocument()
     expect(screen.queryByText('384.719.265-55')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Revelar CPF' }))
@@ -130,8 +130,8 @@ describe('Dados pessoais: documento', () => {
   })
 
   it('CPF inválido não vai para a API', async () => {
-    envolver(<BlocoPessoal lead={leadDeTeste()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Adicionar CPF ou CNPJ' }))
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Informe o documento' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'CPF ou CNPJ' }), '38471926554{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('CPF inválido.')
     expect(h.patch).not.toHaveBeenCalled()
@@ -141,8 +141,8 @@ describe('Dados pessoais: documento', () => {
     h.patch.mockRejectedValue(
       new ApiError(409, 'documento_duplicado', 'Já existe um lead com este CPF.', { leadId: 'l-outro' }),
     )
-    envolver(<BlocoPessoal lead={leadDeTeste()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Adicionar CPF ou CNPJ' }))
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Informe o documento' }))
     const input = screen.getByRole('textbox', { name: 'CPF ou CNPJ' })
     await userEvent.type(input, '38471926555{Enter}')
     expect(h.patch).toHaveBeenCalledWith('/api/leads/l1', { documento: '38471926555' })
@@ -154,10 +154,65 @@ describe('Dados pessoais: documento', () => {
 
   it('aniversário: lê dd/mm/aaaa e mostra "12 de março de 1990 (N anos)"', async () => {
     h.patch.mockResolvedValue({ aniversario_dia: 12, aniversario_mes: 3, aniversario_ano: 1990 })
-    envolver(<BlocoPessoal lead={leadDeTeste()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Adicionar aniversário' }))
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Informe a data' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Aniversário' }), '12/03/1990{Enter}')
     expect(h.patch).toHaveBeenCalledWith('/api/leads/l1', { aniversario: { dia: 12, mes: 3, ano: 1990 } })
+  })
+})
+
+describe('Perfil: linhas rótulo/valor', () => {
+  it('mostra os rótulos e, vazios, os convites em cinza; valores à direita', () => {
+    envolver(<BlocoPerfil lead={leadDeTeste({ email: 'ana@example.test' })} />)
+    for (const r of ['Nome', 'E-mail', 'Telefone', 'Documento', 'Data de nascimento', 'Empresa']) {
+      expect(screen.getByText(r)).toBeInTheDocument()
+    }
+    expect(screen.getByRole('button', { name: 'Editar e-mail' })).toHaveClass('text-right')
+    expect(screen.getByText('ana@example.test')).toBeInTheDocument()
+    expect(screen.getByText('Informe o documento')).toHaveClass('text-texto-3')
+    expect(screen.getByText('Nome da empresa')).toHaveClass('text-texto-3')
+    expect(screen.getByText('(11) 98765-4321')).toBeInTheDocument()
+  })
+
+  it('nome vazio não vai para a API', async () => {
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Editar nome' }))
+    const campo = screen.getByRole('textbox', { name: 'Nome' })
+    await userEvent.clear(campo)
+    await userEvent.type(campo, '   {Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe o nome.')
+    expect(h.patch).not.toHaveBeenCalled()
+  })
+
+  it('renomeia pelo campo Nome', async () => {
+    h.patch.mockResolvedValue({})
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Editar nome' }))
+    const campo = screen.getByRole('textbox', { name: 'Nome' })
+    await userEvent.clear(campo)
+    await userEvent.type(campo, 'Ana Lima{Enter}')
+    expect(h.patch).toHaveBeenCalledWith('/api/leads/l1', { nome: 'Ana Lima' })
+  })
+
+  it('sem leads.editar: só leitura', () => {
+    h.eu = { ...h.eu, permissoes: ['mensagens.ver', 'leads.ver'] }
+    envolver(<BlocoPerfil lead={leadDeTeste()} />)
+    expect(screen.queryByRole('button', { name: /Editar|Informe/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adicionar telefone' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Endereço principal', () => {
+  it('começa recolhido; aberto mostra as linhas e "Editar endereço"', async () => {
+    envolver(<BlocoEndereco lead={leadDeTeste({ cep: '01310100', logradouro: 'Avenida Paulista', cidade: 'São Paulo', uf: 'SP' })} />)
+    const titulo = screen.getByRole('button', { name: 'Endereço principal' })
+    expect(titulo).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Avenida Paulista')).not.toBeVisible()
+    await userEvent.click(titulo)
+    expect(screen.getByText('Avenida Paulista')).toBeVisible()
+    expect(screen.getByText('01310-100')).toBeInTheDocument()
+    expect(screen.getByText('Informe o bairro')).toHaveClass('text-texto-3')
+    expect(screen.getByRole('button', { name: 'Editar endereço' })).toBeInTheDocument()
   })
 })
 
@@ -241,7 +296,7 @@ describe('Anotações', () => {
     expect(within(outra!).queryByRole('button', { name: 'Apagar' })).not.toBeInTheDocument()
 
     await userEvent.click(within(minha!).getByRole('button', { name: 'Editar' }))
-    const campo = screen.getByRole('textbox', { name: 'Editar anotação' })
+    const campo = screen.getByRole('textbox', { name: 'Editar nota' })
     await userEvent.clear(campo)
     await userEvent.type(campo, 'Nota nova')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -265,7 +320,7 @@ describe('Anotações', () => {
     h.anotacoes = [nota('n1', 'u-autor', 'Minha nota')]
     envolver(<BlocoAnotacoes leadId="l1" />)
     expect(screen.getByText('Minha nota')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Nova anotação' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Nova nota' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Apagar' })).not.toBeInTheDocument()
   })
@@ -273,8 +328,8 @@ describe('Anotações', () => {
   it('nova anotação vai para a API', async () => {
     h.post.mockResolvedValue({})
     envolver(<BlocoAnotacoes leadId="l1" />)
-    await userEvent.type(screen.getByRole('textbox', { name: 'Nova anotação' }), 'Ligar amanhã')
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar anotação' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Nova nota' }), 'Ligar amanhã')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar nota' }))
     expect(h.post).toHaveBeenCalledWith('/api/leads/l1/anotacoes', { texto: 'Ligar amanhã' })
   })
 })

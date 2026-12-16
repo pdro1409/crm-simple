@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { carregarAcesso, conversaVisivel, podeAtender, podeTransferir } from '../acesso.js';
+import { carregarAcesso, conversaVisivel, podeTransferir } from '../acesso.js';
 import { resolverAssinatura } from '../assinatura.js';
-import { carregarMembro, exigir, membroDe } from '../auth.js';
+import { exigir, membroDe } from '../auth.js';
+import { assumirConversa, trocarAtendente } from './atendimentos.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez, type Enum } from '../db/cliente.js';
 import { conflito, invalido, naoEncontrado, proibido } from '../erros.js';
-import { conferirCitacao, despacharMensagem, registrarEnvio } from '../envio.js';
+import { conferirCitacao, conferirNaoArquivada, despacharMensagem, registrarEnvio } from '../envio.js';
 import { MSG_RESPOSTA_FORA_HORARIO_EXPIRADA, respostaForaHorarioVigente } from '../fora-horario.js';
 import { descreverErro } from '../log.js';
 import { emOrdem } from '../paralelo.js';
@@ -89,6 +90,7 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/midia', exigir('mensagens.enviar'), upload.single('arquivo'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
+    conferirNaoArquivada(conversa);
     const corpo = validar(corpoMidia, req.body);
     const arquivo = req.file;
     if (!arquivo || arquivo.size === 0) throw invalido('arquivo_ausente', 'Envie um arquivo.');
@@ -129,7 +131,7 @@ export function rotasConversas(deps: Deps): Router {
         .maybeSingle(),
     );
     if (!msg) throw naoEncontrado('Mensagem não encontrada.');
-    await conversaVisivel(deps, membro, msg.conversa_id);
+    conferirNaoArquivada(await conversaVisivel(deps, membro, msg.conversa_id));
     const limite = new Date(Date.now() - PENDENTE_REENVIAVEL_MS);
     // Mensagem de automação ou resposta fora do horário que falhou também pode ser reenviada pelo atendente
     // (continua com a origem dela: a resposta fora do horário reenviada não conta como atendente).
@@ -174,7 +176,7 @@ export function rotasConversas(deps: Deps): Router {
         .maybeSingle(),
     );
     if (!msg) throw naoEncontrado('Mensagem não encontrada.');
-    await conversaVisivel(deps, membro, msg.conversa_id);
+    conferirNaoArquivada(await conversaVisivel(deps, membro, msg.conversa_id));
     const { emoji } = validar(corpoReacao, req.body);
     if (!msg.externo_id) {
       throw conflito('mensagem_sem_id', 'Esta mensagem ainda não foi confirmada pelo WhatsApp. Tente de novo em instantes.');
@@ -288,18 +290,7 @@ export function rotasConversas(deps: Deps): Router {
   r.post('/conversas/:id/assumir', exigir('mensagens.ver'), async (req, res) => {
     const membro = membroDe(res);
     const conversa = await conversaVisivel(deps, membro, idDe(req));
-    if (conversa.responsavel_id) throw conflito('conversa_com_responsavel', 'A conversa já tem responsável.');
-    // Pela função: trava advisory → lead → conversa (o trigger do atendente principal do lead mexe no lead).
-    const linhas = ok(
-      await deps.supabase.rpc('atribuir_responsavel_conversa', {
-        p_conta_id: membro.contaId,
-        p_conversa_id: conversa.id,
-        p_usuario_id: membro.usuarioId,
-        p_so_sem_responsavel: true,
-      }),
-    );
-    if (linhas.length === 0) throw conflito('conversa_com_responsavel', 'A conversa já tem responsável.');
-    res.json(linhas[0]);
+    res.json(await assumirConversa(deps, membro, conversa));
   });
 
   r.post('/conversas/:id/transferir', exigir('mensagens.ver'), async (req, res) => {
@@ -309,21 +300,7 @@ export function rotasConversas(deps: Deps): Router {
       throw proibido('Você não tem permissão para transferir conversas deste número.');
     }
     const { usuarioId } = validar(corpoTransferir, req.body);
-    // Destino: acesso total, ou o número da conversa e mensagens.ver (mesma regra do rodízio).
-    const destino = await carregarMembro(deps, usuarioId, membro.contaId);
-    if (!destino) throw invalido('usuario_invalido', 'O usuário de destino não é membro desta conta.');
-    if (!podeAtender(await carregarAcesso(deps, destino), conversa.conexao_id)) {
-      throw invalido('usuario_sem_acesso', 'O usuário de destino não atende este número ou o cargo dele não dá acesso a Mensagens.');
-    }
-    const [atualizada] = ok(
-      await deps.supabase.rpc('atribuir_responsavel_conversa', {
-        p_conta_id: membro.contaId,
-        p_conversa_id: conversa.id,
-        p_usuario_id: usuarioId,
-      }),
-    );
-    if (!atualizada) throw naoEncontrado('Conversa não encontrada.');
-    res.json(atualizada);
+    res.json(await trocarAtendente(deps, membro, conversa, usuarioId));
   });
 
   return r;

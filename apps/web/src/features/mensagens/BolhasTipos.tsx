@@ -229,7 +229,7 @@ export function MensagemChamada({ m }: { m: MensagemVista }) {
   const texto = `📞 Chamada de ${chamadaDeVideo(m.dados) ? 'vídeo' : 'voz'} perdida`
   return (
     <div data-mensagem-id={m.id} className="my-2 flex justify-center" role="status" aria-label={`${texto} às ${horaCurta(m.criado_em)}`}>
-      <span className="rounded-ui bg-chat-pilula px-3 py-1 text-xs font-medium text-texto-2 shadow-bolha">
+      <span className="rounded-full border border-borda bg-chat-pilula px-3 py-1 text-xs font-medium text-texto-2">
         {texto} · <time dateTime={m.criado_em}>{horaCurta(m.criado_em)}</time>
       </span>
     </div>

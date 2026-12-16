@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
+  ArchiveRestore,
   ArrowLeft,
   MessageSquarePlus,
   PanelRight,
@@ -11,7 +12,6 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { EstadoErro } from '@/components/estado'
-import { AvatarMembro } from '@/components/avatar-membro'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -29,12 +29,10 @@ import { useConexoes, useMapaConexoes } from '../conexoes/hooks'
 import { useMapaPermissoes } from '../permissoes/hooks'
 import { FaixaAgendadas } from '../agendadas/FaixaAgendadas'
 import { useCriarAgendada } from '../agendadas/hooks'
-import { ChipEtapa } from '../funil/ChipEtapa'
-import { useEtapasVisuais } from '../funil/etapas-visuais'
 import { useAssinar } from '../perfil/hooks'
 import { Bolha } from './Bolha'
 import type { AutorAudio } from './PlayerAudio'
-import { rotuloNaoLidas, separadorNaoLidas, ultimaDoGrupo } from './agrupamento'
+import { rotuloNaoLidas, separadorNaoLidas } from './agrupamento'
 import { BolhaNota } from '../notas/BolhaNota'
 import {
   useEnviarNota,
@@ -44,12 +42,17 @@ import {
 } from '../notas/hooks'
 import { montarLinhaDoTempo } from '../notas/linha-tempo'
 import { avatarAutor, rotuloAutor, type ContextoAutoria } from './autoria'
-import { AvatarAutorBolha } from './AvatarAutorBolha'
+import { AvatarAutorBolha, CabecalhoGrupo } from './AvatarAutorBolha'
+import { AvisoSistema } from './AvisoSistema'
+import { idsComCabecalho, mesclarLinhaDoTempo, type AvisoLinha } from './linha-avisos'
+import { corEscura } from '../funil/cores-etapa'
 import { useAssumidaPorOutro } from './hooks-assumida'
 import { useReacoes, useReagir } from './hooks-reacoes'
 import { CaixaEnvio } from './CaixaEnvio'
 import { useIaCaixa } from '../ia/hooks-ia'
+import { useAutomacoesManuais, useDispararAutomacao } from '../automacoes/hooks'
 import {
+  corCitacao,
   montarRespondendo,
   ProvedorCitacao,
   resumoMensagem,
@@ -66,7 +69,10 @@ import { SeletorNumero } from './SeletorNumero'
 import { montarOpcoesNumero, type OpcaoNumero } from './seletor-numero'
 import { SeloAniversario } from '../ficha/SeloAniversario'
 import { useSalvarNoNegocio } from '../negocios/SalvarNoNegocio'
-import { TagsCabecalho } from './TagsCabecalho'
+import { AcoesSituacao } from '../atendimento/AcoesSituacao'
+import { useAcaoSituacao } from '../atendimento/hooks'
+import { useAvisosConversa } from '../atendimento/avisos'
+import type { BloqueioCaixa } from './CaixaEnvio'
 import {
   achatarMensagens,
   useEnviarMensagem,
@@ -101,12 +107,26 @@ export function Chat({
   const conexao = mapaConexoes.get(novaPor ?? conversa.conexao_id)
   const nome = nomeOuTelefone(conversa.lead.nome, conversa.lead.telefone)
   const foto = useFotoLead(conversa.lead.foto_path)
-  const etapa = useEtapasVisuais().get(conversa.lead.etapa_id ?? '')
-  const responsavel = useMapaMembros().get(conversa.responsavel_id ?? '')
   const desconectada = conexao && conexao.status !== 'conectado'
   // Bloqueia só quando o usuário deixa de enxergar a conversa (sem acesso total, sem ver_todas no número
   // e não é o responsável). Transferência feita por ele mesmo não conta como "assumida por outra pessoa".
   const { nome: assumidaPor, bloqueada } = useAssumidaPorOutro(conversa, { usuarioId: eu.usuarioId, admin }, permissoes)
+  // Finalizar, Em espera, Retomar, Reabrir, Arquivar e Desarquivar: quem pode responder a conversa.
+  const podeAgir = pode(eu, 'mensagens.enviar') && !bloqueada
+  const numeroAtendimento = conversa.atendimento?.numero ?? null
+  const desarquivar = useAcaoSituacao('desarquivar')
+  const avisos = useAvisosConversa(conversa.id)
+  const bloqueioCaixa: BloqueioCaixa | undefined =
+    conversa.situacao === 'arquivada'
+      ? {
+          texto: 'Conversa arquivada',
+          acao: podeAgir ? (
+            <Button variant="secundaria" tamanho="sm" carregando={desarquivar.isPending} onClick={() => desarquivar.mutate(conversa.id)}>
+              <ArchiveRestore /> Desarquivar
+            </Button>
+          ) : undefined,
+        }
+      : undefined
 
   const opcoes = useMemo(() => {
     const doLead = conversasLead.data ?? []
@@ -152,10 +172,10 @@ export function Chat({
           </Link>
         </Button>
         <button type="button" tabIndex={-1} aria-hidden onClick={aoAlternarPainel} className="shrink-0 rounded-full">
-          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-12 text-sm" />
+          <Avatar nome={nome} semente={conversa.lead_id} src={foto} className="size-10 text-sm md:size-12" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="@container flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
               onClick={aoAlternarPainel}
@@ -165,24 +185,29 @@ export function Chat({
               {nome}
             </button>
             <SeloAniversario dia={conversa.lead.aniversario_dia} mes={conversa.lead.aniversario_mes} />
-            {opcoes.some((o) => o.conexaoId === conexao?.id) ? (
-              <SeletorNumero opcoes={opcoes} atual={conexao!.id} aoEscolher={aoEscolherNumero} />
-            ) : conexao ? (
-              <span className="min-w-0 shrink-[10] truncate text-xs text-texto-3">{conexao.nome}</span>
-            ) : null}
           </div>
+          {/* Embaixo do nome: o número (computador) ou o #N (celular; o seletor de número vai para o ⋮). */}
           <div className="mt-0.5 flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-xs tabular-nums text-texto-3">{formatarTelefone(conversa.lead.telefone)}</span>
-            {etapa ? <ChipEtapa etapa={etapa} className="shrink-0 max-md:hidden" /> : null}
-            {responsavel ? (
-              <span className="flex min-w-0 shrink-0 items-center gap-1 text-xs text-texto-2" data-testid="responsavel-cabecalho">
-                <AvatarMembro membro={responsavel} className="size-5 text-[9px]" titulo={`Responsável: ${responsavel.nome}`} />
-                <span className="max-w-28 truncate max-lg:hidden">{responsavel.usuario_id === eu.usuarioId ? 'Você' : responsavel.nome}</span>
-              </span>
+            {numeroAtendimento && !novaPor ? (
+              <span className="text-xs tabular-nums text-texto-3 md:hidden">#{numeroAtendimento}</span>
             ) : null}
-            <TagsCabecalho leadId={conversa.lead_id} />
+            <span className="min-w-0 max-md:hidden">
+              {opcoes.some((o) => o.conexaoId === conexao?.id) ? (
+                <SeletorNumero variante="texto" opcoes={opcoes} atual={conexao!.id} aoEscolher={aoEscolherNumero} />
+              ) : conexao ? (
+                <span className="block truncate text-xs text-texto-2">{conexao.nome}</span>
+              ) : null}
+            </span>
           </div>
         </div>
+        {/* Número novo sem conversa ("Iniciar conversa"): sem ações de situação, só o número no ⋮ do celular. */}
+        <AcoesSituacao
+            conversaId={conversa.id}
+            situacao={conversa.situacao}
+            numeroAtendimento={novaPor ? null : numeroAtendimento}
+            podeAgir={podeAgir && !novaPor}
+            numero={conexao && opcoes.some((o) => o.conexaoId === conexao.id) ? { opcoes, atual: conexao.id, aoEscolher: aoEscolherNumero } : undefined}
+          />
         <Dica texto={painelVisivel ? 'Recolher painel' : 'Expandir painel'} lado="bottom">
           <Button
             variant="fantasma"
@@ -233,6 +258,9 @@ export function Chat({
             naoLidas={naoLidas}
             figurinhas={figurinhas}
             aoAbrirContato={pode(eu, 'conversas.iniciar') ? (numero) => abrirContato.mutate({ numero }) : undefined}
+            avisos={avisos}
+            bloqueioCaixa={bloqueioCaixa}
+            arquivada={conversa.situacao === 'arquivada'}
           />
         </>
       )}
@@ -272,10 +300,10 @@ export function NovaConversa({
         A primeira mensagem inicia a conversa por este número.
       </div>
       <div className="fundo-chat flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-3 py-2">
-        <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-[13px] font-medium text-texto shadow-bolha">
+        <span className="rounded-full border border-borda bg-chat-pilula px-3 py-1.5 text-[13px] font-medium text-texto">
           Nova conversa por {rotulo}
         </span>
-        <span className="flex max-w-sm items-center gap-1.5 rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">
+        <span className="flex max-w-sm items-center gap-1.5 rounded-full border border-borda bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2">
           <AlertTriangle className="size-3 shrink-0" aria-hidden />
           Mensagens iniciadas pelo CRM aumentam o risco de bloqueio do número.
         </span>
@@ -317,6 +345,8 @@ export type FigurinhasHistorico = {
 export const LIMITE_PAGINAS_CITACAO = 10
 /** Quanto tempo a original fica destacada depois do clique na citação. */
 const DESTAQUE_MS = 1600
+/** Sem avisos do sistema (padrão): referência estável para o `useMemo` da linha do tempo. */
+const SEM_AVISOS: readonly AvisoLinha[] = []
 
 export function Historico({
   conversaId,
@@ -330,6 +360,9 @@ export function Historico({
   figurinhas,
   aoAbrirContato,
   podeSalvarNoNegocio = false,
+  avisos = SEM_AVISOS,
+  bloqueioCaixa,
+  arquivada = false,
 }: {
   conversaId: string
   bloqueada: boolean
@@ -351,6 +384,15 @@ export function Historico({
   aoAbrirContato?: (numero: string, nome: string) => void
   /** `negocios.editar`: "Salvar no negócio" nas mensagens com documento ou imagem. */
   podeSalvarNoNegocio?: boolean
+  /**
+   * Avisos do sistema ("Atendente Teste finalizou o atendimento #14803"), mesclados por horário com as mensagens e as
+   * notas (`mesclarLinhaDoTempo`). Vêm dos eventos de `conversa_eventos` (`useAvisosConversa`).
+   */
+  avisos?: readonly AvisoLinha[]
+  /** Caixa de envio trocada por uma faixa (conversa arquivada: "Conversa arquivada" + Desarquivar). */
+  bloqueioCaixa?: BloqueioCaixa
+  /** Conversa arquivada: sem reagir, responder nem reenviar (a API responde 409 conversa_arquivada). */
+  arquivada?: boolean
 }) {
   const consulta = useMensagens(conversaId)
   // Telefone vazio: o título do negócio sem título cai no nome (já formatado) do lead.
@@ -368,6 +410,9 @@ export function Historico({
   useNotasTempoReal(conversaId)
   const enviarNota = useEnviarNota(conversaId)
   const ia = useIaCaixa(euId, conversaId)
+  // "Executar automação" na caixa: disparo manual (exige `mensagens.enviar`, como a rota).
+  const automacoesManuais = useAutomacoesManuais(podeEnviar)
+  const disparar = useDispararAutomacao(leadId)
   const [modoNota, setModoNota] = useState(false)
   // Sem `mensagens.enviar` a caixa já abre no modo nota.
   const mencionaveis = useMencionaveis(conversaId, euId, modoNota || !podeEnviar)
@@ -395,12 +440,19 @@ export function Historico({
   const idNaoLidas = naoLidasFixas?.id ?? null
   // Notas internas intercaladas por horário; a nota quebra o bloco do autor (ver `montarLinhaDoTempo`).
   const desde = consulta.hasNextPage ? (mensagens[0]?.criado_em ?? null) : null
+  // Avisos do sistema entram por cima, também por horário, e quebram o grupo do autor como a nota.
   const linha = useMemo(
-    () => montarLinhaDoTempo(mensagens, notas.data ?? [], { euId, idNaoLidas, desde }),
-    [mensagens, notas.data, euId, idNaoLidas, desde],
+    () => mesclarLinhaDoTempo(montarLinhaDoTempo(mensagens, notas.data ?? [], { euId, idNaoLidas, desde }), avisos, { desde }),
+    [mensagens, notas.data, euId, idNaoLidas, desde, avisos],
   )
   const ultimoItem = linha[linha.length - 1]
-  const ultimaChave = ultimoItem ? (ultimoItem.tipo === 'nota' ? `n:${ultimoItem.nota.id}` : ultimoItem.mensagem.id) : undefined
+  const ultimaChave = ultimoItem
+    ? ultimoItem.tipo === 'nota'
+      ? `n:${ultimoItem.nota.id}`
+      : ultimoItem.tipo === 'aviso'
+        ? `a:${ultimoItem.aviso.id}`
+        : ultimoItem.mensagem.id
+    : undefined
 
   // Mantém a posição ao carregar mensagens antigas; desce quando chega mensagem nova.
   useLayoutEffect(() => {
@@ -515,6 +567,37 @@ export function Historico({
     f()
   }
 
+  // Nome do lead no cabeçalho do grupo: a mesma cor estável da citação, escurecida para AA sobre o branco.
+  const corLead = corEscura(corCitacao(false, leadId))
+  const comCabecalho = idsComCabecalho(linha)
+  function cabecalho(m: MensagemVista) {
+    if (m.direcao === 'entrada') {
+      return (
+        <CabecalhoGrupo
+          lado="entrada"
+          mensagemId={m.id}
+          data={m.criado_em}
+          nome={nomeLead}
+          cor={corLead}
+          foto={<Avatar nome={nomeLead} semente={leadId} src={autor?.foto} className="size-7 text-[11px]" />}
+        />
+      )
+    }
+    const rotulo = rotuloAutor(m, contextoAutoria)
+    const foto = avatarAutor(m, contextoAutoria)
+    return (
+      <CabecalhoGrupo
+        lado="saida"
+        mensagemId={m.id}
+        data={m.criado_em}
+        nome={rotulo?.texto ?? null}
+        foto={foto ? <AvatarAutorBolha autor={foto} membros={membros} /> : null}
+      />
+    )
+  }
+
+  // Reagir e responder: só quem pode enviar, na conversa que não foi assumida por outro nem arquivada.
+  const semInteracao = bloqueada || !podeEnviar || arquivada
   const motivoBloqueio = bloqueada ? 'Conversa assumida por outra pessoa' : !online ? 'Sem conexão com a internet' : undefined
 
   return (
@@ -527,10 +610,10 @@ export function Historico({
       >
         {consulta.isPending ? (
           <div className="flex flex-col gap-2 pt-4" aria-label="Carregando mensagens">
-            <Skeleton className="h-9 w-2/5 rounded-ui bg-bolha-entrada/70" />
-            <Skeleton className="ml-auto h-9 w-1/3 rounded-ui bg-bolha-saida/80" />
-            <Skeleton className="h-16 w-1/2 rounded-ui bg-bolha-entrada/70" />
-            <Skeleton className="ml-auto h-9 w-1/4 rounded-ui bg-bolha-saida/80" />
+            <Skeleton className="h-9 w-2/5 rounded-xl" />
+            <Skeleton className="ml-auto h-9 w-1/3 rounded-xl bg-bolha-saida/80" />
+            <Skeleton className="h-16 w-1/2 rounded-xl" />
+            <Skeleton className="ml-auto h-9 w-1/4 rounded-xl bg-bolha-saida/80" />
           </div>
         ) : consulta.isError ? (
           <div className="flex h-full items-center justify-center">
@@ -540,7 +623,7 @@ export function Historico({
           </div>
         ) : linha.length === 0 ? (
           <div className="flex h-full items-center justify-center">
-            <span className="rounded-ui bg-chat-pilula px-3 py-1.5 text-xs text-texto-2 shadow-bolha">Sem mensagens nesta conversa.</span>
+            <span className="rounded-full border border-borda bg-chat-pilula px-3 py-1.5 text-xs text-texto-2">Sem mensagens nesta conversa.</span>
           </div>
         ) : (
           <div className="mx-auto flex max-w-5xl flex-col pb-2">
@@ -548,7 +631,7 @@ export function Historico({
               {isFetchingNextPage ? (
                 <Spinner rotulo="Carregando mensagens anteriores" />
               ) : !hasNextPage ? (
-                <span className="rounded-ui bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2 shadow-bolha">Início da conversa</span>
+                <span className="rounded-full border border-borda bg-chat-pilula px-2.5 py-1 text-[11px] text-texto-2">Início da conversa</span>
               ) : null}
             </div>
             {linha.map((item) => {
@@ -560,35 +643,39 @@ export function Historico({
                   </Fragment>
                 )
               }
+              if (item.tipo === 'aviso') {
+                return (
+                  <Fragment key={`aviso-${item.aviso.id}`}>
+                    {item.novoDia ? <SeparadorDia data={item.aviso.criado_em} /> : null}
+                    <AvisoSistema data={item.aviso.criado_em} conteudo={item.aviso.conteudo} icone={item.aviso.icone} />
+                  </Fragment>
+                )
+              }
               const { mensagem: m, novoDia, posicao } = item
-              const ultima = ultimaDoGrupo(posicao)
-              const saida = m.direcao === 'saida'
-              const avatar = saida && ultima ? avatarAutor(m, contextoAutoria) : null
               return (
                 <Fragment key={m.id}>
                   {novoDia ? <SeparadorDia data={m.criado_em} /> : null}
                   {naoLidasFixas && m.id === naoLidasFixas.id ? (
                     <div
-                      className="-mx-3 my-3 flex justify-center bg-chat-pilula/60 py-1 md:-mx-[6%]"
+                      className="-mx-3 my-3 flex justify-center bg-primaria-suave/60 py-1 md:-mx-[6%]"
                       role="separator"
                       aria-label={rotuloNaoLidas(naoLidasFixas.quantidade)}
                       data-separador-nao-lidas
                     >
-                      <span className="rounded-full bg-superficie px-3 py-1 text-xs font-semibold text-primaria-texto shadow-bolha">
+                      <span className="rounded-full border border-borda bg-superficie px-3 py-1 text-xs font-semibold text-primaria-texto">
                         {rotuloNaoLidas(naoLidasFixas.quantidade)}
                       </span>
                     </div>
                   ) : null}
+                  {comCabecalho.has(m.id) ? cabecalho(m) : null}
                   <Bolha
                     mensagem={m}
-                    aoReenviar={podeEnviar ? aoReenviar : undefined}
+                    aoReenviar={podeEnviar && !arquivada ? aoReenviar : undefined}
                     posicao={posicao}
-                    avatar={saida ? (avatar ? <AvatarAutorBolha autor={avatar} membros={membros} /> : null) : undefined}
                     autor={autor}
-                    autoria={saida && ultima ? rotuloAutor(m, contextoAutoria) : null}
                     reacoes={reacoes.get(m.id)}
-                    aoReagir={bloqueada || !podeEnviar ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
-                    aoResponder={bloqueada || !podeEnviar || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
+                    aoReagir={semInteracao ? undefined : (emoji) => reagir.mutate({ mensagemId: m.id, emoji })}
+                    aoResponder={semInteracao || ehTemporaria(m.id) ? undefined : () => setRespondendoA(m.id)}
                     favorita={m.tipo === 'figurinha' && Boolean(figurinhas?.favoritas.has(caminhoFavoritaDe(m) ?? ''))}
                     aoFavoritar={podeEnviar && figurinhas && m.tipo === 'figurinha' ? () => figurinhas.alternar(m) : undefined}
                     aoAbrirContato={m.tipo === 'contato' ? aoAbrirContato : undefined}
@@ -603,10 +690,21 @@ export function Historico({
       <CaixaEnvio
         desabilitado={Boolean(motivoBloqueio)}
         motivoDesabilitado={motivoBloqueio}
+        bloqueio={bloqueioCaixa}
         assinatura={assinatura}
         respondendo={respondendo}
         aoCancelarResposta={() => setRespondendoA(null)}
         ia={podeEnviar ? ia : undefined}
+        automacoes={
+          podeEnviar
+            ? {
+                lista: automacoesManuais.data ?? [],
+                carregando: automacoesManuais.isPending,
+                erro: automacoesManuais.isError,
+                aoExecutar: (automacaoId) => disparar.mutateAsync({ automacaoId, conversaId }),
+              }
+            : undefined
+        }
         aoEnviarTexto={(texto) =>
           enviarEDescer(() =>
             enviar({ tipo: 'texto', texto, assinatura: nomeAssinado(assinatura), ...citarNoEnvio() }),
@@ -650,7 +748,7 @@ export function Historico({
 function SeparadorDia({ data }: { data: string }) {
   return (
     <div className="sticky top-1 z-10 my-3 flex justify-center" role="separator" aria-label={rotuloDia(data)}>
-      <span className="rounded-full bg-chat-pilula px-3.5 py-1.5 text-xs font-semibold text-texto shadow-bolha">{rotuloDia(data)}</span>
+      <span className="rounded-full border border-borda bg-chat-pilula px-3.5 py-1 text-xs font-semibold text-texto-2">{rotuloDia(data)}</span>
     </div>
   )
 }

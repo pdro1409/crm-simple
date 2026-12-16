@@ -138,7 +138,7 @@ export function dataHora(data: string | Date): string {
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${horaCurta(d)}`
 }
 
-const CAMPO_EVENTO: Record<string, string> = {
+export const CAMPO_EVENTO: Record<string, string> = {
   nome: 'o nome',
   email: 'o e-mail',
   aniversario: 'o aniversário',

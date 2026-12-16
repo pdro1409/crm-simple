@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { Building2, Cake, Eye, EyeOff, IdCard, Mail, MapPin, Phone, Plus } from 'lucide-react'
+import { Eye, EyeOff, Phone, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ApiError, mensagemDeErro } from '@/lib/api'
@@ -8,46 +8,53 @@ import { formatarTelefone } from '@/lib/formato'
 import type { LeadTelefone } from '@/lib/tipos'
 import { usePode } from '../auth/sessao'
 import { BlocoRecolhivel } from '../mensagens/BlocoRecolhivel'
-import type { LeadDetalhe } from '../mensagens/hooks-lead'
+import { useRenomearLead, type LeadDetalhe } from '../mensagens/hooks-lead'
 import { aniversarioParaEdicao, lerAniversario, textoAniversario } from './aniversario'
 import { CampoEditavel } from './CampoEditavel'
 import { DialogoEndereco } from './DialogoEndereco'
-import { documentoValido, emailValido, formatarDocumento, linhasEndereco, mascararDocumentoDigitando, tipoDocumento } from './formato'
+import { documentoValido, emailValido, formatarCep, formatarDocumento, mascararDocumentoDigitando, tipoDocumento } from './formato'
 import { FormTelefone } from './FormTelefone'
 import { useAtualizarLead, useRevelarDocumento, useTelefonesLead, type DadosLead } from './hooks'
+import { LinhaFicha } from './partes'
 
 function useSalvarCampo(leadId: string) {
   const atualizar = useAtualizarLead()
   return (dados: DadosLead) => atualizar.mutateAsync({ leadId, dados })
 }
 
-/** Linha "rótulo: campo" da ficha, com o rótulo pequeno acima (cabe em 360 px). */
-function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-xs text-texto-3">{rotulo}</span>
-      {children}
-    </div>
-  )
-}
+/* ---------- Perfil ---------- */
 
-/* ---------- Dados de contato ---------- */
-
-export function BlocoContato({ lead }: { lead: LeadDetalhe }) {
+/**
+ * "Perfil": linhas rótulo/valor (Nome, E-mail, Telefone, Documento, Data de nascimento, Empresa), cada valor
+ * editado no lugar (`CampoEditavel`), com as mesmas validações e estados de antes.
+ */
+export function BlocoPerfil({ lead }: { lead: LeadDetalhe }) {
   const podeEditar = usePode('leads.editar')
   const salvar = useSalvarCampo(lead.id)
-  const telefones = useTelefonesLead(lead.id)
-  const [novo, setNovo] = useState(false)
-  const lista = telefones.data ?? []
+  const renomear = useRenomearLead()
+  const temAniversario = lead.aniversario_dia != null && lead.aniversario_mes != null
   return (
-    <BlocoRecolhivel titulo="Dados de contato">
-      <div className="flex flex-col gap-3">
-        <Linha rotulo="E-mail">
+    <BlocoRecolhivel titulo="Perfil">
+      <div className="flex flex-col">
+        <LinhaFicha rotulo="Nome">
+          <CampoEditavel
+            rotulo="Nome"
+            alinhar="direita"
+            valor={lead.nome}
+            vazio="Nome do lead"
+            maxLength={120}
+            autoComplete="name"
+            validar={(t) => (t.trim() ? null : 'Informe o nome.')}
+            aoSalvar={(t) => renomear.mutateAsync({ leadId: lead.id, nome: t.trim() })}
+            somenteLeitura={!podeEditar}
+          />
+        </LinhaFicha>
+        <LinhaFicha rotulo="E-mail">
           <CampoEditavel
             rotulo="E-mail"
-            icone={<Mail />}
+            alinhar="direita"
             valor={lead.email}
-            vazio="Adicionar e-mail"
+            vazio="Email do lead"
             tipo="email"
             inputMode="email"
             autoComplete="email"
@@ -56,90 +63,23 @@ export function BlocoContato({ lead }: { lead: LeadDetalhe }) {
             aoSalvar={(t) => salvar({ email: t.trim() || null })}
             somenteLeitura={!podeEditar}
           />
-        </Linha>
-        <Linha rotulo="Outros telefones">
-          <ul className="flex flex-col">
-            {lista.map((t) => (
-              <ItemTelefone key={t.id} leadId={lead.id} telefone={t} podeEditar={podeEditar} />
-            ))}
-          </ul>
-          {telefones.isError ? <p className="text-xs text-texto-3">Não foi possível carregar os telefones.</p> : null}
-          {!podeEditar && lista.length === 0 && !telefones.isError ? <p className="text-sm text-texto-3">—</p> : null}
-          {podeEditar && lista.length < 10 ? (
-            <Popover open={novo} onOpenChange={setNovo}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="-mx-1.5 flex min-h-8 items-center gap-2 rounded-ui px-1.5 text-left text-sm text-texto-3 hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
-                >
-                  <Plus className="size-4 shrink-0" aria-hidden />
-                  Adicionar telefone
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] p-3">
-                <FormTelefone leadId={lead.id} aoFechar={() => setNovo(false)} />
-              </PopoverContent>
-            </Popover>
-          ) : null}
-        </Linha>
-      </div>
-    </BlocoRecolhivel>
-  )
-}
-
-function ItemTelefone({ leadId, telefone, podeEditar }: { leadId: string; telefone: LeadTelefone; podeEditar: boolean }) {
-  const [aberto, setAberto] = useState(false)
-  const numero = formatarTelefone(telefone.numero)
-  if (!podeEditar) {
-    return (
-      <li className="flex min-h-8 min-w-0 items-center gap-2 text-sm pointer-coarse:min-h-11">
-        <Phone className="size-4 shrink-0 text-texto-3" aria-hidden />
-        <span className="shrink-0 tabular-nums">{numero}</span>
-        {telefone.rotulo ? <span className="min-w-0 truncate text-xs text-texto-3">{telefone.rotulo}</span> : null}
-      </li>
-    )
-  }
-  return (
-    <li>
-      <Popover open={aberto} onOpenChange={setAberto}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Editar telefone ${numero}${telefone.rotulo ? ` (${telefone.rotulo})` : ''}`}
-            className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-ui px-1.5 text-left text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
-          >
-            <Phone className="size-4 shrink-0 text-texto-3" aria-hidden />
-            <span className="shrink-0 tabular-nums">{numero}</span>
-            {telefone.rotulo ? <span className="min-w-0 truncate text-xs text-texto-3">{telefone.rotulo}</span> : null}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="w-72 max-w-[calc(100vw-2rem)] p-3">
-          <FormTelefone leadId={leadId} telefone={telefone} aoFechar={() => setAberto(false)} />
-        </PopoverContent>
-      </Popover>
-    </li>
-  )
-}
-
-/* ---------- Dados pessoais ---------- */
-
-export function BlocoPessoal({ lead }: { lead: LeadDetalhe }) {
-  const podeEditar = usePode('leads.editar')
-  const salvar = useSalvarCampo(lead.id)
-  const temAniversario = lead.aniversario_dia != null && lead.aniversario_mes != null
-  return (
-    <BlocoRecolhivel titulo="Dados pessoais">
-      <div className="flex flex-col gap-3">
-        <Linha rotulo="Aniversário">
+        </LinhaFicha>
+        <LinhaFicha rotulo="Telefone" alinhar="topo">
+          <Telefones lead={lead} podeEditar={podeEditar} />
+        </LinhaFicha>
+        <LinhaFicha rotulo="Documento">
+          <CampoDocumento lead={lead} />
+        </LinhaFicha>
+        <LinhaFicha rotulo="Data de nascimento">
           <CampoEditavel
             rotulo="Aniversário"
-            icone={<Cake />}
+            alinhar="direita"
             valor={temAniversario ? 'sim' : null}
             exibir={() => textoAniversario(lead.aniversario_dia!, lead.aniversario_mes!, lead.aniversario_ano)}
             valorInicial={
               temAniversario ? aniversarioParaEdicao(lead.aniversario_dia!, lead.aniversario_mes!, lead.aniversario_ano) : ''
             }
-            vazio="Adicionar aniversário"
+            vazio="Informe a data"
             placeholder="dd/mm ou dd/mm/aaaa"
             inputMode="numeric"
             maxLength={10}
@@ -156,12 +96,97 @@ export function BlocoPessoal({ lead }: { lead: LeadDetalhe }) {
             }}
             somenteLeitura={!podeEditar}
           />
-        </Linha>
-        <Linha rotulo="CPF ou CNPJ">
-          <CampoDocumento lead={lead} />
-        </Linha>
+        </LinhaFicha>
+        <LinhaFicha rotulo="Empresa">
+          <CampoEditavel
+            rotulo="Empresa"
+            alinhar="direita"
+            valor={lead.empresa}
+            vazio="Nome da empresa"
+            maxLength={120}
+            autoComplete="organization"
+            aoSalvar={(t) => salvar({ empresa: t.trim() || null })}
+            somenteLeitura={!podeEditar}
+          />
+        </LinhaFicha>
       </div>
     </BlocoRecolhivel>
+  )
+}
+
+/** Telefone principal (o do WhatsApp, só leitura) e os outros telefones, com "Adicionar telefone". */
+function Telefones({ lead, podeEditar }: { lead: LeadDetalhe; podeEditar: boolean }) {
+  const telefones = useTelefonesLead(lead.id)
+  const [novo, setNovo] = useState(false)
+  const lista = telefones.data ?? []
+  const principal = formatarTelefone(lead.telefone)
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-end">
+      <span className="flex min-h-8 max-w-full items-center truncate text-sm tabular-nums pointer-coarse:min-h-11" title={principal}>
+        {principal}
+      </span>
+      <ul className="flex w-full min-w-0 flex-col items-end" aria-label="Outros telefones">
+        {lista.map((t) => (
+          <ItemTelefone key={t.id} leadId={lead.id} telefone={t} podeEditar={podeEditar} />
+        ))}
+      </ul>
+      {telefones.isError ? <p className="text-xs text-texto-3">Não foi possível carregar os telefones.</p> : null}
+      {podeEditar && lista.length < 10 ? (
+        <Popover open={novo} onOpenChange={setNovo}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="-mr-1.5 flex min-h-8 items-center gap-1.5 rounded-ui px-1.5 text-[13px] text-texto-3 hover:bg-hover hover:text-texto-2 focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
+            >
+              <Plus className="size-3.5 shrink-0" aria-hidden />
+              Adicionar telefone
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] p-3">
+            <FormTelefone leadId={lead.id} aoFechar={() => setNovo(false)} />
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </div>
+  )
+}
+
+function ItemTelefone({ leadId, telefone, podeEditar }: { leadId: string; telefone: LeadTelefone; podeEditar: boolean }) {
+  const [aberto, setAberto] = useState(false)
+  const numero = formatarTelefone(telefone.numero)
+  const conteudo = (
+    <>
+      {telefone.rotulo ? <span className="min-w-0 truncate text-xs text-texto-3">{telefone.rotulo}</span> : null}
+      <span className="shrink-0 tabular-nums">{numero}</span>
+      <Phone className="size-3.5 shrink-0 text-texto-3" aria-hidden />
+    </>
+  )
+  const dica = telefone.rotulo ? `${numero} (${telefone.rotulo})` : numero
+  if (!podeEditar) {
+    return (
+      <li className="flex min-h-8 max-w-full min-w-0 items-center justify-end gap-2 text-sm pointer-coarse:min-h-11" title={dica}>
+        {conteudo}
+      </li>
+    )
+  }
+  return (
+    <li className="max-w-full min-w-0">
+      <Popover open={aberto} onOpenChange={setAberto}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            title={dica}
+            aria-label={`Editar telefone ${numero}${telefone.rotulo ? ` (${telefone.rotulo})` : ''}`}
+            className="-mr-1.5 flex min-h-8 max-w-[calc(100%+0.375rem)] min-w-0 items-center justify-end gap-2 rounded-ui px-1.5 text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
+          >
+            {conteudo}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] p-3">
+          <FormTelefone leadId={leadId} telefone={telefone} aoFechar={() => setAberto(false)} />
+        </PopoverContent>
+      </Popover>
+    </li>
   )
 }
 
@@ -215,12 +240,12 @@ function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
   ) : null
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       <CampoEditavel
         rotulo="CPF ou CNPJ"
-        icone={<IdCard />}
+        alinhar="direita"
         valor={numero ? formatarDocumento(numero) : lead.documento_mascarado}
-        vazio="Adicionar CPF ou CNPJ"
+        vazio="Informe o documento"
         valorInicial={numero ? formatarDocumento(numero) : ''}
         placeholder="000.000.000-00"
         inputMode="numeric"
@@ -251,68 +276,49 @@ function CampoDocumento({ lead }: { lead: LeadDetalhe }) {
   )
 }
 
-/* ---------- Empresa e endereço ---------- */
+/* ---------- Endereço principal ---------- */
 
-export function BlocoEmpresa({ lead }: { lead: LeadDetalhe }) {
+/**
+ * "Endereço principal", recolhido por padrão: CEP, rua, número, complemento, bairro, cidade e UF em linhas
+ * rótulo/valor. A edição segue no diálogo com a busca do CEP.
+ */
+export function BlocoEndereco({ lead }: { lead: LeadDetalhe }) {
   const podeEditar = usePode('leads.editar')
-  const salvar = useSalvarCampo(lead.id)
   const [aberto, setAberto] = useState(false)
-  const linhas = linhasEndereco(lead)
+  const temEndereco = [lead.cep, lead.logradouro, lead.numero, lead.complemento, lead.bairro, lead.cidade, lead.uf].some(Boolean)
+  const linhas: [string, string | null, string][] = [
+    ['CEP', lead.cep ? formatarCep(lead.cep) : null, 'Informe o CEP'],
+    ['Rua', lead.logradouro, 'Informe a rua'],
+    ['Número', lead.numero, 'Informe o número'],
+    ['Complemento', lead.complemento, 'Informe o complemento'],
+    ['Bairro', lead.bairro, 'Informe o bairro'],
+    ['Cidade', lead.cidade, 'Informe a cidade'],
+    ['Estado', lead.uf, 'Selecione o estado'],
+  ]
   return (
-    <BlocoRecolhivel titulo="Empresa e endereço">
-      <div className="flex flex-col gap-3">
-        <Linha rotulo="Empresa">
-          <CampoEditavel
-            rotulo="Empresa"
-            icone={<Building2 />}
-            valor={lead.empresa}
-            vazio="Adicionar empresa"
-            maxLength={120}
-            autoComplete="organization"
-            aoSalvar={(t) => salvar({ empresa: t.trim() || null })}
-            somenteLeitura={!podeEditar}
-          />
-        </Linha>
-        <Linha rotulo="Endereço">
-          {!podeEditar ? (
-            <div className="flex min-h-8 min-w-0 items-start gap-2 py-1 text-sm pointer-coarse:min-h-11">
-              <MapPin className="mt-0.5 size-4 shrink-0 text-texto-3" aria-hidden />
-              {linhas.length ? (
-                <span className="flex min-w-0 flex-col">
-                  {linhas.map((l, i) => (
-                    <span key={i} className={i === 0 ? 'break-words text-texto' : 'break-words text-[13px] text-texto-2'}>
-                      {l}
-                    </span>
-                  ))}
-                </span>
-              ) : (
-                <span className="text-texto-3">—</span>
-              )}
-            </div>
-          ) : (
-          <button
-            type="button"
-            onClick={() => setAberto(true)}
-            aria-label={linhas.length ? 'Editar endereço' : 'Adicionar endereço'}
-            className="-mx-1.5 flex min-h-8 min-w-0 items-start gap-2 rounded-ui px-1.5 py-1 text-left text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
-          >
-            <MapPin className="mt-0.5 size-4 shrink-0 text-texto-3" aria-hidden />
-            {linhas.length ? (
-              <span className="flex min-w-0 flex-col">
-                {linhas.map((l, i) => (
-                  <span key={i} className={i === 0 ? 'break-words text-texto' : 'break-words text-[13px] text-texto-2'}>
-                    {l}
-                  </span>
-                ))}
-              </span>
-            ) : (
-              <span className="text-texto-3">Adicionar endereço</span>
-            )}
-          </button>
-          )}
-        </Linha>
+    <BlocoRecolhivel titulo="Endereço principal" inicialAberto={false}>
+      <div className="flex flex-col">
+        {linhas.map(([rotulo, valor, vazio]) => (
+          <LinhaFicha key={rotulo} rotulo={rotulo}>
+            <span
+              className={valor ? 'min-w-0 truncate text-sm text-texto' : 'min-w-0 truncate text-sm text-texto-3'}
+              title={valor ?? undefined}
+            >
+              {valor ?? (podeEditar ? vazio : '—')}
+            </span>
+          </LinhaFicha>
+        ))}
       </div>
-      {podeEditar ? <DialogoEndereco lead={lead} aberto={aberto} aoMudar={setAberto} /> : null}
+      {podeEditar ? (
+        <>
+          <div className="mt-2 flex justify-end">
+            <Button variant="secundaria" tamanho="sm" onClick={() => setAberto(true)}>
+              {temEndereco ? 'Editar endereço' : 'Adicionar endereço'}
+            </Button>
+          </div>
+          <DialogoEndereco lead={lead} aberto={aberto} aoMudar={setAberto} />
+        </>
+      ) : null}
     </BlocoRecolhivel>
   )
 }

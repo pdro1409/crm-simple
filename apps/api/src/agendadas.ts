@@ -40,6 +40,8 @@ export async function processarAgendada(deps: Deps, a: Agendada): Promise<Result
     if (!autor || !conversa) {
       return { agendada: await falharSemMensagem(deps, a, 'A conversa ou quem agendou não existe mais.'), mensagem: null };
     }
+    // Conversa arquivada não recebe agendada: cancela (o arquivamento já cancela as pendentes; esta estava reservada).
+    if (conversa.situacao === 'arquivada') return { agendada: await cancelarPorArquivamento(deps, a), mensagem: null };
     // Na hora do envio vale o cargo atual de quem agendou: precisa ainda poder responder e ver a conversa.
     if (!pode(autor, 'mensagens.enviar') || !podeVerConversa(await carregarAcesso(deps, autor), conversa)) {
       return {
@@ -50,16 +52,20 @@ export async function processarAgendada(deps: Deps, a: Agendada): Promise<Result
 
     // Vale a regra de assinatura da conta na hora do envio (a coluna `assinar` é só o registro do agendamento).
     const assinatura = await resolverAssinatura(deps, a.conta_id, a.usuario_id, a.tipo);
-    mensagemId = ok(
-      await registrarEnvio(deps, a.conta_id, {
-        conversaId: a.conversa_id,
-        usuarioId: a.usuario_id,
-        tipo: a.tipo,
-        texto: a.texto,
-        midia: a.midia_path ? { path: a.midia_path, mime: a.midia_mime ?? MIME_GENERICO, nome: a.midia_nome } : undefined,
-        assinatura,
-      }),
-    );
+    const registro = await registrarEnvio(deps, a.conta_id, {
+      conversaId: a.conversa_id,
+      usuarioId: a.usuario_id,
+      tipo: a.tipo,
+      texto: a.texto,
+      midia: a.midia_path ? { path: a.midia_path, mime: a.midia_mime ?? MIME_GENERICO, nome: a.midia_nome } : undefined,
+      assinatura,
+      agendada: true,
+    });
+    // Arquivada entre a leitura acima e o registro (o banco confere sob a trava da conversa).
+    if (registro.error?.message === 'conversa_arquivada') {
+      return { agendada: await cancelarPorArquivamento(deps, a), mensagem: null };
+    }
+    mensagemId = ok(registro);
     ok(
       await deps.supabase
         .from('mensagens_agendadas')
@@ -121,6 +127,35 @@ async function falharSemMensagem(deps: Deps, a: Agendada, erro: string): Promise
     );
   }
   return agendada;
+}
+
+/** Erro gravado na agendada cancelada porque a conversa foi arquivada (o mesmo de arquivar_conversa). */
+export const ERRO_CONVERSA_ARQUIVADA = 'conversa_arquivada';
+
+/**
+ * Cancela a agendada reservada ('enviando' → 'cancelada', erro 'conversa_arquivada'), sem mensagem criada, e
+ * remove a mídia dela do bucket (nenhuma mensagem a usa). Se outro caminho já mudou a agendada, só devolve a linha.
+ */
+async function cancelarPorArquivamento(deps: Deps, a: Agendada): Promise<Agendada> {
+  const linhas = ok(
+    await deps.supabase
+      .from('mensagens_agendadas')
+      .update({ status: 'cancelada', erro: ERRO_CONVERSA_ARQUIVADA })
+      .eq('id', a.id)
+      .eq('conta_id', a.conta_id)
+      .eq('status', 'enviando')
+      .select('*'),
+  );
+  const cancelada = linhas[0];
+  if (!cancelada) {
+    return ok(await deps.supabase.from('mensagens_agendadas').select('*').eq('id', a.id).eq('conta_id', a.conta_id).single());
+  }
+  if (cancelada.midia_path) {
+    await removerMidia(deps, cancelada.midia_path).catch((e) =>
+      deps.log.warn('falha ao remover a mídia da agendada cancelada', { agendadaId: a.id, ...descreverErro(e) }),
+    );
+  }
+  return cancelada;
 }
 
 /** Fecha a agendada (só se ainda está 'enviando') e devolve a linha atual. */
@@ -201,6 +236,37 @@ export async function executarCicloAgendadas(deps: Deps, opcoes: OpcoesCiclo = {
     else resultado.falhas++;
   }
   return resultado;
+}
+
+/** Quantas esperas vencidas um ciclo encerra de uma vez. */
+export const LIMITE_ESPERAS_POR_CICLO = 100;
+
+/**
+ * Esperas com prazo vencido voltam para 'aberta' (encerrar_esperas_vencidas; o evento espera_encerrada avisa o front
+ * pelo Realtime). Erro vira log e devolve 0: o agendador segue com as agendadas.
+ */
+export async function encerrarEsperasVencidas(
+  deps: Pick<Deps, 'supabase' | 'log'>,
+  opcoes: { agora?: () => Date; limite?: number } = {},
+): Promise<number> {
+  try {
+    const encerradas = ok(
+      await deps.supabase.rpc('encerrar_esperas_vencidas', {
+        p_limite: opcoes.limite ?? LIMITE_ESPERAS_POR_CICLO,
+        ...(opcoes.agora ? { p_agora: opcoes.agora().toISOString() } : {}),
+      }),
+    );
+    return encerradas.length;
+  } catch (e) {
+    deps.log.error('falha ao encerrar as esperas vencidas', descreverErro(e));
+    return 0;
+  }
+}
+
+/** Um ciclo do agendador do processo web: esperas vencidas e, depois, as mensagens agendadas. */
+export async function executarCicloAgendador(deps: Deps, opcoes: OpcoesCiclo = {}): Promise<ResultadoCiclo> {
+  await encerrarEsperasVencidas(deps, { agora: opcoes.agora });
+  return executarCicloAgendadas(deps, opcoes);
 }
 
 export interface LoopAgendadas {

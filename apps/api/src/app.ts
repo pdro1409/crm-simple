@@ -10,6 +10,7 @@ import { IA_DESLIGADA } from './ia/provedores.js';
 import { LIMITES_IA_PADRAO, type LimitesIa } from './ia/uso.js';
 import { descreverErro, logConsole } from './log.js';
 import { rotasAgendadas } from './rotas/agendadas.js';
+import { rotasAtendimentos } from './rotas/atendimentos.js';
 import { rotasAutomacoes } from './rotas/automacoes.js';
 import { rotasCardNegocio } from './rotas/card-negocio.js';
 import { rotasImportacaoAutomacoes } from './rotas/automacoes-importacao.js';
@@ -166,6 +167,7 @@ export function criarApp(entrada: DepsApp) {
   api.use(rotasCargos(deps));
   api.use(rotasConexoes(deps));
   api.use(rotasConversas(deps));
+  api.use(rotasAtendimentos(deps));
   api.use(rotasFigurinhas(deps));
   api.use(rotasAgendadas(deps));
   api.use(rotasFichaLead(deps));

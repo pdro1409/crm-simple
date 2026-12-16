@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { carregarAcesso, leadVisivel, podeIniciar, podeVerConversa } from '../acesso.js';
+import { carregarAcesso, COLUNAS_ACESSO_CONVERSA, leadVisivel, podeIniciar, podeVerConversa } from '../acesso.js';
 import { exigir, membroDe, type Membro } from '../auth.js';
 import type { Deps } from '../deps.js';
 import { ok, talvez } from '../db/cliente.js';
@@ -38,7 +38,7 @@ export function rotasLeads(deps: Deps): Router {
     const existente = talvez(
       await deps.supabase
         .from('conversas')
-        .select('id, responsavel_id, conexao_id')
+        .select('id, responsavel_id, conexao_id, situacao, ultimo_responsavel_id')
         .eq('lead_id', lead.id)
         .eq('conexao_id', conexao.id)
         .eq('conta_id', membro.contaId)
@@ -63,7 +63,7 @@ export function rotasLeads(deps: Deps): Router {
     const criada = ok(
       await deps.supabase
         .from('conversas')
-        .select('responsavel_id, conexao_id')
+        .select(COLUNAS_ACESSO_CONVERSA)
         .eq('id', conversaId)
         .eq('conta_id', membro.contaId)
         .single(),
@@ -182,7 +182,7 @@ async function avaliarExclusao(
   const conversas = ok(
     await deps.supabase
       .from('conversas')
-      .select('id, responsavel_id, conexao_id')
+      .select('id, responsavel_id, conexao_id, situacao, ultimo_responsavel_id')
       .eq('lead_id', leadId)
       .eq('conta_id', membro.contaId),
   );

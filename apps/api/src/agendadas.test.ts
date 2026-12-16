@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { iniciarLoopAgendadas } from './agendadas.js';
+import { encerrarEsperasVencidas, iniciarLoopAgendadas, LIMITE_ESPERAS_POR_CICLO } from './agendadas.js';
+import type { Supabase } from './db/cliente.js';
 import { logSilencioso } from './log.js';
 
 describe('loop do agendador', () => {
@@ -57,5 +58,35 @@ describe('loop do agendador', () => {
     expect(parandoVisto).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(ciclo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('esperas vencidas', () => {
+  function supabaseFalso(resposta: { data: unknown; error: unknown }) {
+    const chamadas: { nome: string; args: unknown }[] = [];
+    const supabase = {
+      rpc: async (nome: string, args: unknown) => {
+        chamadas.push({ nome, args });
+        return resposta;
+      },
+    } as unknown as Supabase;
+    return { supabase, chamadas };
+  }
+
+  it('chama encerrar_esperas_vencidas com o limite e o relógio, e devolve quantas encerrou', async () => {
+    const { supabase, chamadas } = supabaseFalso({ data: [{ conversa_id: 'a' }, { conversa_id: 'b' }], error: null });
+    const agora = new Date('2026-12-16T12:00:00.000Z');
+    expect(await encerrarEsperasVencidas({ supabase, log: logSilencioso }, { agora: () => agora })).toBe(2);
+    expect(chamadas).toEqual([
+      { nome: 'encerrar_esperas_vencidas', args: { p_limite: LIMITE_ESPERAS_POR_CICLO, p_agora: agora.toISOString() } },
+    ]);
+  });
+
+  it('erro do banco vira log e não derruba o ciclo', async () => {
+    const { supabase } = supabaseFalso({ data: null, error: { code: 'XX000', message: 'falhou' } });
+    const erros: string[] = [];
+    const log = { ...logSilencioso, error: (msg: string) => void erros.push(msg) };
+    expect(await encerrarEsperasVencidas({ supabase, log }, { limite: 5 })).toBe(0);
+    expect(erros).toEqual(['falha ao encerrar as esperas vencidas']);
   });
 });

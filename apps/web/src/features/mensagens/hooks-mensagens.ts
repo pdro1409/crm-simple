@@ -275,6 +275,11 @@ export function enviarMensagem(qc: QueryClient, conversaId: string, vars: EnvioV
       void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
     },
     (erro: unknown) => {
+      // Conversa arquivada por outra pessoa enquanto a caixa estava aberta: avisa e recarrega (a caixa vira a faixa).
+      if (erro instanceof ApiError && erro.codigo === 'conversa_arquivada') {
+        toast.error(erro.message || 'Conversa arquivada. Desarquive para enviar.')
+        void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
+      }
       // A bolha já foi trocada (INSERT do Realtime antes do erro): a URL local não é mais mostrada.
       if (!existe(qc.getQueryData<CacheMensagens>(chave(conversaId)), tempId)) liberarUrlLocal()
       qc.setQueryData<CacheMensagens>(chave(conversaId), (d) =>

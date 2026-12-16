@@ -17,7 +17,9 @@ export interface MembroComAcesso extends Pick<Membro, 'usuarioId' | 'acessoTotal
   conexoes: ReadonlySet<string>;
 }
 
-type ConversaAcesso = Pick<Linha<'conversas'>, 'responsavel_id' | 'conexao_id'>;
+type ConversaAcesso = Pick<Linha<'conversas'>, 'responsavel_id' | 'conexao_id' | 'situacao' | 'ultimo_responsavel_id'>;
+/** Colunas que `podeVerConversa` lê (para os selects parciais). */
+export const COLUNAS_ACESSO_CONVERSA = 'responsavel_id, conexao_id, situacao, ultimo_responsavel_id';
 type Cargo = Pick<Membro, 'acessoTotal' | 'permissoes'>;
 
 /** Algum "ver" que dá acesso a conversas (Mensagens, Funil ou Leads). */
@@ -27,14 +29,19 @@ function veConversas(membro: Cargo): boolean {
 
 /**
  * Mesma regra de `pode_ver_conversa` e da policy de conversas: acesso total; ou algum "ver" e
- * [responsável é o usuário, ou o número é dele e (sem responsável ou `conversas.ver_todas`)].
+ * [responsável é o usuário, ou (finalizada/arquivada sem responsável e ele é o último responsável), ou o número é
+ * dele e (aberta/em espera sem responsável, ou `conversas.ver_todas`)]. Finalizada/arquivada sem responsável não é
+ * fila: não aparece para os outros atendentes do número.
  */
 export function podeVerConversa(membro: MembroComAcesso, conversa: ConversaAcesso): boolean {
   if (membro.acessoTotal) return true;
   if (!veConversas(membro)) return false;
   if (conversa.responsavel_id === membro.usuarioId) return true;
+  const encerrada = conversa.situacao === 'finalizada' || conversa.situacao === 'arquivada';
+  if (conversa.responsavel_id === null && encerrada && conversa.ultimo_responsavel_id === membro.usuarioId) return true;
   if (!membro.conexoes.has(conversa.conexao_id)) return false;
-  return conversa.responsavel_id === null || pode(membro, 'conversas.ver_todas');
+  if (pode(membro, 'conversas.ver_todas')) return true;
+  return conversa.responsavel_id === null && !encerrada;
 }
 
 /** Acesso total, ou o número e `conversas.iniciar`. */
@@ -128,7 +135,7 @@ export async function leadVisivel(deps: Deps, membro: Membro, leadId: string): P
     const conversas = ok(
       await deps.supabase
         .from('conversas')
-        .select('responsavel_id, conexao_id')
+        .select(COLUNAS_ACESSO_CONVERSA)
         .eq('lead_id', lead.id)
         .eq('conta_id', membro.contaId),
     );
@@ -146,7 +153,8 @@ export async function conversasVisiveisDoLead(deps: Deps, membro: Membro, leadId
       .select('*')
       .eq('lead_id', leadId)
       .eq('conta_id', membro.contaId)
-      .order('ultima_mensagem_em', { ascending: false, nullsFirst: false }),
+      .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
+      .order('criado_em', { ascending: false }),
   );
   if (membro.acessoTotal) return conversas;
   const acesso = await carregarAcesso(deps, membro);

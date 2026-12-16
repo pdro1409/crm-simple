@@ -170,7 +170,7 @@ describe('selectLeads', () => {
   it('traz tags, conversas e totais; embeds de filtro só quando pedidos', () => {
     const s = selectLeads(FILTROS_INICIAIS)
     expect(s).toContain('lead_tags(tag_id)')
-    expect(s).toContain('conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)')
+    expect(s).toContain('conversas(id, conexao_id, responsavel_id, situacao, ultima_mensagem_em)')
     expect(s).toContain('totais:lead_totais(ganho, em_aberto)')
     expect(s).not.toContain('funil_id')
     expect(s).not.toContain('filtro')

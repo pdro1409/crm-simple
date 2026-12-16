@@ -364,3 +364,30 @@ export function useExportarAutomacoes() {
     onError: avisarErro,
   })
 }
+
+// ---------------------------------------------------------------------------------------------
+// Disparo manual (caixa de envio do chat e ficha do lead).
+
+/** Automação que dá para disparar à mão: publicada, ativa e com gatilho "manual" na versão publicada. */
+export type AutomacaoManual = { id: string; nome: string }
+
+/**
+ * Automações publicadas, ativas e com gatilho manual (`GET /api/automacoes/manuais`). Vem da API porque o gatilho
+ * mora na versão publicada (`automacao_versoes`), que a RLS só mostra a quem tem `automacoes.ver`.
+ */
+export function useAutomacoesManuais(ativo = true) {
+  return useQuery({
+    queryKey: [...CHAVE_LISTA, 'manuais'],
+    enabled: ativo,
+    staleTime: 60_000,
+    queryFn: ({ signal }) => api.get<AutomacaoManual[]>('/api/automacoes/manuais', signal),
+  })
+}
+
+/** Dispara a automação manual para o lead, nesta conversa (`POST /api/leads/:id/automacoes/:automacaoId/disparar`). */
+export function useDispararAutomacao(leadId: string) {
+  return useMutation({
+    mutationFn: ({ automacaoId, conversaId }: { automacaoId: string; conversaId?: string }) =>
+      api.post<{ eventoId: number }>(`/api/leads/${leadId}/automacoes/${automacaoId}/disparar`, conversaId ? { conversaId } : {}),
+  })
+}

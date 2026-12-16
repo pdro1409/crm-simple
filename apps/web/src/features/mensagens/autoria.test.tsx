@@ -95,26 +95,30 @@ const ctx: ContextoAutoria = {
 }
 
 describe('rotuloAutor', () => {
-  it('atendente sem assinatura: o nome do membro', () => {
+  it('atendente: o nome do membro, assinada ou não (o cabeçalho do grupo sempre mostra quem enviou)', () => {
     expect(rotuloAutor(msg(), ctx)).toEqual({ tipo: 'membro', texto: 'Bruna Lima' })
-  })
-  it('assinada: nenhum rótulo (o nome já está na assinatura)', () => {
-    expect(rotuloAutor(msg({ assinatura: 'Bruna · Vendas' }), ctx)).toBeNull()
+    expect(rotuloAutor(msg({ assinatura: 'Bruna · Vendas' }), ctx)).toEqual({ tipo: 'membro', texto: 'Bruna Lima' })
   })
   it('automação e celular', () => {
     expect(rotuloAutor(msg({ origem: 'automacao', enviado_por: null }), ctx)).toEqual({ tipo: 'automacao', texto: 'Automação' })
     expect(rotuloAutor(msg({ origem: 'celular', enviado_por: null }), ctx)).toEqual({ tipo: 'celular', texto: 'Pelo celular' })
   })
-  it('resposta fora do horário: "⏰ Fora do horário" no lugar do atendente, mesmo sem membros carregados', () => {
+  it('resposta fora do horário: "Fora do horário" (o relógio vai na foto), mesmo sem membros carregados', () => {
     const m = msg({ origem: 'fora_horario', enviado_por: null })
-    expect(rotuloAutor(m, ctx)).toEqual({ tipo: 'fora_horario', texto: '⏰ Fora do horário' })
-    expect(rotuloAutor(m, { ...ctx, membrosCarregados: false })).toEqual({ tipo: 'fora_horario', texto: '⏰ Fora do horário' })
+    expect(rotuloAutor(m, ctx)).toEqual({ tipo: 'fora_horario', texto: 'Fora do horário' })
+    expect(rotuloAutor(m, { ...ctx, membrosCarregados: false })).toEqual({ tipo: 'fora_horario', texto: 'Fora do horário' })
     expect(chaveAutor(m, 'u1')).toBe('fora_horario')
   })
   it('membro removido vira "Ex-atendente", mas só depois de carregar os membros', () => {
     expect(rotuloAutor(msg({ enviado_por: 'u9' }), ctx)).toEqual({ tipo: 'ex', texto: 'Ex-atendente' })
     expect(rotuloAutor(msg({ enviado_por: null }), ctx)).toEqual({ tipo: 'ex', texto: 'Ex-atendente' })
     expect(rotuloAutor(msg({ enviado_por: 'u9' }), { ...ctx, membrosCarregados: false })).toBeNull()
+  })
+  it('membros carregando: a assinatura, se houver, faz as vezes do nome', () => {
+    expect(rotuloAutor(msg({ enviado_por: 'u9', assinatura: 'Bia' }), { ...ctx, membrosCarregados: false })).toEqual({
+      tipo: 'membro',
+      texto: 'Bia',
+    })
   })
   it('bolha otimista (sem enviado_por) é de quem envia', () => {
     const tmp = msg({ id: 'tmp-1', enviado_por: null })
@@ -126,33 +130,15 @@ describe('rotuloAutor', () => {
   })
 })
 
-describe('Bolha com o autor', () => {
-  it('atendente sem assinatura: o nome vai na linha da hora ("Bruna Lima · 10:00")', () => {
-    render(<Bolha mensagem={msg()} autoria={{ tipo: 'membro', texto: 'Bruna Lima' }} />)
-    const autor = screen.getByTestId('autor-bolha')
-    expect(autor).toHaveTextContent('Bruna Lima ·')
-    expect(autor.parentElement!.querySelector('time')).not.toBeNull()
+describe('Bolha sem o autor dentro', () => {
+  it('sem rótulo interno: o autor fica no cabeçalho do grupo', () => {
+    render(<Bolha mensagem={msg()} />)
+    expect(screen.queryByTestId('autor-bolha')).toBeNull()
     expect(screen.queryByTestId('assinatura')).toBeNull()
   })
-  it('assinada: o nome aparece uma vez só, na assinatura', () => {
-    const m = msg({ assinatura: 'Bruna · Vendas' })
-    render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-    expect(screen.queryByTestId('autor-bolha')).toBeNull()
+  it('assinada: a linha da assinatura (o que o lead vê) continua', () => {
+    render(<Bolha mensagem={msg({ assinatura: 'Bruna · Vendas' })} />)
     expect(screen.getByTestId('assinatura')).toHaveTextContent('Bruna · Vendas:')
-    expect(screen.getAllByText(/Bruna/)).toHaveLength(1)
-  })
-  it('automação, fora do horário, celular e ex-atendente: o rótulo na meta', () => {
-    for (const [extra, texto] of [
-      [{ origem: 'automacao', enviado_por: null }, 'Automação'],
-      [{ origem: 'fora_horario', enviado_por: null }, '⏰ Fora do horário'],
-      [{ origem: 'celular', enviado_por: null }, 'Pelo celular'],
-      [{ enviado_por: 'u9' }, 'Ex-atendente'],
-    ] as const) {
-      const m = msg(extra)
-      const { unmount } = render(<Bolha mensagem={m} autoria={rotuloAutor(m, ctx)} />)
-      expect(screen.getByTestId('autor-bolha')).toHaveTextContent(texto)
-      unmount()
-    }
   })
 })
 
@@ -186,10 +172,10 @@ describe('agrupamento por autor no histórico', () => {
   })
   const renderHistorico = () =>
     comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria Cliente" euId="u1" />)
-  const autorDa = (m: MensagemVista) =>
-    within(document.querySelector<HTMLElement>(`[data-mensagem-id="${m.id}"]`)!).queryByTestId('autor-bolha')?.textContent ?? null
+  const cabecalhoDe = (m: MensagemVista) => document.querySelector<HTMLElement>(`[data-grupo-de="${m.id}"]`)
+  const nomeDo = (m: MensagemVista) => cabecalhoDe(m)?.querySelector('[data-testid="nome-grupo"]')?.textContent ?? null
 
-  it('nome e foto só na última de cada bloco do mesmo autor; troca de autor abre bloco novo', () => {
+  it('cabeçalho (foto, nome e hora) só na primeira de cada grupo; troca de autor abre grupo novo', () => {
     const a1 = msg({ enviado_por: 'u2' })
     const a2 = msg({ enviado_por: 'u2' })
     const b1 = msg({ enviado_por: 'u1' })
@@ -199,41 +185,49 @@ describe('agrupamento por autor no histórico', () => {
     // Páginas: mais nova primeiro.
     h.paginas = [{ itens: [cel, auto2, auto1, b1, a2, a1], proximo: null }]
     renderHistorico()
-    expect(autorDa(a1)).toBeNull()
-    expect(autorDa(a2)).toBe('Bruna Lima ·')
-    expect(autorDa(b1)).toBe('Ana Souza ·')
-    expect(autorDa(auto1)).toBeNull()
-    expect(autorDa(auto2)).toBe('Automação ·')
-    expect(autorDa(cel)).toBe('Pelo celular ·')
-    // Foto (ou ícone) só na última do bloco; as outras guardam o espaço.
-    const coluna = (m: MensagemVista) => document.querySelector(`[data-mensagem-id="${m.id}"] [data-testid="coluna-avatar"]`)
-    expect(coluna(a1)).toBeNull()
-    expect(coluna(a2)).not.toBeNull()
-    expect(coluna(auto2)!.querySelector('[data-autor="automacao"]')).not.toBeNull()
-    // A troca de autor do mesmo lado também leva o rabinho (primeira do grupo).
-    expect(document.querySelector(`[data-mensagem-id="${b1.id}"]`)).toHaveClass('mt-2')
-    expect(document.querySelector(`[data-mensagem-id="${a2.id}"]`)).toHaveClass('mt-0.5')
+    expect(nomeDo(a1)).toBe('Bruna Lima')
+    expect(cabecalhoDe(a2)).toBeNull()
+    expect(nomeDo(b1)).toBe('Ana Souza')
+    expect(nomeDo(auto1)).toBe('Automação')
+    expect(cabecalhoDe(auto2)).toBeNull()
+    expect(nomeDo(cel)).toBe('Pelo celular')
+    expect(cabecalhoDe(auto1)!.querySelector('[data-autor="automacao"]')).not.toBeNull()
+    expect(cabecalhoDe(a1)!.querySelector('time')).toHaveTextContent(/^\d{2}:\d{2}$/)
+    // Nada de nome dentro da bolha nem coluna de foto ao lado.
+    expect(screen.queryByTestId('autor-bolha')).toBeNull()
+    expect(screen.queryByTestId('coluna-avatar')).toBeNull()
   })
 
-  it('assinada no fim do bloco: só a assinatura, sem repetir o nome na hora', () => {
+  it('assinada: nome no cabeçalho e a assinatura na bolha', () => {
     const a1 = msg({ enviado_por: 'u2' })
     const a2 = msg({ enviado_por: 'u2', assinatura: 'Bruna' })
     h.paginas = [{ itens: [a2, a1], proximo: null }]
     renderHistorico()
-    expect(autorDa(a1)).toBeNull()
-    expect(autorDa(a2)).toBeNull()
-    expect(screen.getAllByText(/Bruna/)).toHaveLength(1)
+    expect(nomeDo(a1)).toBe('Bruna Lima')
+    expect(within(document.querySelector<HTMLElement>(`[data-mensagem-id="${a2.id}"]`)!).getByTestId('assinatura')).toHaveTextContent(
+      'Bruna:',
+    )
   })
 
-  it('separador de não lidas antes da primeira não lida, que abre bloco novo', () => {
+  it('recebidas: cabeçalho com o nome do lead à esquerda', () => {
+    const l1 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
+    const l2 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
+    h.paginas = [{ itens: [l2, l1], proximo: null }]
+    renderHistorico()
+    expect(nomeDo(l1)).toBe('Maria Cliente')
+    expect(cabecalhoDe(l1)).not.toHaveClass('flex-row-reverse')
+    expect(cabecalhoDe(l2)).toBeNull()
+  })
+
+  it('separador de não lidas antes da primeira não lida, que abre grupo novo', () => {
     const l1 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
     const l2 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
     const l3 = msg({ direcao: 'entrada', origem: 'lead', enviado_por: null })
     h.paginas = [{ itens: [l3, l2, l1], proximo: null }]
     comQuery(<Historico conversaId="cv" bloqueada={false} podeEnviar leadId="lead-1" nomeLead="Maria" euId="u1" naoLidas={2} />)
     const sep = screen.getByRole('separator', { name: '2 mensagens não lidas' })
-    expect(sep.nextElementSibling).toHaveAttribute('data-mensagem-id', l2.id)
-    expect(document.querySelector(`[data-mensagem-id="${l2.id}"]`)).toHaveClass('mt-2')
+    expect(sep.nextElementSibling).toHaveAttribute('data-grupo-de', l2.id)
+    expect(cabecalhoDe(l3)).toBeNull()
   })
 
   it('membros ainda carregando: ninguém aparece como "Ex-atendente"', () => {
@@ -241,6 +235,27 @@ describe('agrupamento por autor no histórico', () => {
     const a1 = msg({ enviado_por: 'u2' })
     h.paginas = [{ itens: [a1], proximo: null }]
     renderHistorico()
-    expect(autorDa(a1)).toBeNull()
+    expect(nomeDo(a1)).toBeNull()
+    expect(screen.queryByText('Ex-atendente')).toBeNull()
+  })
+
+  it('avisos do sistema entram por horário e quebram o grupo', () => {
+    const a1 = msg({ enviado_por: 'u2', criado_em: '2026-12-08T10:00:00Z' })
+    const a2 = msg({ enviado_por: 'u2', criado_em: '2026-12-08T10:10:00Z' })
+    h.paginas = [{ itens: [a2, a1], proximo: null }]
+    comQuery(
+      <Historico
+        conversaId="cv"
+        bloqueada={false}
+        podeEnviar
+        leadId="lead-1"
+        nomeLead="Maria"
+        euId="u1"
+        avisos={[{ id: 'e1', criado_em: '2026-12-08T10:05:00Z', conteudo: 'Atendimento #14812 iniciado' }]}
+      />,
+    )
+    expect(screen.getByTestId('aviso-sistema')).toHaveTextContent('Atendimento #14812 iniciado')
+    expect(cabecalhoDe(a1)).not.toBeNull()
+    expect(cabecalhoDe(a2)).not.toBeNull()
   })
 })

@@ -56,9 +56,10 @@ export function LeadsPagina() {
   const celular = useMidiaQuery('(max-width: 767px)')
   const podeExcluir = usePode('leads.excluir')
   const [excluindo, setExcluindo] = useState<{ id: string; nome: string } | null>(null)
+  const podeAtribuir = usePode('mensagens.ver')
   const acoes = useMemo<AcoesLinha>(
-    () => ({ aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined }),
-    [podeExcluir],
+    () => ({ aoExcluir: podeExcluir ? (l, nome) => setExcluindo({ id: l.id, nome }) : undefined, podeAtribuir }),
+    [podeExcluir, podeAtribuir],
   )
   const [clique, setClique] = useState<'anterior' | 'proxima' | null>(null)
 

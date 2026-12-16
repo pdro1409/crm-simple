@@ -29,8 +29,8 @@ describe('filtros na URL', () => {
     expect(url.get('resp')).toBe(`sem,${U1}`)
     expect(url.get('etapa')).toBe(`${U1},${U2}`)
     expect(filtrosDaUrl(url)).toEqual(f)
-    const minhas = F({ aba: 'minhas', periodo: 'hoje' })
-    expect(urlDosFiltros(minhas).toString()).toBe('aba=minhas&periodo=hoje')
+    const minhas = F({ escopo: 'minhas', aba: 'em_espera', periodo: 'hoje' })
+    expect(urlDosFiltros(minhas).toString()).toBe('aba=em_espera&escopo=minhas&periodo=hoje')
     expect(filtrosDaUrl(urlDosFiltros(minhas))).toEqual(minhas)
   })
 
@@ -48,13 +48,21 @@ describe('filtros na URL', () => {
     )
   })
 
-  it('repetidos uma vez só e link antigo aba=sem_responsavel vira o filtro de atendente', () => {
+  it('repetidos uma vez só e link antigo aba=sem_responsavel vira a aba Na fila, sem filtro de atendente', () => {
     expect(daUrl(`tag=${U1},${U1.toUpperCase()}`).tags).toEqual([U1])
-    expect(daUrl('aba=sem_responsavel')).toEqual(F({ atendentes: ['sem'] }))
+    expect(daUrl('aba=sem_responsavel')).toEqual(F({ aba: 'na_fila' }))
+    expect(daUrl('aba=sem_responsavel&resp=sem')).toEqual(F({ aba: 'na_fila' }))
   })
 
   it('"Minhas" com atendente na URL fica em "Todas" (os dois não se somam)', () => {
-    expect(daUrl(`aba=minhas&resp=${U1}`)).toEqual(F({ atendentes: [U1] }))
+    expect(daUrl(`escopo=minhas&resp=${U1}`)).toEqual(F({ atendentes: [U1] }))
+  })
+
+  it('aba de atendimento: padrão Em atendimento (fora da URL); link antigo aba=minhas vira escopo', () => {
+    expect(daUrl('aba=arquivadas').aba).toBe('arquivadas')
+    expect(daUrl('aba=lixo').aba).toBe('em_atendimento')
+    expect(urlDosFiltros(F({ aba: 'em_atendimento' })).has('aba')).toBe(false)
+    expect(daUrl('aba=minhas')).toEqual(F({ escopo: 'minhas' }))
   })
 
   it('CPF/CNPJ não vai para a URL', () => {

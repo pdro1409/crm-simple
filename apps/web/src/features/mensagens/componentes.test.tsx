@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { Tag } from '@/lib/tipos'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { Bolha } from './Bolha'
 import { FILTROS_INICIAIS, type FiltrosInbox as Filtros } from './filtros'
 import { FiltrosInbox, type OpcoesFiltrosInbox } from './FiltrosInbox'
@@ -43,33 +43,67 @@ function FiltrosControlado({
   const [qc] = useState(() => new QueryClient())
   return (
     <QueryClientProvider client={qc}>
-      <FiltrosInbox
-        filtros={f}
-        aoMudar={(n) => {
-          setF(n)
-          aoMudar(n)
-        }}
-        opcoes={opcoesFiltros}
-        podeVerTodas={podeVerTodas}
-      />
+      <TooltipProvider>
+        <FiltrosInbox
+          filtros={f}
+          aoMudar={(n) => {
+            setF(n)
+            aoMudar(n)
+          }}
+          opcoes={opcoesFiltros}
+          podeVerTodas={podeVerTodas}
+          contadores={{ em_atendimento: 4, na_fila: 2, em_espera: 0, em_automacao: 1, finalizadas: 30, com_falha: 3, arquivadas: 1200 }}
+          itensMais={<span>itens</span>}
+        />
+      </TooltipProvider>
     </QueryClientProvider>
   )
 }
 
 describe('FiltrosInbox', () => {
-  it('abas Minhas e Todas (sem "Sem responsável"); Minhas tira o filtro de atendente', async () => {
+  it('título "Aba ▾" troca o escopo: Minhas tira o filtro de atendente; contador da aba ao lado', async () => {
     const aoMudar = vi.fn()
     render(<FiltrosControlado aoMudar={aoMudar} inicial={{ ...FILTROS_INICIAIS, atendentes: ['sem'] }} />)
-    expect(screen.queryByRole('tab', { name: 'Sem responsável' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Minhas' }))
-    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ aba: 'minhas', atendentes: [] }))
-    expect(screen.getByRole('tab', { name: 'Minhas' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('contador-aba')).toHaveTextContent('4')
+    await userEvent.click(screen.getByRole('button', { name: /Em atendimento, Todas/ }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Minhas conversas' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ escopo: 'minhas', atendentes: [] }))
+    expect(screen.getByRole('button', { name: /Em atendimento, Minhas/ })).toHaveTextContent('· Minhas')
+  })
+
+  it('sem conversas.ver_todas: título sem ▾ (só Minhas)', () => {
+    render(<FiltrosControlado aoMudar={vi.fn()} podeVerTodas={false} />)
+    expect(screen.getByRole('heading', { name: 'Em atendimento' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Trocar entre Minhas e Todas/ })).not.toBeInTheDocument()
+  })
+
+  it('fileira das 7 abas-ícone: ordem do print, contadores, Com falha em vermelho e troca de aba', async () => {
+    const aoMudar = vi.fn()
+    render(<FiltrosControlado aoMudar={aoMudar} />)
+    const abas = within(screen.getByRole('tablist', { name: 'Situação das conversas' })).getAllByRole('tab')
+    expect(abas.map((a) => a.getAttribute('aria-label'))).toEqual([
+      'Em atendimento, 4',
+      'Na fila, 2',
+      'Em espera, 0',
+      'Em automação, 1',
+      'Finalizadas, 30',
+      'Com falha, 3',
+      'Arquivadas, 1200',
+    ])
+    expect(abas[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('contador-com_falha')).toHaveClass('text-perigo-texto')
+    expect(screen.getByTestId('contador-em_atendimento')).not.toHaveClass('text-perigo-texto')
+    expect(screen.getByTestId('contador-arquivadas')).toHaveTextContent('1,2k')
+    await userEvent.click(screen.getByRole('tab', { name: 'Na fila, 2' }))
+    expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ aba: 'na_fila' }))
+    expect(screen.getByRole('tab', { name: 'Na fila, 2' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('contador-aba')).toHaveTextContent('2')
   })
 
   it('busca com espera e limpar busca', async () => {
     const aoMudar = vi.fn()
     render(<FiltrosControlado aoMudar={aoMudar} />)
-    await userEvent.type(screen.getByLabelText('Buscar por nome, telefone, e-mail ou CPF'), 'ana')
+    await userEvent.type(screen.getByLabelText('Pesquise seus contatos'), 'ana')
     await waitFor(() => expect(aoMudar).toHaveBeenLastCalledWith(expect.objectContaining({ busca: 'ana' })))
     expect(aoMudar).toHaveBeenCalledTimes(1)
     await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }))
@@ -123,7 +157,7 @@ describe('FiltrosInbox', () => {
 
   it('chips: um por grupo, remove um e "Limpar" tira todos (mantém aba e busca)', async () => {
     const aoMudar = vi.fn()
-    const inicial: Filtros = { ...FILTROS_INICIAIS, aba: 'todas', busca: 'ana', atendentes: ['sem'], tags: [T1], status: 'nao_lidas' }
+    const inicial: Filtros = { ...FILTROS_INICIAIS, busca: 'ana', atendentes: ['sem'], tags: [T1], status: 'nao_lidas' }
     render(<FiltrosControlado aoMudar={aoMudar} inicial={inicial} />)
     const chips = screen.getByRole('list', { name: 'Filtros ativos' })
     expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Sem responsável', 'Não lidas', 'Tag: VIP'])
@@ -145,115 +179,103 @@ const conversa: ConversaItem = {
   responsavel_id: null,
   nao_lidas: 3,
   ultima_mensagem_em: new Date(2026, 11, 8, 9, 5).toISOString(),
+  situacao: 'aberta',
+  espera_ate: null,
+  aguardando_desde: null,
   previa: 'Oi, quero um orçamento',
-  lead: { id: 'l1', nome: null, telefone: '5511987654321', foto_path: null, lead_tags: [] },
+  lead: { id: 'l1', nome: null, telefone: '5511987654321', foto_path: null, lead_tags: [{ tag_id: 't1' }] },
 }
 
-const tag = (id: string, nome: string): Tag => ({ id, nome, cor: 'azul', conta_id: 'x', criado_em: '' })
+const AGORA_ITEM = new Date(2026, 11, 8, 15, 0)
+
+function item(c: ConversaItem, extra: { selecionada?: boolean } = {}) {
+  return (
+    <MemoryRouter>
+      <ul>
+        <ItemConversa conversa={c} selecionada={extra.selecionada ?? false} agora={AGORA_ITEM} />
+      </ul>
+    </MemoryRouter>
+  )
+}
 
 describe('ItemConversa', () => {
-  it('mostra telefone formatado, prévia, tempo, não lidas e até 2 tags', () => {
-    render(
-      <MemoryRouter>
-        <ul>
-          <ItemConversa
-            conversa={conversa}
-            selecionada={false}
-            agora={new Date(2026, 11, 8, 15, 0)}
-            tags={[tag('1', 'VIP'), tag('2', 'Quente'), tag('3', 'SP'), tag('4', 'Indicação')]}
-          />
-        </ul>
-      </MemoryRouter>,
-    )
+  it('telefone formatado, prévia, hora e selo do canal; sem etapa, tags, atendente nem contador', () => {
+    render(item(conversa))
     expect(screen.getByText('(11) 98765-4321')).toBeInTheDocument()
     expect(screen.getByText('Oi, quero um orçamento')).toBeInTheDocument()
     expect(screen.getByText('09:05')).toBeInTheDocument()
-    expect(screen.getByLabelText('3 não lidas')).toHaveTextContent('3')
-    expect(screen.getByText('VIP')).toBeInTheDocument()
-    expect(screen.getByText('Quente')).toBeInTheDocument()
-    expect(screen.queryByText('SP')).not.toBeInTheDocument()
-    expect(screen.getByText('+2')).toBeInTheDocument()
+    expect(screen.getByTestId('selo-canal')).toHaveAttribute('title', 'WhatsApp')
+    expect(screen.queryByLabelText('3 não lidas')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('chip-etapa')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('atendente-item')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('responsavel-item')).not.toBeInTheDocument()
     expect(screen.getByRole('link')).toHaveAttribute('href', '/mensagens/cv1')
   })
 
-  it('chip da etapa, mini-avatar do responsável e ícone do tipo no lugar do emoji da prévia', () => {
+  it('não lida: nome semibold e prévia em primaria-texto; lida: prévia em texto-3', () => {
+    const { rerender } = render(item(conversa))
+    expect(screen.getByText('(11) 98765-4321')).toHaveClass('font-semibold')
+    expect(screen.getByTestId('previa-item')).toHaveClass('text-primaria-texto')
+    expect(screen.getByText('Não lida')).toHaveClass('sr-only')
+    rerender(item({ ...conversa, nao_lidas: 0 }))
+    expect(screen.getByText('(11) 98765-4321')).toHaveClass('font-medium')
+    expect(screen.getByTestId('previa-item')).toHaveClass('text-texto-3')
+  })
+
+  it('pílula de espera: azul até 2 h, vermelha com relógio depois; some sem espera ou finalizada', () => {
+    const desde = (min: number) => new Date(AGORA_ITEM.getTime() - min * 60_000).toISOString()
+    const { rerender } = render(item({ ...conversa, aguardando_desde: desde(12) }))
+    const azul = screen.getByTestId('pilula-espera')
+    expect(azul).toHaveTextContent('12m')
+    expect(azul).toHaveClass('bg-primaria-suave')
+    expect(azul).not.toHaveAttribute('data-atrasada')
+
+    rerender(item({ ...conversa, aguardando_desde: desde(119 * 60 + 5) }))
+    const vermelha = screen.getByTestId('pilula-espera')
+    expect(vermelha).toHaveTextContent('119h')
+    expect(vermelha).toHaveClass('bg-perigo-suave')
+    expect(vermelha).toHaveAttribute('data-atrasada', 'true')
+
+    rerender(item({ ...conversa, aguardando_desde: desde(180), situacao: 'finalizada' }))
+    expect(screen.queryByTestId('pilula-espera')).not.toBeInTheDocument()
+    rerender(item({ ...conversa, aguardando_desde: null }))
+    expect(screen.queryByTestId('pilula-espera')).not.toBeInTheDocument()
+  })
+
+  it('em espera com prazo: "até …" no lugar da pílula', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ul>
-            <ItemConversa
-              conversa={{ ...conversa, previa: '📷 Foto do produto', previaTipo: 'imagem' }}
-              selecionada={false}
-              agora={new Date(2026, 11, 8, 15, 0)}
-              tags={[]}
-              etapa={{ nome: 'Proposta', cor: 'var(--color-etapa-2)' }}
-              responsavel={{ usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never}
-            />
-          </ul>
-        </MemoryRouter>
-      </QueryClientProvider>,
+      item({
+        ...conversa,
+        situacao: 'em_espera',
+        espera_ate: new Date(2026, 11, 9, 9, 0).toISOString(),
+        aguardando_desde: new Date(2026, 11, 8, 10, 0).toISOString(),
+      }),
     )
-    expect(screen.getByTestId('chip-etapa')).toHaveTextContent('Proposta')
-    expect(screen.getByRole('img', { name: 'Responsável: Bruna Lima' })).toHaveTextContent('BL')
+    expect(screen.getByTestId('espera-ate')).toHaveTextContent('até amanhã 09:00')
+    expect(screen.queryByTestId('pilula-espera')).not.toBeInTheDocument()
+  })
+
+  it('selecionada: fundo azul claro e aria-current', () => {
+    render(item(conversa, { selecionada: true }))
+    expect(screen.getByRole('link')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link')).toHaveClass('bg-primaria-suave')
+  })
+
+  it('ícone do tipo no lugar do emoji da prévia', () => {
+    render(item({ ...conversa, previa: '📷 Foto do produto', previaTipo: 'imagem' }))
     expect(screen.getByRole('img', { name: 'Foto' })).toHaveAttribute('data-tipo', 'imagem')
     expect(screen.getByText('Foto do produto')).toBeInTheDocument()
     expect(screen.queryByText(/📷/)).not.toBeInTheDocument()
   })
 
-  it('atendente principal do lead na linha da etapa, com o primeiro nome; sem ele, o responsável da conversa', () => {
-    const item = (extra: { principal?: never; responsavel?: never }) => (
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ul>
-            <ItemConversa conversa={conversa} selecionada={false} agora={new Date(2026, 11, 8, 15, 0)} tags={[]} {...extra} />
-          </ul>
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-    const { rerender } = render(
-      item({
-        principal: { usuario_id: 'u1', nome: 'Ana Souza', foto_path: null } as never,
-        responsavel: { usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never,
-      }),
-    )
-    expect(screen.getByTestId('atendente-item')).toHaveTextContent('Ana')
-    expect(screen.getByTestId('atendente-item')).toHaveAttribute('title', 'Atendente: Ana Souza')
-    rerender(item({ responsavel: { usuario_id: 'u2', nome: 'Bruna Lima', foto_path: null } as never }))
-    expect(screen.getByTestId('atendente-item')).toHaveTextContent('Bruna')
-    rerender(item({}))
-    expect(screen.queryByTestId('atendente-item')).not.toBeInTheDocument()
-  })
-
   it('apagada: sem ícone do tipo, com o aviso', () => {
-    render(
-      <MemoryRouter>
-        <ul>
-          <ItemConversa
-            conversa={{ ...conversa, previa: '🚫 Mensagem apagada', previaTipo: 'audio' }}
-            selecionada={false}
-            agora={new Date(2026, 11, 8, 15, 0)}
-            tags={[]}
-          />
-        </ul>
-      </MemoryRouter>,
-    )
+    render(item({ ...conversa, previa: '🚫 Mensagem apagada', previaTipo: 'audio' }))
     expect(screen.getByText('🚫 Mensagem apagada')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: 'Áudio' })).not.toBeInTheDocument()
   })
 
   it('prévia sem os marcadores do WhatsApp, só texto (sem formatar)', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <ul>
-          <ItemConversa
-            conversa={{ ...conversa, previa: 'O *frete é grátis* e _rápido_' }}
-            selecionada={false}
-            agora={new Date(2026, 11, 8, 15, 0)}
-            tags={[]}
-          />
-        </ul>
-      </MemoryRouter>,
-    )
+    const { container } = render(item({ ...conversa, previa: 'O *frete é grátis* e _rápido_' }))
     expect(screen.getByText('O frete é grátis e rápido')).toBeInTheDocument()
     expect(container.querySelector('strong, em')).toBeNull()
     expect(container.textContent).not.toContain('*')

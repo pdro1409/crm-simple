@@ -118,7 +118,7 @@ export function aplicarFiltrosLeads<Q extends ConsultaLeads<Q>>(
 }
 
 const CAMPOS_LEAD =
-  'id, nome, telefone, ultima_mensagem_em, criado_em, foto_path, aniversario_dia, aniversario_mes, lead_tags(tag_id), conversas(id, conexao_id, responsavel_id, ultima_mensagem_em)'
+  'id, nome, telefone, ultima_mensagem_em, criado_em, foto_path, aniversario_dia, aniversario_mes, lead_tags(tag_id), conversas(id, conexao_id, responsavel_id, situacao, ultima_mensagem_em)'
 
 /** Embeds `!inner` dos filtros: `filtro` (tag) e `filtro_negocio` (funil ou etapa). */
 function embedsFiltro(f: Pick<FiltrosLeads, 'tagId' | 'funilId' | 'etapaId'>): string {

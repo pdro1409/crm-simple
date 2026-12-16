@@ -24,6 +24,18 @@ describe('acoesResponsavel (Assumir/Transferir pelo cargo e pelo número)', () =
     const semVer = { ...eu, permissoes: [] }
     expect(acoesResponsavel(semVer, { responsavel_id: 'u1' }, perm(true)).podeTransferir).toBe(false)
   })
+
+  it('finalizada ou arquivada: nem assumir nem transferir (a API dá 409); em espera, sim', () => {
+    for (const situacao of ['finalizada', 'arquivada'] as const) {
+      expect(acoesResponsavel(admin, { responsavel_id: null, situacao }, undefined)).toEqual({
+        podeAssumir: false,
+        podeTransferir: false,
+      })
+      expect(acoesResponsavel(eu, { responsavel_id: 'u1', situacao }, perm(true)).podeTransferir).toBe(false)
+    }
+    expect(acoesResponsavel(eu, { responsavel_id: null, situacao: 'em_espera' }, perm(false)).podeAssumir).toBe(true)
+    expect(acoesResponsavel(eu, { responsavel_id: 'u1', situacao: 'aberta' }, perm(false)).podeTransferir).toBe(true)
+  })
 })
 
 describe('podeReceberConversa', () => {

@@ -1,4 +1,4 @@
-import { executarCicloAgendadas, iniciarLoopAgendadas, type LoopAgendadas } from './agendadas.js';
+import { executarCicloAgendador, iniciarLoopAgendadas, type LoopAgendadas } from './agendadas.js';
 import { criarApp, montarDeps } from './app.js';
 import { criarWorker } from './automacoes/worker.js';
 import { lerConfig } from './config.js';
@@ -43,12 +43,13 @@ const server = app.listen(config.port, () => {
   });
 });
 
-// Mensagens agendadas: loop no próprio processo web (sem worker). AGENDADAS_INTERVALO_MS=0 desliga.
+// Mensagens agendadas e prazos de espera das conversas: loop no próprio processo web (sem worker).
+// AGENDADAS_INTERVALO_MS=0 desliga.
 const loopAgendadas: LoopAgendadas | null =
   config.agendadasIntervaloMs > 0
-    ? iniciarLoopAgendadas(deps, { intervaloMs: config.agendadasIntervaloMs, ciclo: (parando) => executarCicloAgendadas(deps, { parando }) })
+    ? iniciarLoopAgendadas(deps, { intervaloMs: config.agendadasIntervaloMs, ciclo: (parando) => executarCicloAgendador(deps, { parando }) })
     : null;
-if (!loopAgendadas) logConsole.warn('AGENDADAS_INTERVALO_MS=0: o agendador de mensagens está desligado');
+if (!loopAgendadas) logConsole.warn('AGENDADAS_INTERVALO_MS=0: o agendador de mensagens e de esperas está desligado');
 
 let desligando = false;
 process.on('SIGTERM', () => {

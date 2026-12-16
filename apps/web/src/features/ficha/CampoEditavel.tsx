@@ -28,6 +28,7 @@ export function CampoEditavel({
   icone,
   acessorio,
   somenteLeitura = false,
+  alinhar = 'esquerda',
 }: {
   /** Nome do campo (rótulo acessível e do botão). */
   rotulo: string
@@ -57,6 +58,8 @@ export function CampoEditavel({
   acessorio?: ReactNode
   /** Sem `leads.editar`: só mostra o valor (vazio vira "—"). */
   somenteLeitura?: boolean
+  /** `direita`: valor alinhado à direita, para as linhas rótulo/valor do Perfil. */
+  alinhar?: 'esquerda' | 'direita'
 }) {
   const [estado, setEstadoBase] = useState<Estado>('lendo')
   // O blur pode chegar depois do Enter (ou ao desmontar): o ref evita salvar duas vezes.
@@ -124,13 +127,24 @@ export function CampoEditavel({
     }
   }
 
+  const direita = alinhar === 'direita'
+  const textoValor = (v: string) => (exibir ? exibir(v) : v)
+  const dica = valor && typeof textoValor(valor) === 'string' ? (textoValor(valor) as string) : undefined
+
   if (somenteLeitura) {
     return (
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-sm pointer-coarse:min-h-11">
+      <div className={cn('flex min-w-0 items-center gap-1', direita && 'w-full')}>
+        <div
+          className={cn(
+            'flex min-h-8 min-w-0 flex-1 items-center gap-2 text-sm pointer-coarse:min-h-11',
+            direita && 'justify-end text-right',
+          )}
+        >
           {icone ? <span className="shrink-0 text-texto-3 [&_svg]:size-4">{icone}</span> : null}
           {valor ? (
-            <span className="min-w-0 flex-1 truncate text-texto">{exibir ? exibir(valor) : valor}</span>
+            <span className="min-w-0 flex-1 truncate text-texto" title={dica}>
+              {textoValor(valor)}
+            </span>
           ) : (
             <span className="min-w-0 flex-1 truncate text-texto-3">—</span>
           )}
@@ -142,16 +156,20 @@ export function CampoEditavel({
 
   if (estado === 'lendo') {
     return (
-      <div className="flex min-w-0 items-center gap-1">
+      <div className={cn('flex min-w-0 items-center gap-1', direita && 'w-full')}>
         <button
           type="button"
           onClick={abrir}
           aria-label={valor ? `Editar ${rotulo.toLowerCase()}` : vazio}
-          className="group -mx-1.5 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-ui px-1.5 text-left text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11"
+          title={dica}
+          className={cn(
+            'group -mx-1.5 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-ui px-1.5 text-left text-sm hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:min-h-11',
+            direita && 'text-right',
+          )}
         >
           {icone ? <span className="shrink-0 text-texto-3 [&_svg]:size-4">{icone}</span> : null}
           {valor ? (
-            <span className="min-w-0 flex-1 truncate text-texto">{exibir ? exibir(valor) : valor}</span>
+            <span className="min-w-0 flex-1 truncate text-texto">{textoValor(valor)}</span>
           ) : (
             <span className="min-w-0 flex-1 truncate text-texto-3">{vazio}</span>
           )}
@@ -168,7 +186,7 @@ export function CampoEditavel({
   const salvando = estado === 'salvando'
   const conteudoErro = erro ? (renderErro?.(erro) ?? mensagemDeErro(erro)) : null
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex w-full min-w-0 flex-col gap-1 text-left">
       <div className="relative">
         <input
           autoFocus

@@ -2,7 +2,7 @@ import type { KeyboardEvent, SyntheticEvent } from 'react'
 import { ArrowDown, MoreHorizontal, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/dropdown-menu'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarTelefone, nomeOuTelefone, tempoRelativo } from '@/lib/formato'
@@ -10,6 +10,8 @@ import type { Conexao, Membro, Tag } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { SeloAniversario } from '../ficha/SeloAniversario'
 import { ListaTags } from '../tags/componentes'
+import { SubmenuAtendente } from '../atendimento/SubmenuAtendente'
+import { conversaParaAtendente } from '../atendimento/situacao'
 import { formatarBRL } from '../negocios/formato'
 import { conversaMaisRecente, dataCadastro, type Ordem } from './filtros'
 import type { LinhaLeadDados } from './hooks'
@@ -41,6 +43,8 @@ const VAZIO = <span className="text-texto-3">—</span>
 export type AcoesLinha = {
   /** `leads.excluir`: coluna de ações com "Excluir lead". */
   aoExcluir?: (lead: LinhaLeadDados, nome: string) => void
+  /** `mensagens.ver`: "Atendente ▸" no menu da linha (lead com conversa visível). */
+  podeAtribuir?: boolean
 }
 
 const ACOES_PADRAO: AcoesLinha = {}
@@ -70,7 +74,7 @@ export function TabelaLeads({
   acoes?: AcoesLinha
   className?: string
 }) {
-  const comAcoes = Boolean(acoes.aoExcluir)
+  const comAcoes = Boolean(acoes.aoExcluir || acoes.podeAtribuir)
   return (
     <Table className={cn('min-w-[1200px] table-fixed text-[13px]', className)}>
       <TableHeader className="sticky top-0 z-10 bg-superficie-2 shadow-[inset_0_-1px_0_var(--color-borda)] [&_tr]:border-b-0">
@@ -136,6 +140,8 @@ export function LinhaLead({
   const tags = lead.lead_tags.map((t) => mapas.tags.get(t.tag_id)).filter((t): t is Tag => Boolean(t))
   const responsavel = conversa?.responsavel_id ? mapas.membros.get(conversa.responsavel_id) : undefined
   const conexao = conversa ? mapas.conexoes.get(conversa.conexao_id) : undefined
+  // "Atendente ▸": a conversa aberta ou em espera mais recente (a mesma escolha da API); nenhuma = item desligado.
+  const alvo = conversaParaAtendente(lead.conversas)
 
   function aoTeclar(e: KeyboardEvent<HTMLTableRowElement>) {
     if (e.key === 'Enter') {
@@ -193,20 +199,34 @@ export function LinhaLead({
         {lead.ultima_mensagem_em ? tempoRelativo(lead.ultima_mensagem_em, agora) : VAZIO}
       </TableCell>
       <TableCell className="tabular-nums text-texto-2">{dataCadastro(lead.criado_em)}</TableCell>
-      {acoes.aoExcluir ? (
+      {acoes.aoExcluir || acoes.podeAtribuir ? (
         <TableCell className="pr-3" onClick={parar} onKeyDown={parar}>
-          <Menu>
-            <MenuTrigger asChild>
-              <Button variant="fantasma" tamanho="icone-sm" aria-label={`Ações de ${nome}`}>
-                <MoreHorizontal />
-              </Button>
-            </MenuTrigger>
-            <MenuContent align="end" className="w-48">
-              <MenuItem destrutivo onSelect={() => acoes.aoExcluir?.(lead, nome)}>
-                <Trash2 /> Excluir lead
-              </MenuItem>
-            </MenuContent>
-          </Menu>
+          {acoes.aoExcluir || (acoes.podeAtribuir && conversa) ? (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="fantasma" tamanho="icone-sm" aria-label={`Ações de ${nome}`}>
+                  <MoreHorizontal />
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="end" className="w-48">
+                {acoes.podeAtribuir && conversa ? (
+                  <SubmenuAtendente
+                    leadId={lead.id}
+                    nomeLead={nome}
+                    conexaoId={alvo?.conexao_id ?? null}
+                    responsavelId={alvo?.responsavel_id ?? null}
+                    bloqueado={!alvo}
+                  />
+                ) : null}
+                {acoes.aoExcluir && acoes.podeAtribuir && conversa ? <MenuSeparator /> : null}
+                {acoes.aoExcluir ? (
+                  <MenuItem destrutivo onSelect={() => acoes.aoExcluir?.(lead, nome)}>
+                    <Trash2 /> Excluir lead
+                  </MenuItem>
+                ) : null}
+              </MenuContent>
+            </Menu>
+          ) : null}
         </TableCell>
       ) : null}
     </TableRow>
