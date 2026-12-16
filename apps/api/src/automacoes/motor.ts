@@ -454,6 +454,8 @@ async function executarNo(ctx: Contexto, no: No, esperando: Esperando | null, re
       return rodizio(ctx, no, cfg as ConfigNo<'rodizio'>);
     case 'definir_responsavel':
       return definirResponsavel(ctx, no, cfg as ConfigNo<'definir_responsavel'>);
+    case 'finalizar_atendimento':
+      return finalizarAtendimento(ctx, no);
     case 'aplicar_tag':
       return mexerNaTag(ctx, no, 'automacao_aplicar_tag', (cfg as ConfigNo<'aplicar_tag'>).tagId);
     case 'remover_tag':
@@ -544,12 +546,15 @@ async function conversaDeContexto(ctx: Contexto) {
   return talvezDb(
     await ctx.deps.supabase
       .from('conversas')
-      .select('id, responsavel_id, conexao:conexoes!inner(id, status)')
+      .select('id, responsavel_id, situacao, conexao:conexoes!inner(id, status)')
       .eq('id', ctx.exec.conversa_id)
       .eq('conta_id', ctx.exec.conta_id)
       .maybeSingle(),
   );
 }
+
+/** Motivo do passo pulado quando a conversa de contexto está arquivada (e erro do banco com o mesmo nome). */
+export const CONVERSA_ARQUIVADA = 'conversa_arquivada';
 
 /** Próximo nó pela saída `padrao` (ações têm só essa saída): as funções de efeito já avançam para ele. */
 const proximoPadrao = (ctx: Contexto, no: No) => proximoNo(ctx.grafo, no.id, 'padrao');
@@ -585,6 +590,8 @@ async function despachar(ctx: Contexto, no: No, cfg: Envio): Promise<Resultado> 
 
   const conversa = await conversaDeContexto(ctx);
   if (!conversa) return seguir('padrao', { status: 'erro', detalhe: 'sem_conversa' });
+  // Conversa arquivada não recebe mensagem de automação (o banco confere de novo em automacao_iniciar_envio).
+  if (conversa.situacao === 'arquivada') return seguir('padrao', { status: 'pulado', detalhe: CONVERSA_ARQUIVADA });
   if (conversa.conexao.status !== 'conectado') return seguir('padrao', { status: 'erro', detalhe: 'conexao_desconectada' });
 
   if (cfg.soHorarioComercial && !(await horarioAberto(ctx))) {
@@ -636,6 +643,11 @@ async function despachar(ctx: Contexto, no: No, cfg: Envio): Promise<Resultado> 
     p_teto_24h: ctx.opcoes.tetoEnvios24h,
     ...(midia && caminho && mime ? { p_midia_path: caminho, p_midia_mime: mime, p_midia_nome: midia.nome } : {}),
   });
+  if (inicio.error?.message === CONVERSA_ARQUIVADA) {
+    // Arquivada depois da checagem acima: nada foi gravado (a exceção desfaz a transação).
+    if (caminho) await removerCopiaOrfa(ctx, caminho);
+    return seguir('padrao', { status: 'pulado', detalhe: CONVERSA_ARQUIVADA });
+  }
   if (inicio.error) {
     // A transação pode ter sido gravada e só a resposta se perdeu (erro de rede): só apaga a cópia se
     // nenhuma mensagem aponta para ela. A retomada fecha o passo sem reenviar.
@@ -824,6 +836,26 @@ async function definirResponsavel(ctx: Contexto, no: No, cfg: ConfigNo<'definir_
   );
   // Referência quebrada: o passo 'erro' já foi gravado pela função; aqui só marca o fluxo para revisão.
   if (linhas[0]?.detalhe === 'membro_inexistente') await marcarRevisao(ctx);
+  return { tipo: 'avancado', proximo };
+}
+
+/**
+ * Nó finalizar_atendimento: efeito, passo e avanço na mesma transação (automacao_finalizar_atendimento). O passo
+ * fica 'ok' (com o número do atendimento), 'pulado' (atendimento_nao_aberto: conversa finalizada ou arquivada) ou
+ * 'erro' (sem_conversa). `lease_perdido` sobe como nos outros nós.
+ */
+async function finalizarAtendimento(ctx: Contexto, no: No): Promise<Resultado> {
+  const proximo = proximoPadrao(ctx, no);
+  checar(
+    await ctx.deps.supabase.rpc('automacao_finalizar_atendimento', {
+      p_conta_id: ctx.exec.conta_id,
+      p_execucao_id: ctx.exec.id,
+      p_trava_token: ctx.token,
+      p_no_id: no.id,
+      p_lease_segundos: ctx.opcoes.leaseSegundos,
+      ...(proximo ? { p_proximo_no: proximo } : {}),
+    }),
+  );
   return { tipo: 'avancado', proximo };
 }
 

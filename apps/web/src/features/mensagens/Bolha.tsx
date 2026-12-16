@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { AlertCircle, Briefcase, Check, CheckCheck, Clock, Download, FileText, RotateCw, Smartphone, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -6,8 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { horaCurta, rotuloArquivo } from '@/lib/formato'
 import type { MensagemStatus } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
-import { primeiraDoGrupo as ehPrimeira, ultimaDoGrupo as ehUltima, type PosicaoGrupo } from './agrupamento'
-import type { RotuloAutor } from './autoria'
+import { primeiraDoGrupo as ehPrimeira, type PosicaoGrupo } from './agrupamento'
 import { formatarWhatsApp } from './formatar-whatsapp'
 import type { ReacoesMensagem } from './hooks-reacoes'
 import { BotaoReagir, ChipsReacoes } from './Reacoes'
@@ -189,29 +188,21 @@ function ConteudoMidia({ m, autor }: { m: MensagemVista; autor?: AutorAudio }) {
 /**
  * Hora, origem, "editada" e tique no canto da bolha. Com o texto anterior guardado, "editada" é um botão que
  * expande e recolhe o texto de antes (como o "Ver original" da apagada); no toque o alvo tem 44 px.
+ * O autor não entra aqui: vai no cabeçalho do grupo (`CabecalhoGrupo`).
  */
 function Meta({
   m,
   saida,
   anterior,
-  autoria,
 }: {
   m: MensagemVista
   saida: boolean
   anterior?: { aberto: boolean; alternar: () => void; id: string }
-  /** Autor na última bolha do bloco: "Ana · 14:32 ✓✓". */
-  autoria?: RotuloAutor | null
 }) {
   const editada = Boolean(m.editada_em) && !m.apagada_em
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none text-bolha-meta">
-      {autoria ? (
-        <span className="max-w-40 truncate font-medium" data-testid="autor-bolha" data-autor={autoria.tipo}>
-          {autoria.texto}
-          <span aria-hidden> ·</span>
-        </span>
-      ) : null}
-      {m.origem === 'celular' && !autoria ? (
+      {m.origem === 'celular' ? (
         <span className="inline-flex items-center" title="Enviada pelo celular">
           <Smartphone className="size-3" aria-hidden />
           <span className="sr-only">pelo celular</span>
@@ -242,11 +233,10 @@ function Meta({
 }
 
 /** Largura reservada no fim do texto para a hora não cobrir a última linha (como no WhatsApp). */
-function espacoMeta(m: MensagemVista, saida: boolean, autoria?: RotuloAutor | null): string {
+function espacoMeta(m: MensagemVista, saida: boolean): string {
   let px = 40
   if (saida) px += 18
-  if (autoria) px += Math.min(160, autoria.texto.length * 6.5) + 10
-  else if (m.origem === 'celular') px += 16
+  if (m.origem === 'celular') px += 16
   if (m.editada_em && !m.apagada_em) px += 40
   return `${px}px`
 }
@@ -266,7 +256,7 @@ function BotaoFavoritar({ saida, favorita, aoFavoritar }: { saida: boolean; favo
       aria-pressed={favorita}
       title={rotulo}
       className={cn(
-        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
+        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-borda bg-superficie text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
         saida ? 'right-full mr-[82px]' : 'left-full ml-[82px]',
         favorita && 'text-aviso',
       )}
@@ -285,7 +275,7 @@ function BotaoSalvarNegocio({ saida, aoSalvar }: { saida: boolean; aoSalvar: () 
       aria-label="Salvar no negócio"
       title="Salvar no negócio"
       className={cn(
-        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-superficie/90 text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
+        'absolute top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-borda bg-superficie text-texto-3 opacity-0 shadow-bolha hover:text-texto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-foco group-hover:opacity-100 max-md:hidden pointer-coarse:hidden',
         saida ? 'right-full mr-[82px]' : 'left-full ml-[82px]',
       )}
     >
@@ -301,12 +291,10 @@ export function Bolha({
   mensagem: m,
   aoReenviar,
   posicao = 'unica',
-  avatar,
   reacoes,
   aoReagir,
   aoResponder,
   autor,
-  autoria,
   favorita = false,
   aoFavoritar,
   aoAbrirContato,
@@ -321,19 +309,12 @@ export function Bolha({
   /** Liga "Responder" (botão e deslizar para a direita no toque). */
   aoResponder?: () => void
   /**
-   * Lugar no bloco seguido do mesmo autor: a primeira leva o rabinho e mais espaço acima; as do meio ficam
-   * coladas, com o canto do lado do autor menos arredondado.
+   * Lugar no bloco seguido do mesmo autor: a primeira vem logo abaixo do cabeçalho do grupo (foto, nome e hora,
+   * desenhado pelo chat); as outras ficam coladas. Sem rabinho: cantos iguais em todas.
    */
   posicao?: PosicaoGrupo
-  /**
-   * Coluna da foto à direita das bolhas enviadas: o nó (foto de 28 px ou ícone) na última do bloco, `null` nas
-   * outras (só o espaço). Ausente: sem coluna.
-   */
-  avatar?: ReactNode
   /** Lead da conversa: foto e nome no player de áudio recebido. */
   autor?: AutorAudio
-  /** Quem enviou, na linha da hora (última bolha enviada do bloco). Ver `autoria.ts`. */
-  autoria?: RotuloAutor | null
   /** Figurinha: está nas favoritas da empresa. */
   favorita?: boolean
   /** Figurinha: liga a estrela (hover e menu de toque). Alterna favoritar/remover. */
@@ -345,7 +326,6 @@ export function Bolha({
 }) {
   const saida = m.direcao === 'saida'
   const primeiraDoGrupo = ehPrimeira(posicao)
-  const ultimaDoGrupo = ehUltima(posicao)
   const falhou = m.status === 'falhou'
   const erro = m.local?.erro ?? m.erro
   const apagada = Boolean(m.apagada_em)
@@ -359,7 +339,7 @@ export function Bolha({
   const midiaSemTexto = ehMidia && (!m.texto || m.tipo === 'audio')
   // Figurinha sem fundo de bolha (como no WhatsApp); apagada sempre ganha a bolha com o aviso.
   const semFundo = figurinha && !apagada
-  const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida, saida ? autoria : null) }} />
+  const espaco = <span aria-hidden className="inline-block" style={{ width: espacoMeta(m, saida) }} />
   // Formatação por texto: o chat re-renderiza a lista a cada evento do Realtime.
   const textoFormatado = useMemo(() => formatarWhatsApp(m.texto), [m.texto])
   // Assinatura como o WhatsApp mostra o "*Nome:*": negrito, em tom discreto, na linha de cima.
@@ -488,7 +468,6 @@ export function Bolha({
       <Meta
         m={m}
         saida={saida}
-        autoria={saida && !semFundo ? autoria : null}
         anterior={{ aberto: mostraAnterior, alternar: () => setVerAnterior((v) => !v), id: idAnterior }}
       />
     </span>
@@ -511,10 +490,9 @@ export function Bolha({
       data-mensagem-id={m.id}
       data-destacada={destacada || undefined}
       className={cn(
-        'flex w-full rounded-ui transition-colors duration-700',
+        'flex w-full rounded-ui transition-colors duration-700 motion-reduce:transition-none',
         saida ? 'justify-end' : 'justify-start',
-        avatar !== undefined && 'items-end gap-1.5',
-        primeiraDoGrupo ? 'mt-2' : 'mt-0.5',
+        primeiraDoGrupo ? 'mt-1' : 'mt-0.5',
         destacada && 'bg-primaria/15 duration-150',
       )}
     >
@@ -547,17 +525,15 @@ export function Bolha({
               semFundo
                 ? 'p-0'
                 : [
-                    'shadow-bolha',
-                    saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
-                    primeiraDoGrupo && (saida ? 'rabo-saida rounded-tr-none' : 'rabo-entrada rounded-tl-none'),
-                    // Bloco: o canto do lado do autor fica quase reto entre bolhas coladas.
-                    !primeiraDoGrupo && (saida ? 'rounded-tr-[4px]' : 'rounded-tl-[4px]'),
-                    !ultimaDoGrupo && (saida ? 'rounded-br-[4px]' : 'rounded-bl-[4px]'),
+                    // Sem rabinho e cantos iguais (12 px). No fundo branco, a recebida ganha a borda sutil.
+                    'rounded-xl',
+                    saida ? 'bg-bolha-saida' : 'border border-borda bg-bolha-entrada',
                     (ehMidia || ehCartao) && !apagada ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
                   ],
               falhou && 'ring-1 ring-perigo/50',
             )}
             data-tipo={m.tipo}
+            data-lado={saida ? 'saida' : 'entrada'}
           >
             {apagada ? conteudoApagada() : conteudo()}
             {textoAnterior}
@@ -592,11 +568,6 @@ export function Bolha({
           </div>
         ) : null}
       </div>
-      {avatar !== undefined ? (
-        <span className="mb-0.5 flex size-7 shrink-0" data-testid={avatar ? 'coluna-avatar' : undefined}>
-          {avatar}
-        </span>
-      ) : null}
     </div>
   )
 }

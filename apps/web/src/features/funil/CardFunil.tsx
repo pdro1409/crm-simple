@@ -14,6 +14,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { AvatarMembro } from '@/components/avatar-membro'
+import { IconeWhatsApp } from '@/components/icone-whatsapp'
 import { Avatar } from '@/components/ui/avatar'
 import {
   Menu,
@@ -32,8 +33,10 @@ import { ListaTags } from '../tags/componentes'
 import { tituloDoNegocio } from '../negocios/formato'
 import { bloquear, ESTILO_ICONE_CARD } from './card-util'
 import { EditorTagsCard, LinkSemAtendente } from './CardFunilAcoes'
+import { SubmenuAtendente } from '../atendimento/SubmenuAtendente'
 import { BotaoNovaAtividade, LinkAtividades, LinkCampos, LinkProdutos, SeloTipo, ValorNoCard } from './CardFunilNegocio'
 import { conversaMaisRecente, type CardNegocio, type ConversaCard } from './hooks-quadro'
+import { conversaParaAtendente } from '../atendimento/situacao'
 import { textoAtendentes } from './texto-atendentes'
 
 export type DadosArrasto = { card: CardNegocio; fotoUrl: string | null }
@@ -159,7 +162,9 @@ function CorpoCard({
   )
   const naoLidas = (conversa?.nao_lidas ?? 0) > 0
   const comBandeira = Boolean(tipoEtapa && BANDEIRA[tipoEtapa])
-  const podeTransferir = Boolean(acoes && conversa && !responsavelId && acoes.podeTransferir?.(conversa))
+  // "Sem atendente" como link: só com conversa aberta ou em espera sem responsável (a mesma do "Atendente ▸").
+  const alvo = conversaParaAtendente(lead.conversas)
+  const podeTransferir = Boolean(acoes && alvo && !alvo.responsavel_id && acoes.podeTransferir?.(alvo))
   const editaTags = Boolean(acoes?.podeEditarTags)
   const interativo = Boolean(acoes)
   const podeEditar = Boolean(acoes?.podeEditarNegocio)
@@ -207,8 +212,8 @@ function CorpoCard({
             <span className="flex min-w-0 items-center" title={dicaAtendente} data-testid="atendente-principal-card">
               <span className="truncate">{principal?.nome ?? 'Ex-membro'}</span>
             </span>
-          ) : podeTransferir && conversa ? (
-            <LinkSemAtendente conversaId={conversa.id} conexaoId={conversa.conexao_id} nome={nomeLead} />
+          ) : podeTransferir && alvo ? (
+            <LinkSemAtendente conversaId={alvo.id} conexaoId={alvo.conexao_id} nome={nomeLead} />
           ) : (
             <span className="truncate text-texto-3" title={dicaAtendente}>
               Sem atendente
@@ -247,7 +252,14 @@ function CorpoCard({
         <div className="-mb-1 flex min-w-0 items-center gap-1 border-t border-borda pt-3">
           <div className="min-w-0 flex-1">{tags.length > 0 ? <ListaTags tags={tags} max={3} /> : null}</div>
           {acoes ? (
-            <MenuCard card={card} nome={nome} acoes={acoes} conversaId={conversaId} aoAbrir={aoAbrir} className="-my-1.5" />
+            <MenuCard
+              card={card}
+              nome={nome}
+              acoes={acoes}
+              conversaId={conversaId}
+              aoAbrir={aoAbrir}
+              className="-my-1.5"
+            />
           ) : null}
           {editaTags ? (
             <EditorTagsCard leadId={lead.id} nome={nomeLead} aplicadas={lead.lead_tags.map((t) => t.tag_id)} />
@@ -344,6 +356,9 @@ function MenuCard({
   className?: string
 }) {
   const naEtapa = (e: Etapa | null) => Boolean(e && e.id === card.etapa_id)
+  // "Atendente ▸": só com mensagens.ver (a rota exige) e conversa visível; age na aberta ou em espera mais recente.
+  const temConversa = Boolean(acoes.podeAbrir && card.lead.conversas.length > 0)
+  const alvo = temConversa ? conversaParaAtendente(card.lead.conversas) : null
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -395,6 +410,16 @@ function MenuCard({
         <MenuItem disabled={!conversaId} onSelect={() => aoAbrir?.()}>
           <MessageCircle /> Abrir conversa
         </MenuItem>
+        {temConversa ? (
+          <SubmenuAtendente
+            leadId={card.lead.id}
+            nomeLead={nomeOuTelefone(card.lead.nome, card.lead.telefone)}
+            conexaoId={alvo?.conexao_id ?? null}
+            responsavelId={alvo?.responsavel_id ?? null}
+            bloqueado={!alvo}
+            bloquear={bloquear}
+          />
+        ) : null}
         {acoes.aoExcluir ? (
           <>
             <MenuSeparator />
@@ -408,12 +433,3 @@ function MenuCard({
   )
 }
 
-/** Marca do WhatsApp simplificada (balão com fone), no traço do lucide. */
-function IconeWhatsApp({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
-      <path d="M3.5 20.5l1.3-4.1A8.5 8.5 0 1 1 8 19.4z" />
-      <path d="M9 8.6c.2-.5.6-.6.9-.6h.4c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.1-.1.3 0 .5.6 1 1.4 1.8 2.4 2.4.2.1.4.1.5 0l.6-.5c.2-.1.4-.2.6-.1l1.6.7c.3.1.4.3.4.5v.4c0 .3-.1.7-.6.9-.6.3-1.4.4-2.2.1-2.1-.7-3.8-2.4-4.5-4.5-.3-.8-.2-1.6.1-2.2z" />
-    </svg>
-  )
-}

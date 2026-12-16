@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CabecalhoLead } from './CabecalhoLead'
 
@@ -18,11 +19,13 @@ const lead: { id: string; nome: string | null; telefone: string; foto_path: stri
   criado_em: new Date(2026, 2, 5, 10, 0).toISOString(),
 }
 
-function renderizar(l = lead) {
+function renderizar(l = lead, extra: { linkLeads?: boolean; tags?: React.ReactNode } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <CabecalhoLead lead={l} />
+      <MemoryRouter>
+        <CabecalhoLead lead={l} {...extra} />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -69,5 +72,14 @@ describe('CabecalhoLead', () => {
     await user.click(screen.getByRole('button', { name: 'Copiar telefone' }))
     expect(toast.error).toHaveBeenCalledWith('Não foi possível copiar o telefone.')
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('só com linkLeads mostra o atalho para o lead na tela de Leads', () => {
+    const { unmount } = renderizar()
+    expect(screen.queryByRole('link', { name: 'Abrir lead na tela de Leads' })).not.toBeInTheDocument()
+    unmount()
+    renderizar(lead, { linkLeads: true, tags: <span>VIP</span> })
+    expect(screen.getByRole('link', { name: 'Abrir lead na tela de Leads' })).toHaveAttribute('href', '/leads?lead=l1')
+    expect(screen.getByText('VIP')).toBeInTheDocument()
   })
 })

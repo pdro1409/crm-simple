@@ -136,7 +136,7 @@ beforeEach(() => {
 })
 
 describe('notas internas no histórico', () => {
-  it('intercala por horário e a nota quebra o bloco do autor (foto antes, rabinho depois)', () => {
+  it('intercala por horário e a nota quebra o grupo do autor (cabeçalho de novo depois dela)', () => {
     const a1 = msg('2026-12-08T10:00:00Z')
     const a2 = msg('2026-12-08T10:05:00Z')
     const a3 = msg('2026-12-08T10:06:00Z')
@@ -147,12 +147,11 @@ describe('notas internas no histórico', () => {
       (el) => el.getAttribute('data-mensagem-id') ?? `nota:${el.getAttribute('data-nota-id')}`,
     )
     expect(ordem).toEqual([a1.id, 'nota:n1', a2.id, a3.id])
-    const coluna = (m: MensagemVista) => document.querySelector(`[data-mensagem-id="${m.id}"] [data-testid="coluna-avatar"]`)
-    // a1 fecha o bloco antes da nota (foto); a2 abre outro (rabinho, espaço maior); a3 fecha.
-    expect(coluna(a1)).not.toBeNull()
-    expect(document.querySelector(`[data-mensagem-id="${a2.id}"]`)).toHaveClass('mt-2')
-    expect(coluna(a2)).toBeNull()
-    expect(coluna(a3)).not.toBeNull()
+    const cabecalho = (m: MensagemVista) => document.querySelector(`[data-grupo-de="${m.id}"]`)
+    // a1 abre o grupo; a nota fecha; a2 abre outro (cabeçalho de novo); a3 segue no grupo de a2.
+    expect(cabecalho(a1)).not.toBeNull()
+    expect(cabecalho(a2)).not.toBeNull()
+    expect(cabecalho(a3)).toBeNull()
     expect(screen.getByRole('article', { name: 'Nota interna de Ana Souza' })).toBeInTheDocument()
   })
 

@@ -1,6 +1,5 @@
 import { EMBED_PREVIA } from '@/lib/previas'
-
-export type Aba = 'minhas' | 'todas'
+import { ABA_PADRAO, type AbaAtendimento, type Escopo } from './abas-atendimento'
 
 /** Status da conversa: seleção única. "Aguardando" e "Respondidas" olham a direção da última mensagem. */
 export type StatusConversa = 'nao_lidas' | 'aguardando' | 'respondidas'
@@ -12,7 +11,10 @@ export type PeriodoConversa = 'hoje' | '7d' | '30d' | 'personalizado'
 export const SEM_RESPONSAVEL = 'sem'
 
 export type FiltrosInbox = {
-  aba: Aba
+  /** Aba de atendimento (Em atendimento, Na fila…). */
+  aba: AbaAtendimento
+  /** "Minhas" ou "Todas" (o ▾ do título). */
+  escopo: Escopo
   busca: string
   /** `usuario_id` dos atendentes e/ou `SEM_RESPONSAVEL`. */
   atendentes: string[]
@@ -26,7 +28,8 @@ export type FiltrosInbox = {
 }
 
 export const FILTROS_INICIAIS: FiltrosInbox = {
-  aba: 'todas',
+  aba: ABA_PADRAO,
+  escopo: 'todas',
   busca: '',
   atendentes: [],
   etapas: [],
@@ -36,11 +39,6 @@ export const FILTROS_INICIAIS: FiltrosInbox = {
   ate: null,
   conexoes: [],
   tags: [],
-}
-
-export const ROTULO_ABA: Record<Aba, string> = {
-  minhas: 'Minhas',
-  todas: 'Todas',
 }
 
 export const ROTULO_STATUS: Record<StatusConversa, string> = {
@@ -93,9 +91,9 @@ export function contarFiltros(f: FiltrosInbox): number {
   return gruposAtivos(f).length
 }
 
-/** "Limpar": tira os filtros do painel e a busca; a aba fica. */
+/** "Limpar": tira os filtros do painel e a busca; a aba e o escopo ficam. */
 export function limparFiltros(f: FiltrosInbox): FiltrosInbox {
-  return { ...FILTROS_INICIAIS, aba: f.aba }
+  return { ...FILTROS_INICIAIS, aba: f.aba, escopo: f.escopo }
 }
 
 /** Nomes para os chips (id → nome). Id sem nome (ainda carregando, ou apagado) entra só na contagem. */
@@ -292,15 +290,14 @@ export function idValido(v: string): boolean {
   return UUID.test(v)
 }
 
+/** Filtros do painel e a busca. A aba e o escopo ficam com `aplicarAba` (`abas-atendimento`). */
 export function aplicarFiltrosConversas<Q extends ConsultaFiltravel<Q>>(
   consulta: Q,
   filtros: FiltrosInbox,
-  usuarioId: string,
   documentoLeadId?: string | null,
   agora: Date = new Date(),
 ): Q {
   let q = consulta
-  if (filtros.aba === 'minhas') q = q.eq('responsavel_id', usuarioId)
 
   const ids = filtros.atendentes.filter(idValido)
   const semResponsavel = filtros.atendentes.includes(SEM_RESPONSAVEL)
@@ -339,10 +336,10 @@ export function selectConversas(filtros: Pick<FiltrosInbox, 'tags' | 'status'>):
   const comTag = filtros.tags.length > 0
   const lead = `id, nome, telefone, foto_path, etapa_id, responsavel_id, aniversario_dia, aniversario_mes, lead_tags(tag_id)${comTag ? ', filtro:lead_tags!inner(tag_id)' : ''}`
   const previa = filtraResposta(filtros) ? 'previas:conversa_previas!inner(previa, tipo, aguardando_resposta)' : EMBED_PREVIA
-  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, ${previa}, lead:leads!inner(${lead})`
+  return `id, lead_id, conexao_id, responsavel_id, nao_lidas, ultima_mensagem_em, situacao, espera_ate, aguardando_desde, ${previa}, lead:leads!inner(${lead})`
 }
 
-/** Algum filtro além do padrão (aba, busca ou painel). */
+/** Algum filtro além do padrão (escopo, busca ou painel). A aba não conta: toda lista está numa aba. */
 export function filtrosAtivos(f: FiltrosInbox): boolean {
-  return Boolean(f.busca.trim() || f.aba !== 'todas' || contarFiltros(f))
+  return Boolean(f.busca.trim() || f.escopo !== 'todas' || contarFiltros(f))
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { Lock, MessagesSquare, UserRoundSearch } from 'lucide-react'
+import { Clock, Lock, MessagesSquare } from 'lucide-react'
 import { EstadoErro, EstadoVazio } from '@/components/estado'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 import { pode, useEuObrigatorio } from '../auth/sessao'
 import { useConexoesTempoReal } from '../conexoes/hooks'
 import { Chat } from './Chat'
-import { SEM_RESPONSAVEL } from './filtros'
 import { useFiltrosInbox } from './filtros-url'
 import { naoLidasAtuais, useConversa } from './hooks-conversas'
 import { decidirModoLead, LARGURA_GAVETA, useLarguraElemento, usePainelRecolhido } from './layout-lead'
@@ -61,6 +60,8 @@ export function MensagensPagina() {
           usuarioId={eu.usuarioId}
           podeConectar={pode(eu, 'conexoes.gerenciar')}
           podeVerTodas={podeVerTodas}
+          admin={eu.cargo.acessoTotal}
+          podeIniciar={pode(eu, 'conversas.iniciar')}
           conversaSelecionada={conversaId}
           filtros={filtros}
           aoMudarFiltros={setFiltros}
@@ -71,11 +72,7 @@ export function MensagensPagina() {
         <section aria-label="Conversa" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!conversaId ? (
             <TelaDescanso
-              aoVerSemResponsavel={
-                filtros.atendentes.length === 1 && filtros.atendentes[0] === SEM_RESPONSAVEL
-                  ? undefined
-                  : () => setFiltros({ ...filtros, aba: 'todas', atendentes: [SEM_RESPONSAVEL] })
-              }
+              aoVerFila={filtros.aba === 'na_fila' ? undefined : () => setFiltros({ ...filtros, aba: 'na_fila' })}
             />
           ) : conversa.isPending ? (
             <ChatCarregando />
@@ -136,8 +133,8 @@ export function MensagensPagina() {
   )
 }
 
-/** Nenhuma conversa selecionada (tablet e computador): o estado vazio padrão, com atalho para o filtro "Sem responsável". */
-function TelaDescanso({ aoVerSemResponsavel }: { aoVerSemResponsavel?: () => void }) {
+/** Nenhuma conversa selecionada (tablet e computador): o estado vazio padrão, com atalho para a aba "Na fila". */
+function TelaDescanso({ aoVerFila }: { aoVerFila?: () => void }) {
   return (
     <EstadoVazio
       className="h-full bg-superficie-2"
@@ -145,9 +142,9 @@ function TelaDescanso({ aoVerSemResponsavel }: { aoVerSemResponsavel?: () => voi
       titulo="Selecione uma conversa"
       texto="Escolha uma conversa na lista para ver o histórico e responder."
       acao={
-        aoVerSemResponsavel ? (
-          <Button variant="secundaria" tamanho="sm" onClick={aoVerSemResponsavel}>
-            <UserRoundSearch /> Ver sem responsável
+        aoVerFila ? (
+          <Button variant="secundaria" tamanho="sm" onClick={aoVerFila}>
+            <Clock /> Ver a fila
           </Button>
         ) : undefined
       }

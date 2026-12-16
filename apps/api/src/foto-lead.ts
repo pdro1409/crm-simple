@@ -209,7 +209,9 @@ export async function conexaoMaisRecenteDoLead(
   const conversas = ok(
     await deps.supabase
       .from('conversas')
-      .select('responsavel_id, conexao_id, conexao:conexoes!inner(id, conta_id, evolution_url, instancia)')
+      .select(
+        'responsavel_id, conexao_id, situacao, ultimo_responsavel_id, conexao:conexoes!inner(id, conta_id, evolution_url, instancia)',
+      )
       .eq('lead_id', leadId)
       .eq('conta_id', contaId)
       .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })

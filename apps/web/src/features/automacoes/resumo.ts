@@ -156,6 +156,8 @@ export function resumoNo(no: Pick<NoGrafo, 'tipo' | 'config'>, refs: Referencias
     }
     case 'esperar_horario_comercial':
       return 'Até abrir o horário comercial'
+    case 'finalizar_atendimento':
+      return 'Finaliza o atendimento da conversa'
     case 'menu': {
       const n = opcoesDoMenu(c).length
       const corpo = texto(c.texto)?.replace(/\s+/g, ' ').trim() ?? 'Menu sem texto'

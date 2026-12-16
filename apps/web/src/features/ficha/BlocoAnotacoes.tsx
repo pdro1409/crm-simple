@@ -14,7 +14,8 @@ import { useAnotacoesLead, useApagarAnotacao, useSalvarAnotacao } from './hooks'
 const LIMITE = 5000
 
 /**
- * Anotações internas do lead, a mais recente no topo. Escrever, editar e apagar exigem `leads.editar`;
+ * "Notas" da ficha: anotações internas do lead, a mais recente no topo. O campo de nota nova fica numa caixa
+ * azul clara com borda à esquerda (referência DataCrazy). Escrever, editar e apagar exigem `leads.editar`;
  * o autor edita e apaga a sua; o cargo com acesso total apaga qualquer uma.
  */
 export function BlocoAnotacoes({ leadId }: { leadId: string }) {
@@ -22,15 +23,15 @@ export function BlocoAnotacoes({ leadId }: { leadId: string }) {
   const anotacoes = useAnotacoesLead(leadId)
   const lista = anotacoes.data ?? []
   return (
-    <BlocoRecolhivel titulo="Anotações" extra={lista.length > 0 ? lista.length : undefined}>
+    <BlocoRecolhivel titulo="Notas" extra={lista.length > 0 ? lista.length : undefined}>
       <div className="flex flex-col gap-3">
         {podeEditar ? <NovaAnotacao leadId={leadId} /> : null}
         {anotacoes.isPending ? (
           <Skeleton className="h-12" />
         ) : anotacoes.isError ? (
-          <p className="text-[13px] text-texto-3">Não foi possível carregar as anotações.</p>
+          <p className="text-[13px] text-texto-3">Não foi possível carregar as notas.</p>
         ) : lista.length === 0 ? (
-          podeEditar ? null : <p className="text-[13px] text-texto-3">Sem anotações.</p>
+          podeEditar ? null : <p className="text-[13px] text-texto-3">Sem notas.</p>
         ) : (
           <ul className="flex flex-col gap-2.5">
             {lista.map((a) => (
@@ -79,14 +80,14 @@ function NovaAnotacao({ leadId }: { leadId: string }) {
     <form onSubmit={enviar} className="flex flex-col gap-2">
       <Textarea
         id={id}
-        aria-label="Nova anotação"
-        placeholder="Adicionar anotação"
+        aria-label="Nova nota"
+        placeholder="Escreva uma nota…"
         rows={2}
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
         onKeyDown={aoTeclar}
         aria-invalid={erro ? true : undefined}
-        className="resize-y text-[13px] pointer-coarse:text-base"
+        className="resize-y rounded-ui border-0 border-l-[3px] border-l-primaria bg-primaria-suave text-[13px] shadow-none hover:border-l-primaria focus-visible:border-l-primaria placeholder:text-texto-2 focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:text-base"
       />
       {erro ? (
         <p role="alert" className="text-xs text-perigo-texto">
@@ -100,7 +101,7 @@ function NovaAnotacao({ leadId }: { leadId: string }) {
             Cancelar
           </Button>
           <Button type="submit" tamanho="sm" disabled={texto.length > LIMITE} carregando={salvar.isPending} textoCarregando="Salvando…">
-            Salvar anotação
+            Salvar nota
           </Button>
         </div>
       ) : null}
@@ -149,7 +150,7 @@ function ItemAnotacao({ anotacao: a }: { anotacao: LeadAnotacao }) {
         <form onSubmit={salvarEdicao} className="mt-1.5 flex flex-col gap-2">
           <Textarea
             autoFocus
-            aria-label="Editar anotação"
+            aria-label="Editar nota"
             rows={3}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
@@ -229,8 +230,8 @@ function ItemAnotacao({ anotacao: a }: { anotacao: LeadAnotacao }) {
       <ConfirmarDialog
         aberto={confirmar}
         aoMudar={setConfirmar}
-        titulo="Apagar anotação?"
-        descricao={minha ? 'A anotação some para todos.' : `A anotação de ${autor} some para todos.`}
+        titulo="Apagar nota?"
+        descricao={minha ? 'A nota some para todos.' : `A nota de ${autor} some para todos.`}
         rotuloConfirmar="Apagar"
         destrutivo
         carregando={apagar.isPending}

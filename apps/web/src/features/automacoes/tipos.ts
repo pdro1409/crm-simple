@@ -12,6 +12,7 @@ export const TIPOS_NO = [
   'mover_etapa',
   'rodizio',
   'definir_responsavel',
+  'finalizar_atendimento',
   'aplicar_tag',
   'remover_tag',
   'esperar_tempo',
@@ -43,6 +44,7 @@ export const SAIDAS_POR_TIPO: Readonly<Record<TipoNo, readonly SaidaFixa[]>> = {
   mover_etapa: ['padrao'],
   rodizio: ['padrao'],
   definir_responsavel: ['padrao'],
+  finalizar_atendimento: ['padrao'],
   aplicar_tag: ['padrao'],
   remover_tag: ['padrao'],
   esperar_tempo: ['padrao'],
@@ -121,6 +123,7 @@ export type ConfigPorTipo = {
   mover_etapa: { etapaId?: string }
   rodizio: { usuarioIds: string[]; soSemResponsavel: boolean }
   definir_responsavel: { usuarioId?: string; soSemResponsavel: boolean }
+  finalizar_atendimento: Record<string, never>
   aplicar_tag: { tagId?: string }
   remover_tag: { tagId?: string }
   esperar_tempo: ConfigEspera

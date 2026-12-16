@@ -6,11 +6,14 @@ import type { Lead } from '@/lib/tipos'
 import { useAlcanceLeads } from '../auth/sessao'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosLeads, intervaloPagina, selectLeads, type FiltrosLeads } from './filtros'
+import type { SituacaoConversa } from '../atendimento/situacao'
 
 export type ConversaDoLead = {
   id: string
   conexao_id: string
   responsavel_id: string | null
+  /** O "Atendente ▸" só age em conversa aberta ou em espera. Opcional nos testes. */
+  situacao?: SituacaoConversa
   ultima_mensagem_em: string | null
 }
 

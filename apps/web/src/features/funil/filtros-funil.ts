@@ -371,7 +371,7 @@ export function filtroBuscaLeads(busca: string, documentoLeadId?: string | null)
 }
 
 const camposLead = (comPrevia: boolean) =>
-  `id, nome, telefone, ultima_mensagem_em, foto_path, responsavel_id, documento_mascarado, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, nao_lidas, conexoes(nome))`
+  `id, nome, telefone, ultima_mensagem_em, foto_path, responsavel_id, documento_mascarado, lead_tags(tag_id), conversas(id, conexao_id, ${comPrevia ? `${EMBED_PREVIA}, ` : ''}ultima_mensagem_em, responsavel_id, situacao, nao_lidas, conexoes(nome))`
 
 /** Embeds `!inner` dos filtros por tag e por conversa, dentro do lead do negócio. */
 function filtrosDoLead(f: FiltrosQuadro): string {

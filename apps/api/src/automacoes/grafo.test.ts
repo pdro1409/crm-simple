@@ -221,6 +221,22 @@ describe('validarPublicacao', () => {
   });
 });
 
+describe('nó finalizar_atendimento', () => {
+  it('publica sem config (chaves soltas saem), só com a saída padrao', () => {
+    const g = grafoValido();
+    g.nos.push(no('fim', 'finalizar_atendimento', { lixo: 1 }));
+    g.arestas.push(ar('tag', 'padrao', 'fim'));
+    const r = validarPublicacao(g);
+    expect(r.erros).toEqual([]);
+    expect(r.grafo?.nos.find((n) => n.id === 'fim')?.config).toEqual({});
+
+    const outra = grafoValido();
+    outra.nos.push(no('fim', 'finalizar_atendimento'));
+    outra.arestas.push(ar('tag', 'padrao', 'fim'), ar('fim', 'sim', 'env'));
+    expect(validarPublicacao(outra).erros.some((e) => e.noId === 'fim' && /Saída "sim"/.test(e.mensagem))).toBe(true);
+  });
+});
+
 describe('auxiliares', () => {
   it('caminho de mídia do fluxo precisa ser da conta', () => {
     const arquivo = '66666666-6666-4666-8666-666666666666.png';

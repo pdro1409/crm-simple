@@ -62,9 +62,10 @@
   --color-nota-texto: var(--color-amber-900);
   --color-nota-mencao: var(--color-blue-800);
 
-  /* Chat estilo WhatsApp (bolha enviada em azul claro Atendy) */
-  --color-chat-fundo: #efeae2;
-  --color-chat-pilula: rgb(255 255 255 / 0.92);
+  /* Chat: fundo branco liso, bolhas sem rabinho (recebida branca com borda, enviada em azul claro Atendy) e
+     pílulas cinza (dia, avisos do sistema, "Início da conversa"). */
+  --color-chat-fundo: var(--color-superficie);
+  --color-chat-pilula: var(--color-superficie-2);
   --color-bolha-entrada: #ffffff;
   --color-bolha-saida: #d9e8ff;
   --color-bolha-meta: var(--color-zinc-600);
@@ -186,31 +187,9 @@
 }
 
 @layer components {
-  /* Fundo do chat: bege com textura leve em SVG inline (sem imagem pesada). */
+  /* Fundo do chat: branco liso (antes bege com textura, estilo WhatsApp). */
   .fundo-chat {
     background-color: var(--color-chat-fundo);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23786446' stroke-opacity='0.08' stroke-width='1.2' stroke-linecap='round'%3E%3Ccircle cx='18' cy='20' r='6'/%3E%3Cpath d='M58 14l8 8m0-8l-8 8'/%3E%3Cpath d='M96 18c4-6 12-6 16 0'/%3E%3Crect x='14' y='62' width='12' height='9' rx='2'/%3E%3Cpath d='M52 64q8-8 16 0t16 0'/%3E%3Ccircle cx='102' cy='68' r='3'/%3E%3Cpath d='M20 104l6-8 6 8z'/%3E%3Cpath d='M60 100h14m-7-7v14'/%3E%3Cpath d='M94 98a6 6 0 1 0 12 0'/%3E%3C/g%3E%3C/svg%3E");
-    background-size: 120px 120px;
-  }
-
-  /* Rabinho das bolhas (só na primeira de uma sequência). */
-  .rabo-entrada::before,
-  .rabo-saida::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    width: 8px;
-    height: 13px;
-  }
-  .rabo-entrada::before {
-    left: -8px;
-    background: var(--color-bolha-entrada);
-    clip-path: polygon(0 0, 100% 0, 100% 100%);
-  }
-  .rabo-saida::before {
-    right: -8px;
-    background: var(--color-bolha-saida);
-    clip-path: polygon(0 0, 100% 0, 0 100%);
   }
 }
 

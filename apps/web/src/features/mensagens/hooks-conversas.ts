@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -16,6 +17,7 @@ import { supabase } from '@/lib/supabase'
 import type { Conversa, MensagemTipo } from '@/lib/tipos'
 import { leadIdPorDocumento } from '../ficha/hooks'
 import { aplicarFiltrosConversas, selectConversas, type FiltrosInbox } from './filtros'
+import { aplicarAba, ORDEM_ABAS, type AbaAtendimento } from './abas-atendimento'
 import { CHAVE_NAO_LIDAS } from './hooks-nao-lidas'
 
 export const TAMANHO_PAGINA_CONVERSAS = 30
@@ -37,7 +39,8 @@ export type LeadResumo = {
 export type ConversaItem = Pick<
   Conversa,
   'id' | 'lead_id' | 'conexao_id' | 'responsavel_id' | 'nao_lidas' | 'ultima_mensagem_em'
-> & {
+> &
+  Partial<Pick<Conversa, 'situacao' | 'espera_ate' | 'aguardando_desde'>> & {
   lead: LeadResumo
   /** Prévia da última mensagem (`conversa_previas`; `null` antes da 1ª mensagem). */
   previa: string | null
@@ -56,7 +59,11 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
         .select(selectConversas(filtros))
         .abortSignal(signal)
       const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
-      const { data, error } = await aplicarFiltrosConversas(base, filtros, usuarioId, documentoLeadId)
+      const { data, error } = await aplicarFiltrosConversas(
+        aplicarAba(base, filtros.aba, filtros.escopo, usuarioId),
+        filtros,
+        documentoLeadId,
+      )
         .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
         .order('id')
         .range(pageParam, pageParam + TAMANHO_PAGINA_CONVERSAS - 1)
@@ -77,7 +84,51 @@ export function useConversas(filtros: FiltrosInbox, usuarioId: string) {
   })
 }
 
-/** Realtime: qualquer mudança em conversas/leads/tags recarrega a lista (com folga de 400 ms). */
+/** Contadores das abas (fora do prefixo `['conversas']`: o cache deles não é uma lista paginada). */
+export const CHAVE_CONTADORES = 'conversas-contadores'
+
+export type ContadoresAbas = Partial<Record<AbaAtendimento, number>>
+
+/**
+ * Um `count: 'exact', head: true` por aba, em paralelo, com os mesmos filtros e escopo da lista. Recarregado pelo
+ * Realtime da lista (`useConversasTempoReal`) e pelas ações de atendimento.
+ */
+export function useContadoresAbas(filtros: FiltrosInbox, usuarioId: string) {
+  const qc = useQueryClient()
+  // A aba atual não muda a contagem: a chave é dos filtros sem ela.
+  const { aba: _aba, ...semAba } = filtros
+  return useQuery({
+    queryKey: [CHAVE_CONTADORES, semAba, usuarioId],
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<ContadoresAbas> => {
+      const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+      const totais = await Promise.all(
+        ORDEM_ABAS.map(async (aba) => {
+          const base = supabase
+            .from('conversas')
+            .select(selectConversas(filtros), { count: 'exact', head: true })
+            .abortSignal(signal)
+          const { count, error } = await aplicarFiltrosConversas(
+            aplicarAba(base, aba, filtros.escopo, usuarioId),
+            filtros,
+            documentoLeadId,
+          )
+          if (error) throw error
+          return [aba, count ?? 0] as const
+        }),
+      )
+      return Object.fromEntries(totais)
+    },
+  })
+}
+
+/** Recarrega a lista e os contadores das abas. */
+export function invalidarListaConversas(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ['conversas'] })
+  void qc.invalidateQueries({ queryKey: [CHAVE_CONTADORES] })
+}
+
+/** Realtime: qualquer mudança em conversas/leads/tags recarrega a lista e os contadores (com folga de 400 ms). */
 export function useConversasTempoReal() {
   const qc = useQueryClient()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -85,7 +136,7 @@ export function useConversasTempoReal() {
 
   const agendar = () => {
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => void qc.invalidateQueries({ queryKey: ['conversas'] }), 400)
+    timer.current = setTimeout(() => invalidarListaConversas(qc), 400)
   }
 
   function conhecida(campo: 'id' | 'lead_id', valor: unknown): boolean {
@@ -93,7 +144,7 @@ export function useConversasTempoReal() {
     return dados.some(([, d]) => d?.pages.some((p) => p.some((c) => c[campo] === valor)))
   }
 
-  const ressincronizar = () => void qc.invalidateQueries({ queryKey: ['conversas'] })
+  const ressincronizar = () => invalidarListaConversas(qc)
   useRealtime(
     'conversas',
     (p) => {
@@ -124,6 +175,8 @@ export function useConversasTempoReal() {
 }
 
 export type ConversaDetalhe = Conversa & {
+  /** Atendimento atual (`conversas.atendimento_id`), para o `#N` do cabeçalho. */
+  atendimento?: { numero: number } | null
   lead: {
     id: string
     nome: string | null
@@ -146,7 +199,9 @@ export function useConversa(conversaId: string | undefined) {
     queryFn: async (): Promise<ConversaDetalhe | null> => {
       const { data, error } = await supabase
         .from('conversas')
-        .select('*, lead:leads!inner(id, nome, telefone, foto_path, etapa_id, aniversario_dia, aniversario_mes)')
+        .select(
+          '*, atendimento:atendimentos!conversas_atendimento_fk(numero), lead:leads!inner(id, nome, telefone, foto_path, etapa_id, aniversario_dia, aniversario_mes)',
+        )
         .eq('id', conversaId!)
         .maybeSingle()
       if (error) throw error
@@ -158,7 +213,13 @@ export function useConversa(conversaId: string | undefined) {
     'conversas',
     (p) => {
       if (p.eventType !== 'UPDATE') return
-      qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) => (c ? { ...c, ...(p.new as Conversa) } : c))
+      const nova = p.new as Conversa
+      const atual = qc.getQueryData<ConversaDetalhe | null>(['conversa', conversaId])
+      qc.setQueryData<ConversaDetalhe | null>(['conversa', conversaId], (c) => (c ? { ...c, ...nova } : c))
+      // Atendimento novo (reabrir, lead escreveu depois de finalizada): o número `#N` vem de outra tabela.
+      if (atual && 'atendimento_id' in nova && nova.atendimento_id !== atual.atendimento_id) {
+        void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
+      }
     },
     {
       filtro: `id=eq.${conversaId}`,
@@ -210,11 +271,11 @@ export function naoLidasAtuais(
   return consulta.data && consulta.isFetchedAfterMount && !consulta.isFetching ? consulta.data.nao_lidas : undefined
 }
 
-function useInvalidarConversa() {
+export function useInvalidarConversa() {
   const qc = useQueryClient()
   return (conversaId: string) => {
     void qc.invalidateQueries({ queryKey: ['conversa', conversaId] })
-    void qc.invalidateQueries({ queryKey: ['conversas'] })
+    invalidarListaConversas(qc)
   }
 }
 
@@ -306,5 +367,62 @@ export function useTransferir() {
       qc.setQueryData(chaveTransferidaPorMim(v.conversaId), null)
       aoFalhar(e, v.conversaId)
     },
+  })
+}
+
+/**
+ * Ids das conversas da aba com os filtros e o escopo da lista (as mais recentes primeiro), até `limite`.
+ * `soNaoLidas`: só as que têm não lidas. `soFinalizaveis`: só as abertas ou em espera ("Com falha" mistura
+ * finalizadas, que o "Finalizar todas" não conta nem envia).
+ */
+export async function idsDaAba(
+  qc: QueryClient,
+  filtros: FiltrosInbox,
+  usuarioId: string,
+  { limite, soNaoLidas = false, soFinalizaveis = false }: { limite: number; soNaoLidas?: boolean; soFinalizaveis?: boolean },
+): Promise<string[]> {
+  const documentoLeadId = await leadIdPorDocumento(qc, filtros.busca)
+  let q = aplicarFiltrosConversas(
+    aplicarAba(supabase.from('conversas').select(selectConversas(filtros)), filtros.aba, filtros.escopo, usuarioId),
+    filtros,
+    documentoLeadId,
+  )
+  if (soNaoLidas) q = q.gt('nao_lidas', 0)
+  if (soFinalizaveis) q = q.in('situacao', ['aberta', 'em_espera'])
+  const { data, error } = await q
+    .order('ultima_mensagem_em', { ascending: false, nullsFirst: false })
+    .order('id')
+    .limit(limite)
+  if (error) throw error
+  return (data as unknown as { id: string }[]).map((c) => c.id)
+}
+
+/** "Marcar todas como lidas": até quantas conversas por vez (uma chamada de lida por conversa). */
+export const LIMITE_MARCAR_LIDAS = 200
+const LIDAS_EM_PARALELO = 5
+
+/**
+ * Não há rota em massa: marca como lida cada conversa da aba (com os filtros) que tem não lidas, até
+ * `LIMITE_MARCAR_LIDAS`, 5 de cada vez, pela rota de lida de sempre.
+ */
+export function useMarcarTodasLidas(filtros: FiltrosInbox, usuarioId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (): Promise<number> => {
+      const ids = await idsDaAba(qc, filtros, usuarioId, { limite: LIMITE_MARCAR_LIDAS, soNaoLidas: true })
+      let feitas = 0
+      for (let i = 0; i < ids.length; i += LIDAS_EM_PARALELO) {
+        const lote = ids.slice(i, i + LIDAS_EM_PARALELO)
+        const r = await Promise.allSettled(lote.map((id) => api.post(`/api/conversas/${id}/lida`)))
+        feitas += r.filter((x) => x.status === 'fulfilled').length
+        for (const id of lote) zerarNaoLidasNoCache(qc, id)
+      }
+      return feitas
+    },
+    onSettled: () => {
+      invalidarListaConversas(qc)
+      void qc.invalidateQueries({ queryKey: CHAVE_NAO_LIDAS })
+    },
+    onError: avisarErro,
   })
 }

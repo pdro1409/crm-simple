@@ -44,8 +44,11 @@ export function resumoMensagem(m: Pick<Mensagem, 'tipo' | 'texto' | 'midia_nome'
   }
 }
 
-/** Tons do lead: etapa-2 (violeta), 3 (âmbar), 4 (ciano), 5 (rosa), 7 (laranja), 8 (verde-azulado), 9 (fúcsia). */
-const TONS_LEAD = [2, 3, 4, 5, 7, 8, 9] as const
+/**
+ * Tons do lead, da paleta nomeada das etapas (`--color-etapa-<nome>`), sem os azuis (que são de "Você").
+ * Antes eram `etapa-2`…`etapa-9`, tokens que deixaram de existir quando a paleta ganhou nomes.
+ */
+const TONS_LEAD = ['violeta', 'ambar', 'ciano', 'rosa', 'laranja', 'teal', 'roxo'] as const
 
 export function corCitacao(voce: boolean, semente: string): string {
   if (voce) return 'var(--color-primaria)'

@@ -1,8 +1,15 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ListFilter, Search, UserRoundX, X } from "lucide-react";
+import { Check, ChevronDown, Funnel, MoreHorizontal, Search, UserRoundX, X } from "lucide-react";
 import { AvatarMembro } from "@/components/avatar-membro";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -17,7 +24,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dica } from "@/components/ui/tooltip";
 import { useMidiaQuery } from "@/lib/midia-query";
 import type { Conexao, Membro, Tag } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
@@ -25,20 +32,29 @@ import { corDaEtapa } from "../funil/cores-etapa";
 import type { FunilComEtapas } from "../funil/hooks-funis";
 import { TagChip } from "../tags/componentes";
 import {
+  contadorCurto,
+  escopoSeAplica,
+  ICONE_ABA,
+  ORDEM_ABAS,
+  ROTULO_ABA,
+  ROTULO_ESCOPO,
+  type AbaAtendimento,
+  type Escopo,
+} from "./abas-atendimento";
+import {
   chipsDosFiltros,
   contarFiltros,
   limparFiltros,
-  ROTULO_ABA,
   ROTULO_PERIODO,
   ROTULO_STATUS,
   SEM_RESPONSAVEL,
   semGrupo,
-  type Aba,
   type FiltrosInbox as Filtros,
   type NomesFiltros,
   type PeriodoConversa,
   type StatusConversa,
 } from "./filtros";
+import type { ContadoresAbas } from "./hooks-conversas";
 
 const ESPERA_BUSCA = 300;
 /** Abaixo de `md`, o painel abre num sheet de baixo; acima, num popover. */
@@ -56,16 +72,31 @@ type Props = {
   filtros: Filtros;
   aoMudar: (f: Filtros) => void;
   opcoes: OpcoesFiltrosInbox;
-  /** `conversas.ver_todas`: seção Atendente no painel. Sem ela, a seção não aparece (o "Ver sem responsável" da tela vazia ainda liga o chip). */
+  /** `conversas.ver_todas`: seção Atendente no painel e escopo "Todas". Sem ela, só "Minhas". */
   podeVerTodas: boolean;
 };
 
+/**
+ * Topo da lista de conversas (docs/plano-fechar-conversas.md, "Topo da lista" e "Abas da lista"): busca com os
+ * botões ao lado, título "Aba ▾" (o ▾ escolhe Minhas/Todas) com o contador, "Filtros", `⋯`, a fileira das 7
+ * abas-ícone com contador e os chips dos filtros ativos.
+ */
 export function FiltrosInbox({
   filtros,
   aoMudar,
   opcoes,
   podeVerTodas,
-}: Props) {
+  contadores,
+  acoesBusca,
+  itensMais,
+}: Props & {
+  /** Total por aba (com os mesmos filtros); ausente enquanto carrega. */
+  contadores?: ContadoresAbas;
+  /** Botões-ícone ao lado da busca (agendadas, nova conversa). */
+  acoesBusca?: ReactNode;
+  /** Itens do `⋯` do título ("Marcar todas como lidas", "Finalizar todas desta aba"). */
+  itensMais?: ReactNode;
+}) {
   const nomes: NomesFiltros = {
     membros: new Map(opcoes.membros.map((m) => [m.usuario_id, m.nome])),
     etapas: new Map(
@@ -75,45 +106,70 @@ export function FiltrosInbox({
     tags: new Map(opcoes.tags.map((t) => [t.id, t.nome])),
   };
   const chips = chipsDosFiltros(filtros, nomes);
+  const totalAba = contadores?.[filtros.aba];
 
   return (
-    <div className="flex flex-col gap-2.5 px-3 pb-2.5 pt-1">
-      <CampoBusca
-        valor={filtros.busca}
-        aoMudar={(busca) => aoMudar({ ...filtros, busca })}
-      />
-      <div className="flex items-center gap-2">
-        <Tabs
-          className="min-w-0 flex-1"
-          value={filtros.aba}
-          // "Minhas" é o atalho de "atendente = eu": os dois não se somam.
-          onValueChange={(v) =>
-            aoMudar({
-              ...filtros,
-              aba: v as Aba,
-              atendentes: v === "minhas" ? [] : filtros.atendentes,
-            })
-          }
-        >
-          <TabsList className="w-full">
-            {(Object.keys(ROTULO_ABA) as Aba[]).map((a) => (
-              <TabsTrigger
-                key={a}
-                value={a}
-                className="whitespace-nowrap px-1.5"
-              >
-                {ROTULO_ABA[a]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+    <div className="flex flex-col gap-2.5 px-3 pb-2.5 pt-3">
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <CampoBusca
+            valor={filtros.busca}
+            aoMudar={(busca) => aoMudar({ ...filtros, busca })}
+          />
+        </div>
+        {acoesBusca}
+      </div>
+      <div className="flex min-h-9 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <TituloAba
+            aba={filtros.aba}
+            escopo={filtros.escopo}
+            podeVerTodas={podeVerTodas}
+            // "Minhas" é o atalho de "atendente = eu": os dois não se somam.
+            aoMudarEscopo={(escopo) =>
+              aoMudar({
+                ...filtros,
+                escopo,
+                atendentes: escopo === "minhas" ? [] : filtros.atendentes,
+              })
+            }
+          />
+          {totalAba !== undefined ? (
+            <span
+              className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primaria-suave px-1.5 text-[11px] font-semibold tabular-nums text-primaria-texto"
+              aria-label={`${totalAba} ${totalAba === 1 ? "conversa" : "conversas"}`}
+              data-testid="contador-aba"
+            >
+              {contadorCurto(totalAba)}
+            </span>
+          ) : null}
+        </div>
         <BotaoFiltros
           filtros={filtros}
           aoMudar={aoMudar}
           opcoes={opcoes}
           podeVerTodas={podeVerTodas}
         />
+        {itensMais ? (
+          <Menu>
+            <Dica texto="Mais ações" lado="bottom">
+              <MenuTrigger asChild>
+                <Button variant="fantasma" tamanho="icone" aria-label="Mais ações da lista">
+                  <MoreHorizontal />
+                </Button>
+              </MenuTrigger>
+            </Dica>
+            <MenuContent align="end" className="w-64">
+              {itensMais}
+            </MenuContent>
+          </Menu>
+        ) : null}
       </div>
+      <FileiraAbas
+        aba={filtros.aba}
+        contadores={contadores}
+        aoMudar={(aba) => aoMudar({ ...filtros, aba })}
+      />
       {chips.length ? (
         <div className="-mx-3 flex items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ul
@@ -150,6 +206,109 @@ export function FiltrosInbox({
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** "Em atendimento ▾": o ▾ escolhe Minhas/Todas. Sem `conversas.ver_todas`, só o título (o escopo é sempre Minhas). */
+function TituloAba({
+  aba,
+  escopo,
+  podeVerTodas,
+  aoMudarEscopo,
+}: {
+  aba: AbaAtendimento;
+  escopo: Escopo;
+  podeVerTodas: boolean;
+  aoMudarEscopo: (e: Escopo) => void;
+}) {
+  const aplica = escopoSeAplica(aba);
+  const titulo = (
+    <>
+      <span className="truncate">{ROTULO_ABA[aba]}</span>
+      {aplica && escopo === "minhas" && podeVerTodas ? (
+        <span className="shrink-0 text-[13px] font-normal text-texto-3">· Minhas</span>
+      ) : null}
+    </>
+  );
+  if (!podeVerTodas) {
+    return <h2 className="flex min-w-0 items-center gap-1 text-base font-semibold">{titulo}</h2>;
+  }
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={`${ROTULO_ABA[aba]}, ${ROTULO_ESCOPO[escopo]}. Trocar entre Minhas e Todas`}
+        className="relative -mx-1 inline-flex min-w-0 items-center gap-1 rounded-ui px-1 text-base font-semibold hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco data-[state=open]:bg-hover pointer-coarse:min-h-11"
+      >
+        {titulo}
+        <ChevronDown className="size-4 shrink-0 text-texto-3" aria-hidden />
+      </MenuTrigger>
+      <MenuContent align="start" className="w-60">
+        <MenuLabel className="text-xs font-semibold text-texto-3">Mostrar</MenuLabel>
+        {(Object.keys(ROTULO_ESCOPO) as Escopo[]).map((e) => (
+          <MenuItem key={e} onSelect={() => aoMudarEscopo(e)} aria-checked={escopo === e} role="menuitemradio">
+            <span className="flex-1">{e === "minhas" ? "Minhas conversas" : "Todas as conversas"}</span>
+            {escopo === e ? <Check className="text-primaria!" aria-hidden /> : null}
+          </MenuItem>
+        ))}
+        {!aplica ? (
+          <p className="px-2 pb-1.5 pt-1 text-xs text-texto-3">Em {ROTULO_ABA[aba]} aparecem todas.</p>
+        ) : null}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+/** Fileira das 7 abas-ícone (só ícone e número; o nome fica na dica e no rótulo acessível). */
+function FileiraAbas({
+  aba,
+  contadores,
+  aoMudar,
+}: {
+  aba: AbaAtendimento;
+  contadores?: ContadoresAbas;
+  aoMudar: (a: AbaAtendimento) => void;
+}) {
+  return (
+    <div role="tablist" aria-label="Situação das conversas" className="grid grid-cols-7 gap-1">
+      {ORDEM_ABAS.map((a) => {
+        const Icone = ICONE_ABA[a];
+        const ativa = a === aba;
+        const total = contadores?.[a];
+        const falha = a === "com_falha" && (total ?? 0) > 0;
+        const rotulo = total === undefined ? ROTULO_ABA[a] : `${ROTULO_ABA[a]}, ${total}`;
+        return (
+          <Dica key={a} texto={ROTULO_ABA[a]} lado="bottom">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ativa}
+              aria-label={rotulo}
+              data-aba={a}
+              onClick={() => aoMudar(a)}
+              className={cn(
+                "flex h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-ui border text-texto-2 transition-colors hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
+                ativa
+                  ? "border-primaria bg-primaria text-sobre-primaria hover:bg-primaria-hover hover:text-sobre-primaria"
+                  : "border-borda bg-superficie",
+              )}
+            >
+              <Icone className="size-4 shrink-0" aria-hidden />
+              <span
+                aria-hidden
+                className={cn(
+                  "text-[11px] font-semibold leading-none tabular-nums",
+                  falha && !ativa && "text-perigo-texto",
+                  falha && ativa && "rounded-full bg-perigo px-1 py-px text-sobre-primaria",
+                )}
+                data-testid={`contador-${a}`}
+              >
+                {total === undefined ? "–" : contadorCurto(total)}
+              </span>
+            </button>
+          </Dica>
+        );
+      })}
     </div>
   );
 }
@@ -193,8 +352,9 @@ function CampoBusca({
         value={texto}
         maxLength={60}
         onChange={(e) => setTexto(e.target.value)}
-        placeholder="Nome, telefone, e-mail ou CPF"
-        aria-label="Buscar por nome, telefone, e-mail ou CPF"
+        placeholder="Pesquise seus contatos"
+        aria-label="Pesquise seus contatos"
+        title="Nome, telefone, e-mail ou CPF"
         className="h-9 w-full rounded-ui border border-transparent bg-hover pl-9 pr-9 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {texto ? (
@@ -236,7 +396,7 @@ function BotaoFiltros({ filtros, aoMudar, opcoes, podeVerTodas }: Props) {
       )}
       onClick={celular ? () => setAberto(true) : undefined}
     >
-      <ListFilter /> Filtros
+      <Funnel /> Filtros
       {ativos ? (
         <span
           aria-hidden
@@ -327,7 +487,7 @@ function ConteudoPainel({ filtros, aoMudar, opcoes, podeVerTodas }: Props) {
     // Escolher atendente sai do atalho "Minhas".
     aoMudar({
       ...filtros,
-      aba: "todas",
+      escopo: "todas",
       atendentes: alternar(filtros.atendentes, valor, ligado),
     });
 

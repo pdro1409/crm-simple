@@ -1,6 +1,7 @@
 import {
   ArrowRightLeft,
   CalendarClock,
+  CircleCheck,
   Hourglass,
   ListOrdered,
   MessageCircleReply,
@@ -50,6 +51,13 @@ export const CATALOGO: Readonly<Record<TipoNo, ItemCatalogo>> = {
     grupo: 'acoes',
     padrao: () => ({ soSemResponsavel: false }),
   },
+  finalizar_atendimento: {
+    tipo: 'finalizar_atendimento',
+    rotulo: 'Finalizar atendimento',
+    icone: CircleCheck,
+    grupo: 'acoes',
+    padrao: () => ({}),
+  },
   aplicar_tag: { tipo: 'aplicar_tag', rotulo: 'Aplicar tag', icone: Tag, grupo: 'acoes', padrao: () => ({}) },
   remover_tag: { tipo: 'remover_tag', rotulo: 'Remover tag', icone: TagX, grupo: 'acoes', padrao: () => ({}) },
   esperar_tempo: {
@@ -96,7 +104,7 @@ export const PALETA: { grupo: GrupoPaleta; titulo: string; tipos: TipoNo[] }[] =
   {
     grupo: 'acoes',
     titulo: 'Ações',
-    tipos: ['enviar_mensagem', 'menu', 'mover_etapa', 'rodizio', 'definir_responsavel', 'aplicar_tag', 'remover_tag'],
+    tipos: ['enviar_mensagem', 'menu', 'mover_etapa', 'rodizio', 'definir_responsavel', 'finalizar_atendimento', 'aplicar_tag', 'remover_tag'],
   },
   { grupo: 'controle', titulo: 'Controle', tipos: ['esperar_tempo', 'esperar_resposta', 'esperar_horario_comercial', 'condicao'] },
 ]

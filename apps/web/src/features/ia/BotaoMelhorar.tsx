@@ -54,13 +54,13 @@ export function BotaoMelhorar({
         <MenuTrigger asChild>
           <Button
             variant="fantasma"
-            tamanho="icone"
+            tamanho="icone-sm"
             aria-label={carregando ? 'Melhorando texto…' : 'Melhorar texto'}
             aria-describedby={[motivo ? idMotivo : null, mostrarDica ? idDica : null].filter(Boolean).join(' ') || undefined}
             disabled={bloqueado}
             data-pulsando={pulsando || undefined}
             className={cn(
-              'relative size-11 rounded-full text-primaria-texto @max-lg:w-9 hover:text-primaria-texto [&_svg]:size-5',
+              'relative rounded-full text-primaria-texto hover:text-primaria-texto [&_svg]:size-[18px]',
               !ia.configurada && 'text-texto-3',
             )}
           >
@@ -75,7 +75,7 @@ export function BotaoMelhorar({
             {carregando ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
           </Button>
         </MenuTrigger>
-        <MenuContent side="top" align="end" className="w-60">
+        <MenuContent side="top" align="start" className="w-60">
           <MenuLabel>Melhorar texto com IA</MenuLabel>
           {MODOS_MELHORAR.map((m) => (
             <MenuItem key={m.modo} onSelect={() => aoEscolher(m.modo)} className="flex-col items-start gap-0 py-1.5">
@@ -103,7 +103,7 @@ export function BotaoMelhorar({
           id={idDica}
           role="note"
           aria-label="Dica: Melhorar texto"
-          className="absolute bottom-full right-0 z-30 mb-2 w-72 rounded-ui bg-dica p-3 text-sobre-dica shadow-flutuante"
+          className="absolute bottom-full left-0 z-30 mb-2 w-72 rounded-ui bg-dica p-3 text-sobre-dica shadow-flutuante"
         >
           <div className="flex items-start gap-2">
             <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -23,6 +23,7 @@ export const CAMPOS_REF: Readonly<Record<TipoNo, readonly { campo: string; tipo:
   mover_etapa: [{ campo: 'etapaId', tipo: 'etapa' }],
   rodizio: [{ campo: 'usuarioIds', tipo: 'membro', lista: true }],
   definir_responsavel: [{ campo: 'usuarioId', tipo: 'membro' }],
+  finalizar_atendimento: [],
   aplicar_tag: [{ campo: 'tagId', tipo: 'tag' }],
   remover_tag: [{ campo: 'tagId', tipo: 'tag' }],
   esperar_tempo: [],

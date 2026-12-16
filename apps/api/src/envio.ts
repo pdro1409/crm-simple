@@ -1,7 +1,7 @@
 import { aplicarAssinatura } from './assinatura.js';
 import type { Deps } from './deps.js';
 import { ok, talvez, type Enum, type Linha } from './db/cliente.js';
-import { invalido } from './erros.js';
+import { conflito, invalido } from './erros.js';
 import { descreverErro } from './log.js';
 import { baixarMidiaStorage, mimeAceito } from './midia.js';
 import { antecipar, emOrdem } from './paralelo.js';
@@ -19,6 +19,8 @@ export interface NovaMensagem {
   assinatura: string | null;
   /** Mensagem citada (já conferida por `conferirCitacao`). */
   respondeA?: string | null;
+  /** Envio de uma agendada que venceu: não reabre conversa finalizada nem retoma a em espera. */
+  agendada?: boolean;
 }
 
 /** Passo 1 do envio: registra a mensagem pendente (registrar_mensagem_enviada) e devolve o id. */
@@ -32,7 +34,18 @@ export async function registrarEnvio(deps: Deps, contaId: string, nova: NovaMens
     ...(nova.midia ? { p_midia_path: nova.midia.path, p_midia_mime: nova.midia.mime, p_midia_nome: nova.midia.nome as string } : {}),
     ...(nova.assinatura ? { p_assinatura: nova.assinatura } : {}),
     ...(nova.respondeA ? { p_responde_a_id: nova.respondeA } : {}),
+    ...(nova.agendada ? { p_agendada: true } : {}),
   });
+}
+
+export const MENSAGEM_CONVERSA_ARQUIVADA = 'Conversa arquivada. Desarquive para enviar mensagens.';
+
+/**
+ * Conversa arquivada não envia nem agenda (409 conversa_arquivada). O banco confere de novo no registro do envio
+ * (registrar_mensagem_enviada); aqui é só para não subir mídia à toa.
+ */
+export function conferirNaoArquivada(conversa: Pick<Linha<'conversas'>, 'situacao'>): void {
+  if (conversa.situacao === 'arquivada') throw conflito('conversa_arquivada', MENSAGEM_CONVERSA_ARQUIVADA);
 }
 
 export const MENSAGEM_CITACAO_INVALIDA = 'A mensagem citada não pode ser respondida.';

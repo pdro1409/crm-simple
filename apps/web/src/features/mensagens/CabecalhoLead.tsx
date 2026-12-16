@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent } from 'react'
-import { Copy, Pencil } from 'lucide-react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Copy, Pencil, SquareArrowUpRightExit } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -20,12 +21,21 @@ async function copiarTelefone(telefone: string): Promise<void> {
   }
 }
 
-/** Topo do painel do lead: foto, nome (editável), telefone com copiar e "Lead desde". */
+/**
+ * Topo da ficha do lead: foto de 40 px, nome (editável) com o atalho que abre o lead na tela de Leads (só em
+ * Mensagens), as tags (`tags`) e, discretos, o telefone com copiar e "Lead desde".
+ */
 export function CabecalhoLead({
   lead,
+  tags,
+  linkLeads = false,
 }: {
   lead: Pick<LeadDetalhe, 'id' | 'nome' | 'telefone' | 'foto_path' | 'criado_em'> &
     Partial<Pick<LeadDetalhe, 'aniversario_dia' | 'aniversario_mes'>>
+  /** Chips das tags + "Adicionar tags", abaixo do nome. */
+  tags?: ReactNode
+  /** Mostra o ícone que abre o lead em `/leads?lead=<id>` (na ficha de Mensagens). */
+  linkLeads?: boolean
 }) {
   const podeEditar = usePode('leads.editar')
   const foto = useFotoLead(lead.foto_path)
@@ -51,58 +61,75 @@ export function CabecalhoLead({
   const nome = (renomear.isPending ? valor : lead.nome)?.trim() || ''
   const desde = dataCompleta(lead.criado_em)
 
+  const abrirEmLeads = linkLeads ? (
+    <Link
+      to={`/leads?lead=${lead.id}`}
+      aria-label="Abrir lead na tela de Leads"
+      title="Abrir lead na tela de Leads"
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-ui text-texto-3 hover:bg-hover hover:text-texto focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:size-11"
+    >
+      <SquareArrowUpRightExit className="size-4" aria-hidden />
+    </Link>
+  ) : null
+
   return (
-    <header className="flex items-center gap-3.5 border-b border-borda bg-linear-to-b from-primaria/5 to-transparent px-5 py-4">
-      <Avatar nome={nome || telefone} semente={lead.id} src={foto} className="size-[54px] text-base" />
-      <div className="min-w-0 flex-1">
-        {!podeEditar ? (
-          <p className="flex h-8 min-w-0 items-center gap-1.5" title={nome || telefone}>
-            <span className="truncate text-xl font-semibold tracking-tight">{nome || telefone}</span>
-            <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-lg" />
-          </p>
-        ) : editando ? (
-          <input
-            autoFocus
-            value={valor}
-            maxLength={120}
-            aria-label="Nome do lead"
-            onChange={(e) => setValor(e.target.value)}
-            onBlur={salvar}
-            onKeyDown={aoTeclar}
-            className="h-8 w-full rounded-ui border border-primaria bg-superficie px-2 text-xl font-semibold outline-none ring-3 ring-primaria/15"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setValor(lead.nome ?? '')
-              setEditando(true)
-            }}
-            title={nome || telefone}
-            className="group -mx-1 flex h-8 max-w-[calc(100%+0.5rem)] items-center gap-1.5 rounded-ui px-1 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco"
-            aria-label={`Editar nome de ${nome || telefone}`}
-          >
-            <span className="truncate text-xl font-semibold tracking-tight">{nome || telefone}</span>
-            <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-lg" />
-            <Pencil
-              aria-hidden
-              className="size-3.5 shrink-0 text-texto-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-60"
+    <header className="flex items-start gap-3 border-b border-borda bg-superficie px-5 py-4">
+      <Avatar nome={nome || telefone} semente={lead.id} src={foto} className="mt-0.5 size-10 text-sm" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-0.5">
+          {!podeEditar ? (
+            <p className="flex h-8 min-w-0 items-center gap-1.5" title={nome || telefone}>
+              <span className="truncate text-[17px] font-semibold tracking-tight">{nome || telefone}</span>
+              <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-base" />
+            </p>
+          ) : editando ? (
+            <input
+              autoFocus
+              value={valor}
+              maxLength={120}
+              aria-label="Nome do lead"
+              onChange={(e) => setValor(e.target.value)}
+              onBlur={salvar}
+              onKeyDown={aoTeclar}
+              className="h-8 w-full min-w-0 rounded-ui border border-primaria bg-superficie px-2 text-[17px] font-semibold outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
             />
-          </button>
-        )}
-        <div className="mt-0.5 flex items-center gap-1">
-          <span className="truncate text-sm tabular-nums text-texto-2">{telefone}</span>
-          <Button
-            variant="fantasma"
-            tamanho="icone-sm"
-            aria-label="Copiar telefone"
-            onClick={() => void copiarTelefone(lead.telefone)}
-            className="text-texto-3 [&_svg]:size-3.5"
-          >
-            <Copy />
-          </Button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setValor(lead.nome ?? '')
+                setEditando(true)
+              }}
+              title={nome || telefone}
+              className="group -mx-1 flex h-8 min-w-0 items-center gap-1.5 rounded-ui px-1 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-foco pointer-coarse:h-11"
+              aria-label={`Editar nome de ${nome || telefone}`}
+            >
+              <span className="truncate text-[17px] font-semibold tracking-tight">{nome || telefone}</span>
+              <SeloAniversario dia={lead.aniversario_dia} mes={lead.aniversario_mes} className="text-base" />
+              <Pencil
+                aria-hidden
+                className="size-3.5 shrink-0 text-texto-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-60"
+              />
+            </button>
+          )}
+          {editando ? null : abrirEmLeads}
         </div>
-        {desde ? <p className="text-xs tabular-nums text-texto-3">Lead desde {desde}</p> : null}
+        {tags}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-texto-3">
+          <span className="flex min-w-0 items-center">
+            <span className="truncate tabular-nums text-texto-2">{telefone}</span>
+            <Button
+              variant="fantasma"
+              tamanho="icone-sm"
+              aria-label="Copiar telefone"
+              onClick={() => void copiarTelefone(lead.telefone)}
+              className="text-texto-3 [&_svg]:size-3.5"
+            >
+              <Copy />
+            </Button>
+          </span>
+          {desde ? <span className="tabular-nums">Lead desde {desde}</span> : null}
+        </div>
       </div>
     </header>
   )

@@ -11,6 +11,7 @@ import {
   type PeriodoConversa,
   type StatusConversa,
 } from './filtros'
+import { ABA_PADRAO, ehAba } from './abas-atendimento'
 
 /** Até quantos valores por filtro a URL aceita (link colado com lixo não vira consulta gigante). */
 const MAX_VALORES = 50
@@ -35,14 +36,17 @@ const STATUS = Object.keys(ROTULO_STATUS) as StatusConversa[]
 const PERIODOS = Object.keys(ROTULO_PERIODO) as PeriodoConversa[]
 
 /**
- * Filtros da lista a partir da URL. Formato: `q`, `aba=minhas`, `resp=sem,<uuid>`, `etapa=<uuid>,…`,
+ * Filtros da lista a partir da URL. Formato: `q`, `aba=na_fila|em_espera|…` (sem `aba`: Em atendimento),
+ * `escopo=minhas`, `resp=sem,<uuid>`, `etapa=<uuid>,…`,
  * `status=nao_lidas|aguardando|respondidas`, `periodo=hoje|7d|30d|personalizado` (+ `de`/`ate` `AAAA-MM-DD`),
- * `conexao=<uuid>,…`, `tag=<uuid>,…`. Valor inválido é ignorado. `aba=sem_responsavel` (links antigos) vira `resp=sem`.
+ * `conexao=<uuid>,…`, `tag=<uuid>,…`. Valor inválido é ignorado. Links antigos: `aba=sem_responsavel` vira
+ * `aba=na_fila` (sem `resp`) e `aba=minhas` vira `escopo=minhas`.
  */
 export function filtrosDaUrl(p: URLSearchParams): FiltrosInbox {
   const abaBruta = p.get('aba')
-  const atendentes = lista(p, 'resp', (v) => v === SEM_RESPONSAVEL || idValido(v))
-  if (abaBruta === 'sem_responsavel' && !atendentes.includes(SEM_RESPONSAVEL)) atendentes.unshift(SEM_RESPONSAVEL)
+  // Link antigo `aba=sem_responsavel`: hoje é a aba Na fila (aberta, sem responsável), sem filtro de atendente.
+  const legadoSemResponsavel = abaBruta === 'sem_responsavel'
+  const atendentes = legadoSemResponsavel ? [] : lista(p, 'resp', (v) => v === SEM_RESPONSAVEL || idValido(v))
 
   const periodo = umDe(p.get('periodo'), PERIODOS)
   let de: string | null = null
@@ -54,8 +58,11 @@ export function filtrosDaUrl(p: URLSearchParams): FiltrosInbox {
     if (de && ate && de > ate) [de, ate] = [ate, de]
   }
 
+  const minhas = abaBruta === 'minhas' || p.get('escopo') === 'minhas'
   return {
-    aba: abaBruta === 'minhas' && atendentes.length === 0 ? 'minhas' : 'todas',
+    aba: legadoSemResponsavel ? 'na_fila' : ehAba(abaBruta) ? abaBruta : ABA_PADRAO,
+    // "Minhas" é o atalho de "atendente = eu": com atendente escolhido, os dois não se somam.
+    escopo: minhas && atendentes.length === 0 ? 'minhas' : 'todas',
     busca: (p.get('q') ?? '').slice(0, 60),
     atendentes,
     etapas: lista(p, 'etapa', idValido),
@@ -73,7 +80,8 @@ export function urlDosFiltros(f: FiltrosInbox): URLSearchParams {
   // CPF/CNPJ nunca vai para a URL (histórico do navegador, logs, link copiado).
   const busca = f.busca.trim()
   if (busca && !documentoDaBusca(busca)) p.set('q', f.busca)
-  if (f.aba === 'minhas') p.set('aba', 'minhas')
+  if (f.aba !== ABA_PADRAO) p.set('aba', f.aba)
+  if (f.escopo === 'minhas') p.set('escopo', 'minhas')
   if (f.atendentes.length) p.set('resp', f.atendentes.join(','))
   if (f.etapas.length) p.set('etapa', f.etapas.join(','))
   if (f.status) p.set('status', f.status)
@@ -90,7 +98,7 @@ export function urlDosFiltros(f: FiltrosInbox): URLSearchParams {
 /**
  * Filtros da lista de conversas guardados na URL (link compartilhável; continuam ao abrir uma conversa).
  * Busca por CPF/CNPJ fica só na memória da página. Sem `conversas.ver_todas`, o filtro de atendente só aceita
- * "Sem responsável" (a pessoa só vê as próprias e as sem responsável).
+ * "Sem responsável" e o escopo é sempre "Minhas" (a pessoa só vê as próprias e as sem responsável).
  */
 export function useFiltrosInbox(podeVerTodas: boolean): [FiltrosInbox, (f: FiltrosInbox) => void] {
   const [params, setParams] = useSearchParams()
@@ -98,7 +106,12 @@ export function useFiltrosInbox(podeVerTodas: boolean): [FiltrosInbox, (f: Filtr
   const filtros = useMemo(() => {
     const f = filtrosDaUrl(params)
     const atendentes = podeVerTodas ? f.atendentes : f.atendentes.filter((a) => a === SEM_RESPONSAVEL)
-    return { ...f, atendentes, busca: buscaDocumento || f.busca }
+    return {
+      ...f,
+      atendentes,
+      escopo: podeVerTodas ? f.escopo : ('minhas' as const),
+      busca: buscaDocumento || f.busca,
+    }
   }, [params, buscaDocumento, podeVerTodas])
   const mudar = useCallback(
     (f: FiltrosInbox) => {

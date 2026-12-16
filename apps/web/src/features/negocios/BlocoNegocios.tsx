@@ -15,11 +15,12 @@ import { NovoNegocioDialog, type LeadEscolhido } from './NovoNegocioDialog'
 /**
  * Bloco "Negócios" da ficha do lead (Leads e Mensagens): Ganho, Em aberto e Perdido, a lista dos negócios
  * (perdidos incluídos) que abre o painel do negócio, e "Novo negócio" com o lead já escolhido.
+ * Na ficha, `comNovo={false}`: o "+ Adicionar negócio" fica nas Ações.
  */
-export function BlocoNegocios({ lead }: { lead: LeadEscolhido }) {
+export function BlocoNegocios({ lead, comNovo = true }: { lead: LeadEscolhido; comNovo?: boolean }) {
   const negocios = useNegociosDoLead(lead.id)
   const totais = useTotaisLead(lead.id)
-  const podeCriar = usePode('negocios.editar')
+  const podeCriar = usePode('negocios.editar') && comNovo
   const { data: funis = [] } = useFunis()
   const etapas = useLocalizarEtapa(funis)
   const [, abrir] = useNegocioNaUrl()

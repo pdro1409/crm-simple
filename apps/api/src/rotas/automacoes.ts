@@ -379,6 +379,25 @@ export function rotasAutomacoes(deps: Deps): Router {
    * escolhe o fluxo, não o destino; o nó "mover etapa" move ou cria negócio no funil que o editor do fluxo escolheu
    * (automacoes.editar), mesmo fora do alcance de quem disparou.
    */
+  /**
+   * Automações que dá para disparar à mão (ativas, com gatilho manual na versão publicada), para quem pode disparar.
+   * Pela API porque a versão (`automacao_versoes`) só é visível pela RLS a quem tem `automacoes.ver`.
+   */
+  r.get('/automacoes/manuais', exigir('mensagens.enviar'), async (_req, res) => {
+    const membro = membroDe(res);
+    const linhas = ok(
+      await deps.supabase
+        .from('automacoes')
+        .select('id, nome, versao:automacao_versoes!automacoes_versao_publicada_fk!inner(gatilho_tipo)')
+        .eq('conta_id', membro.contaId)
+        .eq('status', 'ativa')
+        .is('excluido_em', null)
+        .eq('versao.gatilho_tipo', 'manual')
+        .order('nome'),
+    );
+    res.json(linhas.map(({ id, nome }) => ({ id, nome })));
+  });
+
   r.post('/leads/:id/automacoes/:automacaoId/disparar', exigir('mensagens.enviar'), async (req, res) => {
     const membro = membroDe(res);
     const lead = await leadVisivel(deps, membro, idDe(req));

@@ -56,11 +56,12 @@ describe('CaixaEnvio: alternador Mensagem | Nota interna', () => {
     const campo = screen.getByLabelText('Texto da nota')
     expect(campo).toHaveAttribute('placeholder', 'Só a equipe vê — não vai para o cliente')
     expect(campo).toHaveFocus()
-    // Escondidos (classe `hidden`) ou fora da árvore.
-    expect(screen.getByRole('button', { name: 'Anexar arquivo', hidden: true })).toHaveClass('hidden')
-    expect(screen.getByRole('button', { name: 'Mais opções', hidden: true })).toHaveClass('hidden')
+    // A fileira de ações sai inteira: anexar, automação, agendar, IA, gravar e o "⋯" do celular.
+    expect(screen.queryByRole('group', { name: 'Ações da mensagem' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Anexar arquivo' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Gravar áudio' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mais opções de envio' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Agendar mensagem' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mais ações' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Enviar nota' })).toBeDisabled()
     expect(screen.getByRole('group', { name: 'Tipo de envio' }).closest('.\\@container')).toHaveClass('bg-nota')
   })
@@ -99,7 +100,7 @@ describe('CaixaEnvio: cargo que só vê mensagens (soNota)', () => {
     const campo = screen.getByLabelText('Texto da nota')
     expect(campo).toHaveAttribute('placeholder', 'Só a equipe vê — não vai para o cliente')
     expect(campo.closest('.\\@container')).toHaveClass('bg-nota')
-    expect(screen.getByRole('button', { name: 'Anexar arquivo', hidden: true })).toHaveClass('hidden')
+    expect(screen.queryByRole('button', { name: 'Anexar arquivo' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Gravar áudio' })).toBeNull()
   })
 

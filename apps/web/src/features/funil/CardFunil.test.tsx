@@ -9,12 +9,12 @@ import type { EtapaTipo, Membro } from '@/lib/tipos'
 import { CardFunil, type AcoesCard } from './CardFunil'
 import type { CardNegocio, ConversaCard } from './hooks-quadro'
 
-const h = vi.hoisted(() => ({ transferir: vi.fn(), patch: vi.fn() }))
+const h = vi.hoisted(() => ({ transferir: vi.fn(), patch: vi.fn(), post: vi.fn() }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),
-  api: { patch: h.patch, post: vi.fn(), put: vi.fn(), delete: vi.fn(), get: vi.fn() },
+  api: { patch: h.patch, post: h.post, put: vi.fn(), delete: vi.fn(), get: vi.fn() },
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../negocios/hooks-card', () => {
@@ -54,7 +54,12 @@ vi.mock('../mensagens/hooks-lead', () => ({
   useAplicarTag: () => ({ mutate: vi.fn(), isPending: false }),
   useRemoverTag: () => ({ mutate: vi.fn(), isPending: false }),
 }))
-vi.mock('../mensagens/hooks-conversas', () => ({ useTransferir: () => ({ mutate: h.transferir }) }))
+vi.mock('../mensagens/hooks-conversas', () => ({
+  useTransferir: () => ({ mutate: h.transferir }),
+  invalidarListaConversas: vi.fn(),
+  conversaMudouNoServidor: () => false,
+}))
+vi.mock('../auth/sessao', () => ({ useEuObrigatorio: () => ({ usuarioId: 'u-eu', cargo: { acessoTotal: false } }) }))
 
 const AGORA = new Date('2026-12-09T15:00:00')
 
@@ -182,6 +187,55 @@ describe('CardFunil por permissão', () => {
     expect(screen.queryByRole('menuitem', { name: 'Excluir negócio' })).not.toBeInTheDocument()
   })
 
+  it('"Atendente ▸": Assumir e quem atende o número; escolher troca pela API do lead', async () => {
+    h.post.mockResolvedValue({ conversa_id: 'cv1' })
+    montar({ podeMover: false }, comConversas([conversa({ responsavel_id: 'u1' })]))
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Atendente' }))
+    await userEvent.keyboard('{ArrowRight}')
+    expect(await screen.findByRole('menuitem', { name: 'Assumir' })).toBeInTheDocument()
+    // u1 atende o número e já é o atendente; u2 não atende o número.
+    expect(screen.getByRole('menuitem', { name: /Lara Atendente/ })).toHaveAttribute('data-disabled')
+    expect(screen.queryByRole('menuitem', { name: /Sem Número/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Assumir' }))
+    expect(h.post).toHaveBeenCalledWith('/api/leads/l1/atendente', { usuario_id: 'u-eu' })
+  })
+
+  it('"Atendente ▸" age na aberta ou em espera mais recente, não na finalizada', async () => {
+    h.post.mockResolvedValue({ conversa_id: 'cv1' })
+    montar(
+      { podeMover: false },
+      comConversas([
+        conversa({ id: 'cv1', situacao: 'em_espera', responsavel_id: 'u1', ultima_mensagem_em: '2026-11-01T10:00:00' }),
+        conversa({ id: 'cv2', situacao: 'finalizada', responsavel_id: null, ultima_mensagem_em: '2026-11-05T10:00:00' }),
+      ]),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Atendente' }))
+    await userEvent.keyboard('{ArrowRight}')
+    // A em espera é de u1: ele aparece marcado como atual.
+    expect(await screen.findByRole('menuitem', { name: /Lara Atendente/ })).toHaveAttribute('data-disabled')
+  })
+
+  it('só conversas finalizadas ou arquivadas: "Atendente" desligado com a dica de reabrir', async () => {
+    montar(
+      { podeMover: false },
+      comConversas([conversa({ situacao: 'finalizada', responsavel_id: null }), conversa({ id: 'cv2', situacao: 'arquivada' })]),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
+    const item = await screen.findByRole('menuitem', { name: /Atendente/ })
+    expect(item).toHaveAttribute('data-disabled')
+    expect(item).toHaveAttribute('title', 'Reabra a conversa para trocar o atendente')
+    expect(within(item).getByText('Reabra a conversa para trocar o atendente')).toBeInTheDocument()
+  })
+
+  it('sem conversa visível, sem "Atendente ▸"', async () => {
+    montar({ podeAbrir: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Ações de Ana Souza' }))
+    await screen.findByRole('menuitem', { name: 'Abrir conversa' })
+    expect(screen.queryByRole('menuitem', { name: 'Atendente' })).not.toBeInTheDocument()
+  })
+
   it('sem funil.mover o card não é arrastável', () => {
     montar({ podeMover: false })
     expect(screen.getByRole('article', { name: 'Ana Souza' }).parentElement).not.toHaveAttribute('aria-roledescription')
@@ -276,6 +330,12 @@ describe('CardFunil · Sem atendente', () => {
     expect(screen.queryByRole('menuitem', { name: /Sem Número/ })).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('menuitem', { name: /Lara Atendente/ }))
     expect(h.transferir).toHaveBeenCalledWith({ conversaId: 'cv1', usuarioId: 'u1' }, expect.anything())
+  })
+
+  it.each(['finalizada', 'arquivada'] as const)('conversa %s: "Sem atendente" só texto, sem link', (situacao) => {
+    montar({ podeTransferir: () => true }, comConversas([conversa({ situacao, responsavel_id: null })]))
+    expect(screen.getByText('Sem atendente')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Sem atendente/ })).not.toBeInTheDocument()
   })
 })
 

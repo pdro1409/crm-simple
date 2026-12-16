@@ -168,12 +168,13 @@ describe('voltar à conversa com cache', () => {
     h.consulta = { paginas: [{ itens: [n2, n1, velha], proximo: null }], isFetching: false, isFetchedAfterMount: true }
     rerender(ui(2))
     const sep = screen.getByRole('separator', { name: '2 mensagens não lidas' })
-    expect(sep.nextElementSibling).toHaveAttribute('data-mensagem-id', n1.id)
+    // Depois do separador vem o cabeçalho do grupo que a primeira não lida abre.
+    expect(sep.nextElementSibling).toHaveAttribute('data-grupo-de', n1.id)
 
     // A leitura zera a contagem: o separador continua onde estava.
     rerender(ui(0))
     expect(screen.getByRole('separator', { name: '2 mensagens não lidas' }).nextElementSibling).toHaveAttribute(
-      'data-mensagem-id',
+      'data-grupo-de',
       n1.id,
     )
   })

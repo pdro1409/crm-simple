@@ -4,9 +4,11 @@ import { ehTemporaria } from './reconciliar-mensagens'
 /**
  * Quem enviou cada bolha enviada. O autor vem de `mensagens.origem` + `mensagens.enviado_por`
  * (preenchido por `registrar_mensagem_enviada` com quem enviou, ou com quem agendou no envio agendado).
- *  - `crm`: o atendente (`enviado_por`). Assinada, o nome já aparece na assinatura e não se repete.
+ * O nome e a foto vão no cabeçalho do grupo (acima da primeira bolha); dentro da bolha só fica a assinatura (`*Nome:*`,
+ * o que o lead vê) quando a mensagem foi assinada.
+ *  - `crm`: o atendente (`enviado_por`), assinada ou não.
  *  - `automacao`: "Automação".
- *  - `fora_horario`: resposta automática fora do horário comercial, "⏰ Fora do horário".
+ *  - `fora_horario`: resposta automática fora do horário comercial, "Fora do horário" (o ícone de relógio vai na foto).
  *  - `celular`: eco do WhatsApp sem correspondência no CRM, "Pelo celular".
  */
 
@@ -21,6 +23,7 @@ export type ContextoAutoria = {
 
 export type RotuloAutor = { tipo: 'membro' | 'ex' | 'automacao' | 'fora_horario' | 'celular'; texto: string }
 
+/** Rótulo da resposta fora do horário na prévia de Configurações (sem a foto ao lado, o relógio vai no texto). */
 export const TEXTO_FORA_HORARIO = '⏰ Fora do horário'
 
 export const TEXTO_EX_ATENDENTE = 'Ex-atendente'
@@ -37,20 +40,22 @@ export function chaveAutor(m: MensagemAutoria, euId: string): string {
   return m.origem
 }
 
-/** Nome do autor na linha da hora (última bolha enviada do bloco); null quando não há o que mostrar. */
+/** Nome do autor no cabeçalho do grupo de bolhas enviadas; null quando não há o que mostrar. */
 export function rotuloAutor(m: MensagemAutoria, ctx: ContextoAutoria): RotuloAutor | null {
   if (m.direcao !== 'saida') return null
   if (m.origem === 'automacao') return { tipo: 'automacao', texto: 'Automação' }
-  if (m.origem === 'fora_horario') return { tipo: 'fora_horario', texto: TEXTO_FORA_HORARIO }
+  if (m.origem === 'fora_horario') return { tipo: 'fora_horario', texto: 'Fora do horário' }
   if (m.origem === 'celular') return { tipo: 'celular', texto: 'Pelo celular' }
-  if (m.origem !== 'crm' || m.assinatura) return null
+  if (m.origem !== 'crm') return null
   const usuarioId = quemEnviou(m, ctx.euId)
   const nome = usuarioId ? ctx.nomeMembro(usuarioId) : null
   if (nome) return { tipo: 'membro', texto: nome }
-  return ctx.membrosCarregados ? { tipo: 'ex', texto: TEXTO_EX_ATENDENTE } : null
+  if (ctx.membrosCarregados) return { tipo: 'ex', texto: TEXTO_EX_ATENDENTE }
+  // Membros ainda carregando: a assinatura, se houver, já diz quem foi.
+  return m.assinatura ? { tipo: 'membro', texto: m.assinatura } : null
 }
 
-/** O que vai no lugar da foto, ao lado da última bolha enviada de um bloco. */
+/** O que vai no lugar da foto, no cabeçalho do grupo de bolhas enviadas. */
 export type AvatarAutor =
   | { tipo: 'membro'; usuarioId: string }
   | { tipo: 'ex' | 'automacao' | 'fora_horario' | 'celular' }
