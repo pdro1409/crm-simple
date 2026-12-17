@@ -12,7 +12,7 @@ import { subtotal, totalItens } from './formato-card'
 import { useAdicionarItem, useEditarItem, useItensNegocio, useRemoverItem, useUsarSoma, type ItemNegocio } from './hooks-card'
 
 const ESTILO_MINI =
-  'h-7 rounded-ui border border-borda bg-superficie px-1.5 text-[13px] tabular-nums outline-none hover:border-borda-forte focus-visible:border-primaria focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base'
+  'h-7 rounded-ui border border-borda bg-superficie px-1.5 text-[13px] tabular-nums outline-none hover:border-borda-forte focus-visible:border-primaria-traco focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base'
 
 /**
  * Itens do negócio (produto × quantidade × preço, subtotal), adicionar do catálogo, remover, total e

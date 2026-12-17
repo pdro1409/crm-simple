@@ -149,7 +149,7 @@ function ChipMenu({ rotulo, valor, ...props }: { rotulo: string; valor: string }
       )}
     >
       <span className="font-medium text-texto">{rotulo}</span>
-      <span className="truncate text-primaria">{valor}</span>
+      <span className="truncate text-primaria-traco">{valor}</span>
       <ChevronDown className="size-3.5 shrink-0 text-texto-3" aria-hidden />
     </button>
   )
@@ -159,7 +159,7 @@ function ChipFiltroAtivo({ chip, aoRemover }: { chip: ChipFiltro; aoRemover: () 
   return (
     <span className={cn(ESTILO_CHIP, 'pr-0.5')}>
       <span className="shrink-0 font-medium text-texto">{chip.nome}</span>
-      <span className="truncate text-primaria" title={chip.valor}>
+      <span className="truncate text-primaria-traco" title={chip.valor}>
         {chip.valor}
       </span>
       <button

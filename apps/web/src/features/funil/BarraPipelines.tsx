@@ -376,8 +376,8 @@ function ItemPipeline({
         className={cn(
           'flex items-center rounded-ui transition-colors',
           ativo ? 'bg-primaria-suave text-primaria-texto' : 'text-texto-2 hover:bg-hover hover:text-texto',
-          elegivel && 'outline-2 -outline-offset-2 outline-dashed outline-primaria',
-          elegivel && isOver && 'bg-primaria-suave ring-2 ring-primaria ring-inset outline-none',
+          elegivel && 'outline-2 -outline-offset-2 outline-dashed outline-primaria-traco',
+          elegivel && isOver && 'bg-primaria-suave ring-2 ring-primaria-traco ring-inset outline-none',
         )}
       >
         {ordenavel ? (
@@ -404,7 +404,7 @@ function ItemPipeline({
             ativo ? 'font-semibold' : 'font-medium',
           )}
         >
-          <Filter className={cn('size-4 shrink-0', ativo ? 'text-primaria' : 'text-texto-3')} aria-hidden />
+          <Filter className={cn('size-4 shrink-0', ativo ? 'text-primaria-traco' : 'text-texto-3')} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{funil.nome}</span>
           {total !== undefined ? (
             <span

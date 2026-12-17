@@ -115,7 +115,7 @@ function Importacao({ aoFechar }: { aoFechar: () => void }) {
 
       {analise && arquivo ? (
         <div className="flex items-center gap-3 rounded-ui border border-borda px-3 py-2.5">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-ui bg-primaria-suave text-primaria">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-ui bg-primaria-suave text-primaria-traco">
             <FileJson className="size-4" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
@@ -134,7 +134,7 @@ function Importacao({ aoFechar }: { aoFechar: () => void }) {
           type="button"
           onClick={() => entrada.current?.click()}
           disabled={analisar.isPending}
-          className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-cartao border border-dashed border-borda-forte bg-superficie-2 text-[13px] text-texto-2 hover:border-primaria hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:opacity-60"
+          className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-cartao border border-dashed border-borda-forte bg-superficie-2 text-[13px] text-texto-2 hover:border-primaria-traco hover:text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:opacity-60"
         >
           <Upload className="size-5 text-texto-3" aria-hidden />
           <span className="font-medium text-texto">{analisar.isPending ? 'Lendo o arquivo…' : 'Escolher arquivo .json'}</span>
@@ -268,7 +268,7 @@ function LinhaCorrespondencia({
         </p>
       </div>
       <Select value={atual} onValueChange={(v) => aoMudar(v === CRIAR ? 'criar' : v === VAZIO ? null : v)}>
-        <SelectTrigger aria-label={`Correspondência de ${rotulo}`} className={cn('h-8 text-[13px]', vazioEhErro && 'border-perigo')}>
+        <SelectTrigger aria-label={`Correspondência de ${rotulo}`} className={cn('h-8 text-[13px]', vazioEhErro && 'border-perigo-traco')}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

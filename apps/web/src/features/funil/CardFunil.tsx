@@ -97,7 +97,7 @@ export const CardFunil = memo(function CardFunil({
         conversaId={conversa?.id ?? null}
         aoAbrir={abrir}
         acoes={acoes}
-        className={cn(isDragging && 'opacity-20', recente && 'ring-2 ring-primaria ring-offset-2 ring-offset-superficie')}
+        className={cn(isDragging && 'opacity-20', recente && 'ring-2 ring-primaria-traco ring-offset-2 ring-offset-superficie')}
       />
     </div>
   )

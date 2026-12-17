@@ -91,7 +91,7 @@ export function CabecalhoLead({
               onChange={(e) => setValor(e.target.value)}
               onBlur={salvar}
               onKeyDown={aoTeclar}
-              className="h-8 w-full min-w-0 rounded-ui border border-primaria bg-superficie px-2 text-[17px] font-semibold outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
+              className="h-8 w-full min-w-0 rounded-ui border border-primaria-traco bg-superficie px-2 text-[17px] font-semibold outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
             />
           ) : (
             <button

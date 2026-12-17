@@ -326,7 +326,7 @@ export function MenuColuna({ funilId, etapa, todas }: { funilId: string; etapa: 
                 onSelect={() => editar.mutate({ id: etapa.id, tipo })}
               >
                 <Icone /> <span className="flex-1">{rotulo}</span>
-                {atual ? <Check className="text-primaria!" aria-label="Atual" /> : null}
+                {atual ? <Check className="text-primaria-traco!" aria-label="Atual" /> : null}
               </MenuItem>
             )
           })}
@@ -622,7 +622,7 @@ const ESTILO_ZONA: Record<Acao, { base: string; sobre: string; icone: typeof Tro
   },
   perdido: {
     base: 'border-perigo-borda bg-perigo-suave text-perigo-texto',
-    sobre: 'border-solid border-perigo ring-2 ring-perigo/30',
+    sobre: 'border-solid border-perigo-traco ring-2 ring-perigo/30',
     icone: ThumbsDown,
     rotulo: 'Perdido',
     sem: 'Este funil não tem etapa de perda',

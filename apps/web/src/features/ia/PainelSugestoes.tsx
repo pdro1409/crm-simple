@@ -23,7 +23,7 @@ export function PainelSugestoes({
   return (
     <section aria-label="Sugestões de resposta" className="mx-3 mt-2.5 rounded-ui border border-borda bg-superficie shadow-ui @max-lg:mx-2">
       <header className="flex items-center gap-1.5 py-1 pl-3 pr-1 text-xs font-medium text-texto-2">
-        <Lightbulb className="size-3.5 text-primaria" aria-hidden />
+        <Lightbulb className="size-3.5 text-primaria-traco" aria-hidden />
         Sugestões da IA
         <span className="text-texto-3">· clique para usar</span>
         <Button

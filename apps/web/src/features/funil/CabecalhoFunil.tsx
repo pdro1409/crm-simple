@@ -58,7 +58,7 @@ function SeletorVisao({ visao, aoMudar }: { visao: VisaoFunil; aoMudar: (v: Visa
             onClick={() => aoMudar(v)}
             className={cn(
               'inline-flex size-8 items-center justify-center rounded-[6px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco',
-              ativa ? 'bg-primaria-suave text-primaria' : 'text-texto-3 hover:bg-hover hover:text-texto',
+              ativa ? 'bg-primaria-suave text-primaria-traco' : 'text-texto-3 hover:bg-hover hover:text-texto',
             )}
           >
             <Icone className="size-4" aria-hidden />

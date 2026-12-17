@@ -6,6 +6,24 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#2563EB" />
     <title>Atendy CRM</title>
+    <!-- Tema antes da primeira pintura (sem piscar branco): a última escolha neste navegador ou o sistema.
+         O React assume depois (features/tema). Manter em sincronia com features/tema/tema.ts. -->
+    <script>
+      ;(function () {
+        var t = null
+        try {
+          t = localStorage.getItem('atendy:tema:ultimo')
+        } catch (e) {}
+        var sistemaEscuro = false
+        try {
+          sistemaEscuro = window.matchMedia('(prefers-color-scheme: dark)').matches
+        } catch (e) {}
+        var escuro = t === 'escuro' || (t !== 'claro' && sistemaEscuro)
+        var html = document.documentElement
+        html.classList.toggle('dark', escuro)
+        html.style.colorScheme = escuro ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

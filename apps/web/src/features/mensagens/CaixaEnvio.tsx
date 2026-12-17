@@ -434,7 +434,7 @@ export function CaixaEnvio({
           tamanho="icone"
           aria-label="Cancelar gravação"
           onClick={gravador.cancelar}
-          className="rounded-full text-texto-2 hover:text-perigo"
+          className="rounded-full text-texto-2 hover:text-perigo-traco"
         >
           <Trash2 />
         </Button>
@@ -642,7 +642,7 @@ export function CaixaEnvio({
           />
         ) : null}
         {/* Campo em pílula (cantos totalmente arredondados numa linha), com o emoji dentro, à direita. */}
-        <div className="flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] border border-borda bg-superficie has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 pointer-coarse:min-h-11 pointer-coarse:rounded-[22px]">
+        <div className="flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] border border-borda bg-superficie has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-primaria-traco has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-primaria/15 pointer-coarse:min-h-11 pointer-coarse:rounded-[22px]">
           <textarea
             ref={area}
             rows={1}

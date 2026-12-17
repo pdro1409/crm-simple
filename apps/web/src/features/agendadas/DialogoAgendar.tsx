@@ -148,7 +148,7 @@ function Formulario({
                 className={cn(
                   'h-8 rounded-full border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco pointer-coarse:h-11',
                   ativo
-                    ? 'border-primaria bg-primaria-suave text-primaria-texto'
+                    ? 'border-primaria-traco bg-primaria-suave text-primaria-texto'
                     : 'border-borda bg-superficie text-texto-2 hover:bg-hover hover:text-texto',
                 )}
               >
@@ -186,7 +186,7 @@ function Formulario({
             value={texto}
             maxLength={anexo ? 1024 : 4096}
             onChange={(e) => setTexto(e.target.value)}
-            className="min-h-20 w-full resize-y rounded-ui border border-borda bg-superficie px-3 py-2 text-sm shadow-ui pointer-coarse:text-base outline-none placeholder:text-texto-3 focus-visible:border-primaria focus-visible:ring-3 focus-visible:ring-primaria/15"
+            className="min-h-20 w-full resize-y rounded-ui border border-borda bg-superficie px-3 py-2 text-sm shadow-ui pointer-coarse:text-base outline-none placeholder:text-texto-3 focus-visible:border-primaria-traco focus-visible:ring-3 focus-visible:ring-primaria/15"
             placeholder={anexo ? 'Adicionar legenda' : 'Digite a mensagem'}
           />
         </div>

@@ -13,7 +13,7 @@ export const buttonVariants = cva(
         secundaria: 'border border-borda bg-superficie text-texto shadow-ui hover:border-borda-forte hover:bg-superficie-2',
         fantasma: 'text-texto-2 hover:bg-hover hover:text-texto',
         perigo: 'bg-perigo text-sobre-primaria shadow-ui hover:bg-perigo-hover',
-        'perigo-fantasma': 'text-perigo hover:bg-perigo-suave',
+        'perigo-fantasma': 'text-perigo-traco hover:bg-perigo-suave',
         link: 'h-auto px-0 text-primaria-texto underline-offset-4 hover:underline',
       },
       tamanho: {

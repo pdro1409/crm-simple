@@ -30,7 +30,7 @@ export type NumeroNoMenu = {
   aoEscolher: (o: OpcaoNumero) => void
 }
 
-const CLASSE_FINALIZAR = 'border-primaria text-primaria-texto hover:border-primaria hover:bg-primaria-suave'
+const CLASSE_FINALIZAR = 'border-primaria-traco text-primaria-texto hover:border-primaria-traco hover:bg-primaria-suave'
 
 /**
  * Lado direito do cabeçalho do chat: `#N`, o botão da situação e o `⋮`. No celular o botão fica só com o ícone

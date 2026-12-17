@@ -87,7 +87,7 @@ function NovaAnotacao({ leadId }: { leadId: string }) {
         onChange={(e) => setTexto(e.target.value)}
         onKeyDown={aoTeclar}
         aria-invalid={erro ? true : undefined}
-        className="resize-y rounded-ui border-0 border-l-[3px] border-l-primaria bg-primaria-suave text-[13px] shadow-none hover:border-l-primaria focus-visible:border-l-primaria placeholder:text-texto-2 focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:text-base"
+        className="resize-y rounded-ui border-0 border-l-[3px] border-l-primaria-traco bg-primaria-suave text-[13px] shadow-none hover:border-l-primaria-traco focus-visible:border-l-primaria-traco placeholder:text-texto-2 focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:text-base"
       />
       {erro ? (
         <p role="alert" className="text-xs text-perigo-texto">

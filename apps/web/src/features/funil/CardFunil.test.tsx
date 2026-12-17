@@ -444,13 +444,13 @@ describe('CardFunil · atividades e campos', () => {
     montar({}, { ...base, proxima_atividade: { id: 'a1', titulo: 'Ligar', vence_em: '2026-12-09T10:00:00' } })
     const botao = screen.getByRole('button', { name: 'Próxima atividade: Ligar · hoje 10:00 (atrasada)' })
     expect(botao).toHaveAttribute('data-atividade', 'atrasada')
-    expect(botao).toHaveClass('text-perigo')
+    expect(botao).toHaveClass('text-perigo-traco')
   })
 
   it('atividade no prazo, sem vermelho', () => {
     montar({}, { ...base, proxima_atividade: { id: 'a1', titulo: 'Enviar proposta', vence_em: '2026-12-10T14:00:00' } })
     const botao = screen.getByRole('button', { name: 'Próxima atividade: Enviar proposta · amanhã 14:00' })
-    expect(botao).not.toHaveClass('text-perigo')
+    expect(botao).not.toHaveClass('text-perigo-traco')
   })
 
   it('campos adicionais com a contagem dos preenchidos', () => {

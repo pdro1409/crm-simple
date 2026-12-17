@@ -13,7 +13,7 @@ export const LARGURA_NO = 248
 /** Cor do ícone por grupo: gatilho em azul cheio, ações em azul suave, controle em cinza. */
 const TOM_ICONE = {
   gatilho: 'bg-primaria text-sobre-primaria',
-  acoes: 'bg-primaria-suave text-primaria',
+  acoes: 'bg-primaria-suave text-primaria-traco',
   controle: 'bg-hover text-texto-2',
 } as const
 
@@ -37,8 +37,8 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
       aria-invalid={comErro || undefined}
       className={cn(
         'relative rounded-cartao border bg-superficie text-left shadow-card-funil transition-[border-color,box-shadow]',
-        comErro ? 'border-perigo' : 'border-borda hover:border-borda-forte',
-        selected && (comErro ? 'ring-3 ring-perigo/20' : 'border-primaria ring-3 ring-primaria/20'),
+        comErro ? 'border-perigo-traco' : 'border-borda hover:border-borda-forte',
+        selected && (comErro ? 'ring-3 ring-perigo/20' : 'border-primaria-traco ring-3 ring-primaria/20'),
         multiplas && !ehMenu && 'pb-5',
       )}
     >
@@ -60,7 +60,7 @@ function NoFluxoBase({ id, data, selected }: NodeProps<NoFlow>) {
         </div>
         {comErro ? (
           <CircleAlert
-            className="size-4 shrink-0 text-perigo"
+            className="size-4 shrink-0 text-perigo-traco"
             aria-label={
               errosNo.length
                 ? `${errosNo.length} ${errosNo.length === 1 ? 'problema' : 'problemas'}`

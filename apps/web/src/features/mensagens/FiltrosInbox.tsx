@@ -248,7 +248,7 @@ function TituloAba({
         {(Object.keys(ROTULO_ESCOPO) as Escopo[]).map((e) => (
           <MenuItem key={e} onSelect={() => aoMudarEscopo(e)} aria-checked={escopo === e} role="menuitemradio">
             <span className="flex-1">{e === "minhas" ? "Minhas conversas" : "Todas as conversas"}</span>
-            {escopo === e ? <Check className="text-primaria!" aria-hidden /> : null}
+            {escopo === e ? <Check className="text-primaria-traco!" aria-hidden /> : null}
           </MenuItem>
         ))}
         {!aplica ? (
@@ -355,7 +355,7 @@ function CampoBusca({
         placeholder="Pesquise seus contatos"
         aria-label="Pesquise seus contatos"
         title="Nome, telefone, e-mail ou CPF"
-        className="h-9 w-full rounded-ui border border-transparent bg-hover pl-9 pr-9 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="h-9 w-full rounded-ui border border-transparent bg-hover pl-9 pr-9 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria-traco focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {texto ? (
         <button

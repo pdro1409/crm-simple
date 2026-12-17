@@ -66,7 +66,7 @@ type PropsLinha = { card: CardNegocio; nome: string; podeEditar: boolean; intera
 export function LinkProdutos({ card, nome, podeEditar, interativo }: PropsLinha) {
   const [aberto, setAberto] = useState(false)
   const rotulo = rotuloProdutos(card.itens)
-  if (!interativo) return <span className="block truncate text-[13px] leading-5 text-primaria underline underline-offset-2">{rotulo}</span>
+  if (!interativo) return <span className="block truncate text-[13px] leading-5 text-primaria-traco underline underline-offset-2">{rotulo}</span>
   return (
     <PopoverCard
       titulo={`Produtos de ${nome}`}
@@ -160,7 +160,7 @@ export function ValorNoCard({ card, podeEditar, interativo }: Omit<PropsLinha, '
           onChange={(e) => setTexto(e.target.value)}
           onBlur={salvar}
           onKeyDown={teclar}
-          className="-my-1 h-7 w-full min-w-0 rounded-ui border border-primaria bg-superficie pl-8 pr-2 text-[13px] tabular-nums outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
+          className="-my-1 h-7 w-full min-w-0 rounded-ui border border-primaria-traco bg-superficie pl-8 pr-2 text-[13px] tabular-nums outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
         />
       </span>
     )
@@ -189,7 +189,7 @@ export function LinkAtividades({ card, nome, podeEditar, interativo, agora }: Pr
   const p = card.proxima_atividade
   const vencida = p ? atrasada(p.vence_em, agora) : false
   const rotulo = p ? `${p.titulo} · ${rotuloVencimento(p.vence_em, agora)}` : 'Sem atividades'
-  const cor = !p ? 'text-texto-3' : vencida ? 'font-medium text-perigo' : 'text-texto-2'
+  const cor = !p ? 'text-texto-3' : vencida ? 'font-medium text-perigo-traco' : 'text-texto-2'
   if (!interativo) return <span className={cn('truncate', cor)}>{rotulo}</span>
   return (
     <PopoverCard
@@ -224,7 +224,7 @@ export function LinkCampos({ card, nome, podeEditar, interativo }: PropsLinha) {
   const [aberto, setAberto] = useState(false)
   const n = card.campos_preenchidos ?? 0
   const rotulo = n > 0 ? `Campos adicionais (${n})` : 'Campos adicionais'
-  if (!interativo) return <span className="truncate text-primaria underline underline-offset-2">{rotulo}</span>
+  if (!interativo) return <span className="truncate text-primaria-traco underline underline-offset-2">{rotulo}</span>
   return (
     <PopoverCard
       titulo={`Campos adicionais de ${nome}`}

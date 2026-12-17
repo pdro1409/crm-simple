@@ -78,7 +78,7 @@ export function SeletorCor({ valor, aoMudar }: { valor: CorTag; aoMudar: (cor: C
           className={cn(
             'inline-flex size-8 items-center justify-center rounded-full border border-borda transition-shadow hover:border-borda-forte pointer-coarse:size-11',
             CLASSE_COR[cor],
-            valor === cor && 'border-transparent ring-2 ring-primaria ring-offset-2 ring-offset-superficie',
+            valor === cor && 'border-transparent ring-2 ring-primaria-traco ring-offset-2 ring-offset-superficie',
           )}
         >
           {valor === cor ? <Check className="size-4" strokeWidth={2.5} aria-hidden /> : null}

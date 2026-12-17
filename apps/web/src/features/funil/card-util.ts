@@ -15,7 +15,7 @@ export const ESTILO_ICONE_CARD = cn(
 
 /** Link azul sublinhado do card (exceção visual do funil), com área de toque ampliada e foco visível. */
 export const ESTILO_LINK_CARD = cn(
-  'relative min-w-0 truncate rounded-sm text-left text-primaria underline underline-offset-2 hover:text-primaria-hover',
+  'relative min-w-0 truncate rounded-sm text-left text-primaria-traco underline underline-offset-2 hover:text-primaria-traco-hover',
   'after:absolute after:-inset-x-1 after:-inset-y-1.5 pointer-coarse:after:-inset-y-3',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
 )

@@ -41,7 +41,7 @@ describe('AcoesSituacao', () => {
   it('botão da situação: Finalizar, Retomar, Reabrir e Desarquivar', () => {
     const { rerender } = envolver(<AcoesSituacao conversaId="c1" situacao="aberta" numeroAtendimento={14803} podeAgir />)
     expect(screen.getByTestId('numero-atendimento')).toHaveTextContent('#14803')
-    expect(screen.getByRole('button', { name: 'Finalizar' })).toHaveClass('border-primaria')
+    expect(screen.getByRole('button', { name: 'Finalizar' })).toHaveClass('border-primaria-traco')
     const qc = new QueryClient()
     const casos = [
       ['em_espera', 'Retomar'],

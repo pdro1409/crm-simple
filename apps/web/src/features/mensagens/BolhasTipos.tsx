@@ -125,7 +125,7 @@ export function CartaoLocalizacao({ m }: { m: MensagemVista }) {
       <MapaIlustrativo aoVivo={l.aoVivo} />
       <div className="px-1">
         <p className="flex items-center gap-1.5 text-[14px] font-medium leading-5">
-          {l.aoVivo ? <Radio className="size-4 shrink-0 text-primaria" aria-hidden /> : null}
+          {l.aoVivo ? <Radio className="size-4 shrink-0 text-primaria-traco" aria-hidden /> : null}
           <span className="min-w-0 break-words">{titulo}</span>
         </p>
         {detalhe ? <p className="break-words text-[13px] leading-[17px] text-texto-2">{detalhe}</p> : null}

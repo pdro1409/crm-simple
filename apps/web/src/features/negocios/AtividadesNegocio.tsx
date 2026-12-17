@@ -87,7 +87,7 @@ function LinhaAtividade({ atividade: a, podeEditar, agora }: { atividade: Ativid
       <div className="min-w-0 flex-1">
         <p className={cn('break-words text-[13px] leading-5', feita && 'text-texto-3 line-through')}>{a.titulo}</p>
         <p
-          className={cn('text-xs tabular-nums', vencida ? 'font-medium text-perigo' : 'text-texto-3')}
+          className={cn('text-xs tabular-nums', vencida ? 'font-medium text-perigo-traco' : 'text-texto-3')}
           data-atrasada={vencida || undefined}
         >
           {vencida ? 'Atrasada · ' : ''}

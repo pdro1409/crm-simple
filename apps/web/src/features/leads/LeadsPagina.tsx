@@ -268,7 +268,7 @@ function BarraFiltros({
         onChange={(e) => setTexto(e.target.value)}
         placeholder="Nome, telefone, e-mail ou CPF"
         aria-label="Buscar por nome, telefone, e-mail ou CPF"
-        className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="h-8 w-full rounded-ui border border-borda bg-superficie-2 pl-8 pr-8 text-[13px] placeholder:text-texto-3 focus-visible:border-primaria-traco focus-visible:bg-superficie focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {texto ? (
         <button

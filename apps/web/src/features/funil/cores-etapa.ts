@@ -55,9 +55,12 @@ export function corTransparente(cor: string, porcentagem: number): string {
   return `color-mix(in srgb, ${cor} ${porcentagem}%, transparent)`
 }
 
-/** Versão escura da cor, para texto pequeno sobre o fundo suave (contraste AA). */
+/**
+ * Versão da cor para texto pequeno sobre o fundo suave (contraste AA): escurecida no tema claro e clareada no
+ * escuro (`--color-etapa-texto-mistura` é preto no claro e branco no escuro).
+ */
 export function corEscura(cor: string): string {
-  return `color-mix(in srgb, ${cor} 72%, black)`
+  return `color-mix(in srgb, ${cor} 72%, var(--color-etapa-texto-mistura))`
 }
 
 /** Estilos derivados da cor da etapa, usados no cabeçalho e no card. */

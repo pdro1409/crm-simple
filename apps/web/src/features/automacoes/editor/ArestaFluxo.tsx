@@ -36,7 +36,7 @@ export function ArestaFluxo({
             aria-label="Remover ligação"
             title="Remover ligação"
             style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
-            className="nodrag nopan pointer-events-auto absolute inline-flex size-8 items-center justify-center rounded-full border border-borda bg-superficie text-texto-2 shadow-flutuante hover:border-perigo-borda hover:bg-perigo-suave hover:text-perigo focus-visible:outline-2 focus-visible:outline-foco"
+            className="nodrag nopan pointer-events-auto absolute inline-flex size-8 items-center justify-center rounded-full border border-borda bg-superficie text-texto-2 shadow-flutuante hover:border-perigo-borda hover:bg-perigo-suave hover:text-perigo-traco focus-visible:outline-2 focus-visible:outline-foco"
           >
             <X className="size-3.5" aria-hidden />
           </button>
