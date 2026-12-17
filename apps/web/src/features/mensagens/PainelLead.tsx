@@ -53,7 +53,7 @@ export function PainelLead({
           ) : null}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <FichaLead
           leadId={conversa.lead_id}
           conversaId={conversa.id}
