@@ -219,7 +219,7 @@ function LinhaNegocio({
       onKeyDown={aoTeclar}
       tabIndex={0}
       aria-label={`Abrir negócio ${d.titulo}`}
-      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
+      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria-traco"
     >
       <TableCell className="pl-5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -327,7 +327,7 @@ function CartoesNegocios({
               type="button"
               onClick={() => aoAbrir(n.id)}
               aria-label={`Abrir negócio ${d.titulo}`}
-              className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
+              className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria-traco"
             >
               <Avatar nome={d.nomeLead} semente={n.lead.id} src={d.foto} className="mt-0.5 size-10 text-xs" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">

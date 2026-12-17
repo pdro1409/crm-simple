@@ -143,7 +143,7 @@ function PainelNo({
         <span
           className={cn(
             'inline-flex size-8 shrink-0 items-center justify-center rounded-ui [&_svg]:size-4',
-            ehGatilho ? 'bg-primaria text-sobre-primaria' : item.grupo === 'controle' ? 'bg-hover text-texto-2' : 'bg-primaria-suave text-primaria',
+            ehGatilho ? 'bg-primaria text-sobre-primaria' : item.grupo === 'controle' ? 'bg-hover text-texto-2' : 'bg-primaria-suave text-primaria-traco',
           )}
         >
           <Icone aria-hidden />

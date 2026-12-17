@@ -102,7 +102,7 @@ export function SeletorEmoji({
                   onClick={() => setAba(a)}
                   className={cn(
                     '-mb-px h-10 border-b-2 px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco pointer-coarse:h-11',
-                    aba === a ? 'border-primaria text-primaria-texto' : 'border-transparent text-texto-2 hover:text-texto',
+                    aba === a ? 'border-primaria-traco text-primaria-texto' : 'border-transparent text-texto-2 hover:text-texto',
                   )}
                 >
                   {a === 'emoji' ? 'Emoji' : 'Figurinhas'}
@@ -149,7 +149,7 @@ export function PainelEmoji({ aoEscolher, className }: { aoEscolher: (emoji: str
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar emoji"
           aria-label="Buscar emoji"
-          className="h-9 w-full rounded-ui border border-borda bg-superficie px-3 text-sm outline-none placeholder:text-texto-3 focus-visible:border-primaria focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
+          className="h-9 w-full rounded-ui border border-borda bg-superficie px-3 text-sm outline-none placeholder:text-texto-3 focus-visible:border-primaria-traco focus-visible:ring-3 focus-visible:ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
         />
       </div>
       {!busca && recentes.length > 0 ? (

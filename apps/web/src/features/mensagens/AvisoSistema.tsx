@@ -23,7 +23,7 @@ export function AvisoSistema({
   const quando = rotuloAviso(data)
   return (
     <div className={cn('my-2 flex justify-center px-2', className)} data-testid="aviso-sistema">
-      <span className="inline-flex max-w-[min(100%,36rem)] items-center gap-1.5 rounded-full border border-borda bg-superficie-2 px-3 py-1 text-center text-[12.5px] leading-[18px] text-texto-2 [&_svg]:size-3.5 [&_svg]:shrink-0">
+      <span className="inline-flex max-w-[min(100%,36rem)] items-center gap-1.5 rounded-full border border-borda bg-chat-pilula px-3 py-1 text-center text-[12.5px] leading-[18px] text-texto-2 [&_svg]:size-3.5 [&_svg]:shrink-0">
         {icone ? <span aria-hidden className="inline-flex">{icone}</span> : null}
         <span className="min-w-0">
           {quando ? (

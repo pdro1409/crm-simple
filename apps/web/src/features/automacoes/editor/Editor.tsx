@@ -587,7 +587,7 @@ export function Editor({ automacao, recarregar }: Props) {
               {soGatilho ? (
                 <Panel position="top-center" className="!mt-4">
                   <div className="flex items-center gap-2 rounded-full border border-borda bg-superficie px-3.5 py-1.5 whitespace-nowrap text-[13px] text-texto-2 shadow-cartao">
-                    <MousePointerClick className="size-4 text-primaria" aria-hidden />
+                    <MousePointerClick className="size-4 text-primaria-traco" aria-hidden />
                     Arraste uma ação da esquerda para começar
                   </div>
                 </Panel>

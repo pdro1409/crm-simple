@@ -45,7 +45,7 @@ export function PainelMarca() {
     <aside aria-hidden className="relative hidden overflow-hidden bg-marca-fundo lg:flex lg:flex-col lg:justify-center lg:px-14 xl:px-20">
       <div className="max-w-lg">
         <p className="text-[13px] font-medium text-marca-texto">CRM de atendimento pelo WhatsApp</p>
-        <p className="mt-3 text-[32px] font-semibold leading-[1.15] tracking-tight text-sobre-primaria xl:text-4xl">
+        <p className="mt-3 text-[32px] font-semibold leading-[1.15] tracking-tight text-sobre-marca xl:text-4xl">
           Todo lead no lugar certo, direto do WhatsApp.
         </p>
         <p className="mt-4 text-[15px] leading-6 text-marca-texto">

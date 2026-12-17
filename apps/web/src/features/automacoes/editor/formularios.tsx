@@ -88,7 +88,7 @@ export function SeletorEtapa({ id, valor, aoMudar }: { id: string; valor: string
   const quebrada = Boolean(valor) && !existe && funis.length > 0
   return (
     <Select value={existe ? valor : ''} onValueChange={aoMudar}>
-      <SelectTrigger id={id} aria-invalid={quebrada || undefined} className={cn(quebrada && 'border-perigo')}>
+      <SelectTrigger id={id} aria-invalid={quebrada || undefined} className={cn(quebrada && 'border-perigo-traco')}>
         <SelectValue placeholder={quebrada ? 'Etapa excluída: escolha outra' : 'Escolha a etapa'} />
       </SelectTrigger>
       <SelectContent>
@@ -131,7 +131,7 @@ function SeletorSimples({
   const atual = existe ? valor! : opcional && !valor ? QUALQUER : ''
   return (
     <Select value={atual} onValueChange={(v) => aoMudar(v === QUALQUER ? null : v)}>
-      <SelectTrigger id={id} aria-invalid={eQuebrado || undefined} className={cn(eQuebrado && 'border-perigo')}>
+      <SelectTrigger id={id} aria-invalid={eQuebrado || undefined} className={cn(eQuebrado && 'border-perigo-traco')}>
         <SelectValue placeholder={eQuebrado ? quebrado : placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -877,7 +877,7 @@ function FormMenu({ config, aoMudar }: PropsForm) {
                   value={o.texto}
                   placeholder="Ex.: Quero comprar"
                   aria-invalid={(tocado && vazia) || repetida || undefined}
-                  className={cn('h-8 flex-1 text-[13px]', ((tocado && vazia) || repetida) && 'border-perigo')}
+                  className={cn('h-8 flex-1 text-[13px]', ((tocado && vazia) || repetida) && 'border-perigo-traco')}
                   onChange={(e) => mudarOpcoes(opcoes.map((x) => (x.id === o.id ? { ...x, texto: e.target.value } : x)))}
                   onBlur={() => setTocado(true)}
                 />

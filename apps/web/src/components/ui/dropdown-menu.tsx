@@ -34,7 +34,7 @@ export function MenuItem({ className, destrutivo, ...props }: ComponentProps<typ
     <M.Item
       className={cn(
         'flex h-8 cursor-default select-none items-center gap-2 rounded-[6px] px-2 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:text-texto-3',
-        destrutivo && 'text-perigo-texto data-[highlighted]:bg-perigo-suave [&_svg]:text-perigo',
+        destrutivo && 'text-perigo-texto data-[highlighted]:bg-perigo-suave [&_svg]:text-perigo-traco',
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function MenuCheckboxItem({ className, children, ...props }: ComponentPro
     >
       {children}
       <M.ItemIndicator className="ml-auto">
-        <Check className="text-primaria!" aria-hidden />
+        <Check className="text-primaria-traco!" aria-hidden />
       </M.ItemIndicator>
     </M.CheckboxItem>
   )

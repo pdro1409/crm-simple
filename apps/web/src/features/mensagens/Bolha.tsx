@@ -39,7 +39,7 @@ export function IconeStatus({ status }: { status: MensagemStatus }) {
     case 'lida':
       return <CheckCheck aria-label="Lida" className="size-4 text-lida" />
     case 'falhou':
-      return <AlertCircle aria-label="Falhou" className="size-3.5 text-perigo" />
+      return <AlertCircle aria-label="Falhou" className="size-3.5 text-perigo-traco" />
     default:
       return null
   }
@@ -128,7 +128,7 @@ function MidiaDocumento({
   const [baixando, setBaixando] = useState(false)
   const conteudo = (
     <>
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-perigo-suave text-perigo">
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] bg-perigo-suave text-perigo-traco">
         <FileText className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
@@ -527,7 +527,7 @@ export function Bolha({
                 : [
                     // Sem rabinho e cantos iguais (12 px). No fundo branco, a recebida ganha a borda sutil.
                     'rounded-xl',
-                    saida ? 'bg-bolha-saida' : 'border border-borda bg-bolha-entrada',
+                    saida ? 'bg-bolha-saida' : 'bg-bolha-entrada',
                     (ehMidia || ehCartao) && !apagada ? 'p-1' : 'px-2 pb-1.5 pt-1.5',
                   ],
               falhou && 'ring-1 ring-perigo/50',
@@ -549,7 +549,7 @@ export function Bolha({
         <ChipsReacoes reacoes={reacoes} saida={saida} aoRemover={aoReagir ? () => aoReagir('') : undefined} />
         {falhou ? (
           <div className="mt-1 flex items-center gap-1 text-xs text-perigo-texto">
-            <AlertCircle className="size-3.5 text-perigo" aria-hidden />
+            <AlertCircle className="size-3.5 text-perigo-traco" aria-hidden />
             <span className="max-w-64 truncate" title={erro ?? undefined}>
               {erro || 'Não enviada'}
             </span>

@@ -32,7 +32,7 @@ export function Paleta({ aoAdicionar }: { aoAdicionar: (tipo: TipoNo) => void })
                       className={
                         item.grupo === 'controle'
                           ? 'inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-hover text-texto-2'
-                          : 'inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primaria-suave text-primaria'
+                          : 'inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primaria-suave text-primaria-traco'
                       }
                     >
                       <Icone className="size-3.5" aria-hidden />

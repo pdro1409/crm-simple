@@ -99,7 +99,7 @@ function ItemSecao({ secao, alerta }: { secao: SecaoConfig; alerta: boolean }) {
     >
       {({ isActive }) => (
         <>
-          <Icone className={cn('size-4 shrink-0 text-texto-2', isActive && 'md:text-primaria')} aria-hidden />
+          <Icone className={cn('size-4 shrink-0 text-texto-2', isActive && 'md:text-primaria-traco')} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{secao.rotulo}</span>
           {caida ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-perigo" /> : null}
           <ChevronRight className="size-4 shrink-0 text-texto-3 md:hidden" aria-hidden />

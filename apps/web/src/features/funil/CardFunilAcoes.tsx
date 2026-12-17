@@ -33,7 +33,7 @@ export function LinkSemAtendente({ conversaId, conexaoId, nome }: { conversaId: 
           {...bloquear}
           aria-label={`Sem atendente: escolher atendente para ${nome}`}
           className={cn(
-            'relative min-w-0 truncate rounded-sm text-primaria underline underline-offset-2 hover:text-primaria-hover',
+            'relative min-w-0 truncate rounded-sm text-primaria-traco underline underline-offset-2 hover:text-primaria-traco-hover',
             'after:absolute after:-inset-x-1 after:-inset-y-1.5 pointer-coarse:after:-inset-y-3',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco',
           )}
@@ -192,7 +192,7 @@ function ListaTagsCard({ leadId, aplicadas }: { leadId: string; aplicadas: strin
               className="flex h-8 cursor-default items-center justify-between gap-2 rounded-[6px] px-2 text-sm data-[selected=true]:bg-hover pointer-coarse:h-11"
             >
               <TagChip tag={t} />
-              {ligada ? <Check className="size-4 shrink-0 text-primaria" aria-label="Aplicada" /> : null}
+              {ligada ? <Check className="size-4 shrink-0 text-primaria-traco" aria-label="Aplicada" /> : null}
             </Command.Item>
           )
         })}

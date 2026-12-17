@@ -333,7 +333,7 @@ function ErroAudio({
   }
   return (
     <div role="alert" className="flex w-[272px] max-w-full items-center gap-2 px-1 py-1">
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-perigo-suave text-perigo">
+      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-perigo-suave text-perigo-traco">
         <AlertCircle className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1 text-[13px] leading-tight text-texto-2">Não foi possível tocar o áudio</span>

@@ -66,12 +66,12 @@ export function CabecalhoGrupo({
             <span className="min-w-0 truncate font-semibold text-texto" style={cor ? { color: cor } : undefined} data-testid="nome-grupo">
               {nome}
             </span>
-            <span aria-hidden className="text-texto-3">
+            <span aria-hidden className="text-chat-texto-2">
               •
             </span>
           </>
         ) : null}
-        <time dateTime={data} className="shrink-0 text-xs tabular-nums text-texto-3">
+        <time dateTime={data} className="shrink-0 text-xs tabular-nums text-chat-texto-2">
           {horaCurta(data)}
         </time>
       </span>

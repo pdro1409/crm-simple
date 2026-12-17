@@ -30,10 +30,14 @@
   --color-primaria-suave-2: var(--color-blue-100);
   --color-primaria-texto: var(--color-blue-800);
   --color-sobre-primaria: #ffffff;
+  /* Traço da marca: texto, ícone, borda e contorno azuis sobre superfície (no escuro, mais claro que o preenchimento). */
+  --color-primaria-traco: var(--color-blue-600);
+  --color-primaria-traco-hover: var(--color-blue-700);
   /* Painel de marca (login): tons do mesmo azul, sem gradiente */
   --color-marca-fundo: var(--color-blue-700);
   --color-marca-detalhe: var(--color-blue-600);
   --color-marca-texto: var(--color-blue-100);
+  --color-sobre-marca: #ffffff;
 
   /* Sucesso: só status "conectado" e confirmações */
   --color-sucesso: var(--color-green-600);
@@ -47,6 +51,8 @@
   --color-perigo-suave: var(--color-red-50);
   --color-perigo-borda: var(--color-red-200);
   --color-perigo-texto: var(--color-red-800);
+  /* Traço de erro: texto, ícone e borda vermelhos sobre superfície. */
+  --color-perigo-traco: var(--color-red-600);
 
   /* Aviso (conexão aguardando QR, faixa de desconexão, offline) */
   --color-aviso: var(--color-amber-500);
@@ -62,10 +68,12 @@
   --color-nota-texto: var(--color-amber-900);
   --color-nota-mencao: var(--color-blue-800);
 
-  /* Chat: fundo branco liso, bolhas sem rabinho (recebida branca com borda, enviada em azul claro Atendy) e
-     pílulas cinza (dia, avisos do sistema, "Início da conversa"). */
-  --color-chat-fundo: var(--color-superficie);
-  --color-chat-pilula: var(--color-superficie-2);
+  /* Chat: papel de parede bege com textura de traço (desenho nosso, SVG inline em `--chat-textura`), bolhas sem
+     rabinho (recebida branca, enviada em azul claro Atendy) e pílulas brancas sólidas (dia, avisos do sistema,
+     "Início da conversa"). Texto solto sobre o papel (cabeçalho do grupo) em `chat-texto-2`. */
+  --color-chat-fundo: #efeae2;
+  --color-chat-pilula: #ffffff;
+  --color-chat-texto-2: var(--color-zinc-600);
   --color-bolha-entrada: #ffffff;
   --color-bolha-saida: #d9e8ff;
   --color-bolha-meta: var(--color-zinc-600);
@@ -74,7 +82,7 @@
   --color-lida: #0284c7;
   --color-gravando: var(--color-red-500);
   /* Player de áudio: destaque (play, barras tocadas) em primaria na recebida, um tom mais forte na enviada */
-  --color-audio-destaque: var(--color-primaria);
+  --color-audio-destaque: var(--color-primaria-traco);
   --color-audio-destaque-saida: var(--color-blue-700);
   --color-audio-onda: var(--color-zinc-400);
   --color-audio-pilula: var(--color-zinc-600);
@@ -83,6 +91,10 @@
   --color-audio-anel: color-mix(in oklab, var(--color-primaria) 30%, transparent);
 
   --color-foco: var(--color-blue-600);
+
+  /* Editor de automações (React Flow): arestas/alças e pontos do fundo/nós do minimapa. */
+  --color-fluxo-aresta: var(--color-zinc-400);
+  --color-fluxo-pontos: var(--color-zinc-300);
 
   /* Tags: fundo suave + texto escuro (contraste AA). Também usadas nos avatares. */
   --color-tag-cinza-fundo: var(--color-zinc-100);
@@ -107,13 +119,16 @@
   --color-etapa-ganho: var(--color-green-500);
   --color-etapa-perdido: var(--color-red-400);
 
+  /* Texto pequeno na cor da etapa (contagem da coluna): a cor misturada com preto no claro, com branco no escuro. */
+  --color-etapa-texto-mistura: #000000;
+
   /* Séries dos gráficos do Dashboard (ordem fixa; validadas para daltonismo e contraste ≥ 3:1 no branco). */
   --color-serie-1: var(--color-blue-600);
   --color-serie-2: var(--color-orange-600);
   --color-serie-3: var(--color-teal-600);
   /* Sombras do card do quadro: repouso (duas camadas) e hover. */
-  --shadow-card-funil: 0 1px 2px 0 rgb(0 0 0 / 0.05), 0 1px 3px 0 rgb(0 0 0 / 0.04);
-  --shadow-card-funil-hover: 0 4px 12px -2px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.06);
+  --shadow-card-funil: 0 1px 2px 0 var(--sombra-card-1), 0 1px 3px 0 var(--sombra-card-2);
+  --shadow-card-funil-hover: 0 4px 12px -2px var(--sombra-card-hover-1), 0 2px 4px -2px var(--sombra-card-hover-2);
 
   /* Aliases do shadcn/ui, mapeados para os tokens acima */
   --color-background: var(--color-superficie);
@@ -137,10 +152,16 @@
 
   --radius-ui: 8px;
   --radius-cartao: 12px;
-  --shadow-ui: 0 1px 2px 0 rgb(0 0 0 / 0.04);
-  --shadow-cartao: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
-  --shadow-bolha: 0 1px 0.5px rgb(11 20 26 / 0.13);
-  --shadow-flutuante: 0 8px 24px -4px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+  /* Sombras: a cor de cada camada vem de `--sombra-*` (base, abaixo), que o tema escuro troca por preto mais denso.
+     Assim os utilitários `shadow-*` acompanham o tema (o Tailwind embute a geometria, não a cor). */
+  --shadow-ui: 0 1px 2px 0 var(--sombra-ui);
+  --shadow-cartao: 0 1px 3px 0 var(--sombra-cartao-1), 0 1px 2px -1px var(--sombra-cartao-2);
+  --shadow-bolha: 0 1px 0.5px var(--sombra-bolha);
+  --shadow-flutuante: 0 8px 24px -4px var(--sombra-flutuante-1), 0 2px 6px -2px var(--sombra-flutuante-2);
+  /* Escala padrão do Tailwind usada no app (seta do quadro, card arrastado, Card do shadcn), com a mesma cor por tema. */
+  --shadow-sm: 0 1px 3px 0 var(--sombra-sm), 0 1px 2px -1px var(--sombra-sm);
+  --shadow-lg: 0 10px 15px -3px var(--sombra-lg), 0 4px 6px -4px var(--sombra-lg);
+  --shadow-2xl: 0 25px 50px -12px var(--sombra-2xl);
 }
 
 /* Paleta de etapas: `etapas.cor` guarda o nome; o front usa `--color-etapa-<nome>` (ver features/funil/cores-etapa.ts).
@@ -160,6 +181,182 @@
   --color-etapa-celeste: #0284c7; /* sky-600 */
   --color-etapa-verde: #16a34a; /* green-600 */
   --color-etapa-vermelho: #dc2626; /* red-600 */
+}
+
+/* Tema escuro (docs/plano-tema-escuro.md): a classe `dark` no `<html>` (script inline do index.html e
+   features/tema) troca os mesmos tokens. Os utilitários leem `var(--color-*)`, então redefinir as variáveis
+   aqui basta; quem deriva de outro token (`audio-anel`, aliases do shadcn etc.) acompanha sozinho, porque é
+   resolvido no próprio `<html>`. Paleta neutra zinc; fundos de estado, tag e etapa por `color-mix` sobre a
+   superfície, com texto claro. Contraste conferido em `features/tema/contraste.test.ts` (AA). */
+@layer base {
+  :root {
+    color-scheme: light;
+    --sombra-ui: rgb(0 0 0 / 0.04);
+    --sombra-cartao-1: rgb(0 0 0 / 0.06);
+    --sombra-cartao-2: rgb(0 0 0 / 0.04);
+    --sombra-bolha: rgb(11 20 26 / 0.13);
+    --sombra-flutuante-1: rgb(0 0 0 / 0.12);
+    --sombra-flutuante-2: rgb(0 0 0 / 0.08);
+    --sombra-card-1: rgb(0 0 0 / 0.05);
+    --sombra-card-2: rgb(0 0 0 / 0.04);
+    --sombra-card-hover-1: rgb(0 0 0 / 0.1);
+    --sombra-card-hover-2: rgb(0 0 0 / 0.06);
+    --sombra-2xl: rgb(0 0 0 / 0.25);
+    --sombra-sm: rgb(0 0 0 / 0.1); /* valores originais do Tailwind */
+    --sombra-lg: rgb(0 0 0 / 0.1);
+    /* Textura do papel de parede do chat: ícones de contorno (balão, coração, estrela, relógio, visto, envelope,
+       carinha, avião de papel, nota musical), traço marrom a 8% no claro e claro a 6% no escuro. */
+    --chat-textura: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23786446' stroke-opacity='0.08' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H24l-6 5v-5h-4a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z'/%3E%3Cpath d='M78 34s-10-6-10-12a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 6-10 12-10 12z'/%3E%3Cpath d='M128 12l3 7 7 .6-5.4 4.6 1.7 7-6.3-3.9-6.3 3.9 1.7-7-5.4-4.6 7-.6z'/%3E%3Ccircle cx='30' cy='76' r='9'/%3E%3Cpath d='M30 70v6l4 3'/%3E%3Cpath d='M62 77l4 4 8-8M70 81l8-8'/%3E%3Crect x='112' y='67' width='18' height='13' rx='2'/%3E%3Cpath d='M112 69l9 6 9-6'/%3E%3Ccircle cx='22' cy='128' r='8'/%3E%3Cpath d='M18 131q4 4 8 0M19 125h.01M25 125h.01'/%3E%3Cpath d='M60 127l22-9-7 21-5-8zM70 131l12-13'/%3E%3Cpath d='M118 134v-14l10-3v14'/%3E%3Ccircle cx='115.5' cy='134' r='2.5'/%3E%3Ccircle cx='125.5' cy='131' r='2.5'/%3E%3Cpath d='M50 50h6m-3-3v6M100 46h6m-3-3v6M146 98h6m-3-3v6M88 152h6m-3-3v6'/%3E%3Ccircle cx='52' cy='102' r='2'/%3E%3Ccircle cx='98' cy='100' r='1.5'/%3E%3Ccircle cx='150' cy='150' r='1.5'/%3E%3Ccircle cx='6' cy='96' r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  :root.dark {
+    color-scheme: dark;
+    --chat-textura: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23e9edef' stroke-opacity='0.06' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H24l-6 5v-5h-4a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z'/%3E%3Cpath d='M78 34s-10-6-10-12a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 6-10 12-10 12z'/%3E%3Cpath d='M128 12l3 7 7 .6-5.4 4.6 1.7 7-6.3-3.9-6.3 3.9 1.7-7-5.4-4.6 7-.6z'/%3E%3Ccircle cx='30' cy='76' r='9'/%3E%3Cpath d='M30 70v6l4 3'/%3E%3Cpath d='M62 77l4 4 8-8M70 81l8-8'/%3E%3Crect x='112' y='67' width='18' height='13' rx='2'/%3E%3Cpath d='M112 69l9 6 9-6'/%3E%3Ccircle cx='22' cy='128' r='8'/%3E%3Cpath d='M18 131q4 4 8 0M19 125h.01M25 125h.01'/%3E%3Cpath d='M60 127l22-9-7 21-5-8zM70 131l12-13'/%3E%3Cpath d='M118 134v-14l10-3v14'/%3E%3Ccircle cx='115.5' cy='134' r='2.5'/%3E%3Ccircle cx='125.5' cy='131' r='2.5'/%3E%3Cpath d='M50 50h6m-3-3v6M100 46h6m-3-3v6M146 98h6m-3-3v6M88 152h6m-3-3v6'/%3E%3Ccircle cx='52' cy='102' r='2'/%3E%3Ccircle cx='98' cy='100' r='1.5'/%3E%3Ccircle cx='150' cy='150' r='1.5'/%3E%3Ccircle cx='6' cy='96' r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+
+    /* Superfícies e texto */
+    --color-fundo: #09090b; /* zinc-950 */
+    --color-superficie: #18181b; /* zinc-900 */
+    --color-superficie-2: #1f1f23; /* entre zinc-900 e zinc-800 */
+    --color-borda: #27272a; /* zinc-800 */
+    --color-borda-forte: #3f3f46; /* zinc-700 */
+    --color-texto: #f4f4f5; /* zinc-100 */
+    --color-texto-2: #a1a1aa; /* zinc-400 */
+    --color-texto-3: #9494a0; /* entre zinc-400 e zinc-500: AA também sobre hover */
+    --color-hover: #27272a; /* zinc-800 */
+    --color-selecionado: #323238;
+    --color-esqueleto: rgb(63 63 70 / 0.6);
+    --color-sobreposicao: rgb(0 0 0 / 0.6);
+    --color-dica: #3f3f46; /* zinc-700 */
+    --color-sobre-dica: #fafafa;
+
+    /* Primária: preenchimento blue-600 (hover blue-700) com texto branco (5,17:1); traço (texto, ícone, borda)
+       em blue-400, que lê sobre o fundo escuro (blue-600 daria ~3:1). */
+    --color-primaria: #2563eb;
+    --color-primaria-hover: #1d4ed8;
+    --color-primaria-traco: #60a5fa; /* blue-400 */
+    --color-primaria-traco-hover: #93c5fd; /* blue-300 */
+    --color-primaria-suave: color-mix(in srgb, #3b82f6 16%, #18181b);
+    --color-primaria-suave-2: color-mix(in srgb, #3b82f6 28%, #18181b);
+    --color-primaria-texto: #93c5fd; /* blue-300 */
+    --color-sobre-primaria: #ffffff;
+    --color-marca-fundo: #172554; /* blue-950 */
+    --color-marca-detalhe: #1e3a8a; /* blue-900 */
+    --color-marca-texto: #bfdbfe; /* blue-200 */
+    --color-sobre-marca: #ffffff;
+
+    --color-sucesso: #16a34a; /* green-600: ícone branco por cima e ainda ≥ 4,5:1 sobre a superfície */
+    --color-sucesso-suave: color-mix(in srgb, #22c55e 14%, #18181b);
+    --color-sucesso-borda: color-mix(in srgb, #22c55e 40%, #18181b);
+    --color-sucesso-texto: #86efac; /* green-300 */
+
+    --color-perigo: #dc2626; /* red-600: botão com texto branco (4,8:1) */
+    --color-perigo-hover: #b91c1c; /* red-700 */
+    --color-perigo-traco: #f87171; /* red-400 */
+    --color-perigo-suave: color-mix(in srgb, #ef4444 14%, #18181b);
+    --color-perigo-borda: color-mix(in srgb, #ef4444 40%, #18181b);
+    --color-perigo-texto: #fca5a5; /* red-300 */
+
+    --color-aviso: #f59e0b; /* amber-500 */
+    --color-aviso-suave: color-mix(in srgb, #f59e0b 14%, #18181b);
+    --color-aviso-texto: #fde68a; /* amber-200 */
+    --color-aviso-borda: color-mix(in srgb, #f59e0b 40%, #18181b);
+
+    --color-nota: color-mix(in srgb, #f59e0b 18%, #18181b);
+    --color-nota-borda: color-mix(in srgb, #f59e0b 45%, #18181b);
+    --color-nota-texto: #fde68a; /* amber-200 */
+    --color-nota-mencao: #93c5fd; /* blue-300 */
+
+    /* Chat: bolha enviada blue-950 com texto zinc-100; recebida zinc-800 */
+    --color-chat-fundo: #0b141a;
+    --color-chat-pilula: #27272a;
+    --color-chat-texto-2: #a1a1aa;
+    --color-bolha-entrada: #27272a;
+    --color-bolha-saida: #172554;
+    --color-bolha-meta: #a1a1aa;
+    --color-lida: #38bdf8; /* sky-400 */
+    --color-gravando: #ef4444;
+    --color-audio-destaque-saida: #60a5fa;
+    --color-audio-onda: #71717a;
+    --color-audio-pilula: #71717a;
+    --color-sobre-audio-pilula: #ffffff;
+
+    --color-foco: #60a5fa; /* blue-400 */
+    --color-fluxo-aresta: #71717a;
+    --color-fluxo-pontos: #3f3f46;
+
+    /* Tags (e avatares): fundo da cor escurecido sobre a superfície, texto tom 200/300 */
+    --color-tag-cinza-fundo: #3f3f46;
+    --color-tag-cinza-texto: #e4e4e7;
+    --color-tag-vermelho-fundo: color-mix(in srgb, #ef4444 24%, #18181b);
+    --color-tag-vermelho-texto: #fecaca;
+    --color-tag-laranja-fundo: color-mix(in srgb, #f97316 24%, #18181b);
+    --color-tag-laranja-texto: #fed7aa;
+    --color-tag-amarelo-fundo: color-mix(in srgb, #eab308 22%, #18181b);
+    --color-tag-amarelo-texto: #fef08a;
+    --color-tag-verde-fundo: color-mix(in srgb, #22c55e 22%, #18181b);
+    --color-tag-verde-texto: #bbf7d0;
+    --color-tag-azul-fundo: color-mix(in srgb, #3b82f6 26%, #18181b);
+    --color-tag-azul-texto: #bfdbfe;
+    --color-tag-roxo-fundo: color-mix(in srgb, #8b5cf6 26%, #18181b);
+    --color-tag-roxo-texto: #ddd6fe;
+    --color-tag-rosa-fundo: color-mix(in srgb, #ec4899 24%, #18181b);
+    --color-tag-rosa-texto: #fbcfe8;
+
+    --color-etapa-normal: #3b82f6;
+    --color-etapa-ganho: #22c55e;
+    --color-etapa-perdido: #f87171;
+
+    /* Paleta de etapas: tons 400, legíveis como texto no escuro (nome do autor na citação, contagem) */
+    --color-etapa-azul: #60a5fa;
+    --color-etapa-violeta: #a78bfa;
+    --color-etapa-ambar: #fbbf24;
+    --color-etapa-ciano: #22d3ee;
+    --color-etapa-rosa: #f472b6;
+    --color-etapa-indigo: #818cf8;
+    --color-etapa-laranja: #fb923c;
+    --color-etapa-teal: #2dd4bf;
+    --color-etapa-roxo: #e879f9;
+    --color-etapa-celeste: #38bdf8;
+    --color-etapa-verde: #4ade80;
+    --color-etapa-vermelho: #f87171;
+    --color-etapa-texto-mistura: #ffffff;
+
+    /* Séries dos gráficos: tons 400 (≥ 3:1 sobre a superfície escura) */
+    --color-serie-1: #60a5fa;
+    --color-serie-2: #fb923c;
+    --color-serie-3: #2dd4bf;
+
+    /* Sombras: preto mais denso, senão somem no fundo escuro */
+    --sombra-ui: rgb(0 0 0 / 0.5);
+    --sombra-cartao-1: rgb(0 0 0 / 0.5);
+    --sombra-cartao-2: rgb(0 0 0 / 0.4);
+    --sombra-bolha: rgb(0 0 0 / 0.5);
+    --sombra-flutuante-1: rgb(0 0 0 / 0.6);
+    --sombra-flutuante-2: rgb(0 0 0 / 0.5);
+    --sombra-card-1: rgb(0 0 0 / 0.5);
+    --sombra-card-2: rgb(0 0 0 / 0.4);
+    --sombra-card-hover-1: rgb(0 0 0 / 0.7);
+    --sombra-card-hover-2: rgb(0 0 0 / 0.5);
+    --sombra-2xl: rgb(0 0 0 / 0.7);
+    --sombra-sm: rgb(0 0 0 / 0.5);
+    --sombra-lg: rgb(0 0 0 / 0.6);
+  }
+
+  /* Troca de tema pelo switch: ~150 ms só de cor (fundo, texto, borda), nunca de layout. A classe fica no
+     `<html>` só durante a troca (features/tema/tema.ts), então o carregamento não anima. Em `base`: quem já
+     tem `transition` própria (utilitários) mantém a sua. */
+  @media (prefers-reduced-motion: no-preference) {
+    html.trocando-tema,
+    html.trocando-tema *,
+    html.trocando-tema *::before,
+    html.trocando-tema *::after {
+      transition:
+        background-color 150ms ease-out,
+        color 150ms ease-out,
+        border-color 150ms ease-out,
+        fill 150ms ease-out,
+        stroke 150ms ease-out;
+    }
+  }
 }
 
 @layer base {
@@ -187,9 +384,11 @@
 }
 
 @layer components {
-  /* Fundo do chat: branco liso (antes bege com textura, estilo WhatsApp). */
+  /* Fundo do chat: papel de parede (cor `chat-fundo` + textura `--chat-textura`, traço de opacidade baixa). */
   .fundo-chat {
     background-color: var(--color-chat-fundo);
+    background-image: var(--chat-textura);
+    background-size: 160px 160px;
   }
 }
 
@@ -297,18 +496,18 @@
 /* Editor de automações (React Flow): o tema padrão da lib com os tokens do Atendy. */
 @layer components {
   .fluxo-atendy {
-    --xy-edge-stroke: var(--color-zinc-400);
-    --xy-edge-stroke-selected: var(--color-primaria);
+    --xy-edge-stroke: var(--color-fluxo-aresta);
+    --xy-edge-stroke-selected: var(--color-primaria-traco);
     --xy-edge-stroke-width: 1.5;
-    --xy-connectionline-stroke: var(--color-primaria);
+    --xy-connectionline-stroke: var(--color-primaria-traco);
     --xy-connectionline-stroke-width: 1.5;
     --xy-handle-background-color: var(--color-superficie);
-    --xy-handle-border-color: var(--color-zinc-400);
+    --xy-handle-border-color: var(--color-fluxo-aresta);
     --xy-background-color: var(--color-superficie-2);
-    --xy-background-pattern-color: var(--color-zinc-300);
+    --xy-background-pattern-color: var(--color-fluxo-pontos);
     --xy-minimap-background-color: var(--color-superficie);
-    --xy-minimap-mask-background-color: rgb(244 244 245 / 0.7);
-    --xy-minimap-node-background-color: var(--color-zinc-300);
+    --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-fundo) 70%, transparent);
+    --xy-minimap-node-background-color: var(--color-fluxo-pontos);
     --xy-minimap-node-stroke-color: transparent;
     --xy-controls-button-background-color: var(--color-superficie);
     --xy-controls-button-background-color-hover: var(--color-hover);
@@ -316,7 +515,7 @@
     --xy-controls-button-color-hover: var(--color-texto);
     --xy-controls-button-border-color: var(--color-borda);
     --xy-controls-box-shadow: var(--shadow-cartao);
-    --xy-attribution-background-color: rgb(255 255 255 / 0.6);
+    --xy-attribution-background-color: color-mix(in srgb, var(--color-superficie) 60%, transparent);
     font-family: inherit;
   }
   .fluxo-atendy .react-flow__controls {
@@ -362,7 +561,7 @@
   }
   .fluxo-atendy .react-flow__edge.selected .react-flow__edge-path,
   .fluxo-atendy .react-flow__edge:focus-visible .react-flow__edge-path {
-    stroke: var(--color-primaria);
+    stroke: var(--color-primaria-traco);
     stroke-width: 2;
   }
 }

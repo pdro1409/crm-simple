@@ -74,7 +74,7 @@ function CartaoLead({
       type="button"
       onClick={() => aoAbrir(lead.id)}
       aria-label={`Abrir ficha de ${nome}`}
-      className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
+      className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria-traco"
     >
       <Avatar
         nome={nome}

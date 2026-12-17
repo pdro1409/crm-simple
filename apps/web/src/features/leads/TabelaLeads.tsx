@@ -157,7 +157,7 @@ export function LinhaLead({
       tabIndex={0}
       aria-label={`Abrir ficha de ${nome}`}
       data-sem-conversa={conversa ? undefined : ''}
-      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria"
+      className="h-[52px] cursor-pointer border-borda hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primaria-traco"
     >
       <TableCell className="pl-5">
         <div className="flex min-w-0 items-center gap-2.5">

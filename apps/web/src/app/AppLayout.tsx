@@ -18,6 +18,7 @@ import { useTituloNaoLidas } from '@/features/alertas/titulo'
 import { useTotalNaoLidas } from '@/features/mensagens/hooks-nao-lidas'
 import { useMencoesTempoReal } from '@/features/notas/hooks'
 import { SinoMencoes } from '@/features/notas/Sino'
+import { ItemMenuTema, SwitchTema } from '@/features/tema/SwitchTema'
 import { itensPrincipais, rotuloItem, type ItemNavegacao } from './navegacao'
 
 type Item = ItemNavegacao
@@ -58,6 +59,9 @@ export function AppLayout() {
           ))}
         </ul>
         <div className="mt-auto flex flex-col items-center gap-1">
+          <Dica texto="Tema escuro">
+            <SwitchTema className="mb-1" />
+          </Dica>
           {veMensagens ? <SinoMencoes variante="lateral" /> : null}
           <MenuConta eu={eu} lado="right" />
         </div>
@@ -124,7 +128,7 @@ function ItemLateral({ item, naoLidas, alerta }: { item: Item; naoLidas?: number
       {({ isActive }) => (
         <>
           <span className="relative">
-            <Icone className={cn('size-5', isActive ? 'text-primaria' : undefined)} strokeWidth={isActive ? 2.25 : 2} aria-hidden />
+            <Icone className={cn('size-5', isActive ? 'text-primaria-traco' : undefined)} strokeWidth={isActive ? 2.25 : 2} aria-hidden />
             <Marcadores naoLidas={naoLidas} alerta={alerta} />
           </span>
           <span className="max-w-full truncate px-0.5">{ROTULO_CURTO[item.rotulo] ?? item.rotulo}</span>
@@ -150,7 +154,7 @@ function ItemInferior({ item, naoLidas, alerta }: { item: Item; naoLidas?: numbe
       {({ isActive }) => (
         <>
           <span className={cn('relative inline-flex h-7 w-12 items-center justify-center rounded-full', isActive && 'bg-primaria-suave')}>
-            <Icone className={cn('size-5', isActive && 'text-primaria')} aria-hidden />
+            <Icone className={cn('size-5', isActive && 'text-primaria-traco')} aria-hidden />
             <Marcadores naoLidas={naoLidas} alerta={alerta} />
           </span>
           <span className="max-w-full truncate px-0.5">{ROTULO_CURTO[item.rotulo] ?? item.rotulo}</span>
@@ -204,6 +208,8 @@ function MenuConta({
         <MenuItem onSelect={() => void navegar(CAMINHO_PERFIL)}>
           <UserRound /> Meu perfil
         </MenuItem>
+        {/* No celular o switch do tema mora aqui; no desktop, no rodapé da barra lateral. */}
+        {lado === 'top' ? <ItemMenuTema /> : null}
         <MenuSeparator />
         <MenuItem onSelect={() => void sair()}>
           <LogOut /> Sair

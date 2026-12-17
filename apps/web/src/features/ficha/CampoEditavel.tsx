@@ -208,9 +208,9 @@ export function CampoEditavel({
           onBlur={() => void salvar('blur')}
           onKeyDown={aoTeclar}
           className={cn(
-            'h-8 w-full min-w-0 rounded-ui border border-primaria bg-superficie px-2 text-sm outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base',
+            'h-8 w-full min-w-0 rounded-ui border border-primaria-traco bg-superficie px-2 text-sm outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base',
             salvando && 'pr-24 text-texto-2',
-            Boolean(erro) && 'border-perigo ring-perigo/15',
+            Boolean(erro) && 'border-perigo-traco ring-perigo/15',
           )}
         />
         {salvando ? (

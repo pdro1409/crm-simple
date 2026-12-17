@@ -155,7 +155,7 @@ function NomeEditavel({ valor, aoMudar }: { valor: string; aoMudar: (v: string) 
             e.currentTarget.blur()
           }
         }}
-        className="h-8 min-w-0 max-w-full truncate rounded-ui border border-transparent bg-transparent px-1.5 text-base font-semibold tracking-tight text-texto hover:border-borda focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15"
+        className="h-8 min-w-0 max-w-full truncate rounded-ui border border-transparent bg-transparent px-1.5 text-base font-semibold tracking-tight text-texto hover:border-borda focus-visible:border-primaria-traco focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15"
       />
       {erro ? (
         <span id="nome-automacao-erro" role="alert" className="shrink-0 text-xs text-perigo-texto">
@@ -287,7 +287,7 @@ export function ListaProblemas({
   return (
     <section aria-label="Problemas para publicar" className="shrink-0 border-b border-perigo-borda bg-perigo-suave px-4 py-2 text-[13px] text-perigo-texto">
       <div className="flex items-center gap-2">
-        <CircleAlert className="size-4 shrink-0 text-perigo" aria-hidden />
+        <CircleAlert className="size-4 shrink-0 text-perigo-traco" aria-hidden />
         <button
           type="button"
           onClick={() => setAberta((v) => !v)}

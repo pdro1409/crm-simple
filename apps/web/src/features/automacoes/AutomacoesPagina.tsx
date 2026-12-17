@@ -558,7 +558,7 @@ function MenuAutomacao({ automacao: a, acoes }: { automacao: AutomacaoLista; aco
                   }
                 >
                   <span className="min-w-0 flex-1 truncate">{g.nome}</span>
-                  {atual ? <Check className="text-primaria" aria-label="grupo atual" /> : null}
+                  {atual ? <Check className="text-primaria-traco" aria-label="grupo atual" /> : null}
                 </MenuItem>
               )
             })}

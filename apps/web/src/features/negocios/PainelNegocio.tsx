@@ -326,7 +326,7 @@ function BlocoArquivos({ negocioId }: { negocioId: string }) {
         }}
         onDragLeave={() => setSobre(false)}
         onDrop={soltar}
-        className={cn('flex flex-col gap-2 rounded-ui', sobre && 'outline-2 outline-offset-4 outline-dashed outline-primaria')}
+        className={cn('flex flex-col gap-2 rounded-ui', sobre && 'outline-2 outline-offset-4 outline-dashed outline-primaria-traco')}
       >
         {podeEditar ? (
           <div className="flex flex-wrap items-center gap-2 rounded-ui border border-dashed border-borda-forte px-3 py-2.5">
@@ -432,7 +432,7 @@ function ItemArquivo({ arquivo: a, podeEditar }: { arquivo: NegocioArquivo; pode
             onChange={(e) => setNome(e.target.value)}
             onBlur={salvarNome}
             onKeyDown={aoTeclar}
-            className="h-8 w-full rounded-ui border border-primaria bg-superficie px-2 text-sm outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
+            className="h-8 w-full rounded-ui border border-primaria-traco bg-superficie px-2 text-sm outline-none ring-3 ring-primaria/15 pointer-coarse:h-11 pointer-coarse:text-base"
           />
         ) : (
           <button

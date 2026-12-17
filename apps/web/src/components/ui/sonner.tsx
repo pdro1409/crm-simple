@@ -2,17 +2,16 @@ import { CircleCheck, Info, Loader2, OctagonX, TriangleAlert } from 'lucide-reac
 import type { CSSProperties } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 
-/** Toaster do shadcn/ui, só tema claro, com as cores dos tokens. */
+/** Toaster do shadcn/ui com as cores dos tokens; o tema (`light` | `dark`) vem de quem monta (App). */
 export function Toaster(props: ToasterProps) {
   return (
     <Sonner
-      theme="light"
       className="toaster group"
       icons={{
         success: <CircleCheck className="size-4 text-sucesso" />,
-        info: <Info className="size-4 text-primaria" />,
+        info: <Info className="size-4 text-primaria-traco" />,
         warning: <TriangleAlert className="size-4 text-aviso" />,
-        error: <OctagonX className="size-4 text-perigo" />,
+        error: <OctagonX className="size-4 text-perigo-traco" />,
         loading: <Loader2 className="size-4 animate-spin text-texto-3" />,
       }}
       toastOptions={{ classNames: { toast: 'font-sans text-[13px] shadow-flutuante', description: 'text-texto-2' } }}

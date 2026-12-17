@@ -11,7 +11,7 @@ export function SelectTrigger({ className, children, ...props }: ComponentProps<
   return (
     <S.Trigger
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-borda bg-superficie px-3 text-left text-sm shadow-ui transition-[border-color,box-shadow] hover:border-borda-forte focus-visible:border-primaria focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:opacity-60 data-[placeholder]:text-texto-3 pointer-coarse:h-11 [&>span]:truncate',
+        'flex h-9 w-full items-center justify-between gap-2 rounded-ui border border-borda bg-superficie px-3 text-left text-sm shadow-ui transition-[border-color,box-shadow] hover:border-borda-forte focus-visible:border-primaria-traco focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primaria/15 disabled:opacity-60 data-[placeholder]:text-texto-3 pointer-coarse:h-11 [&>span]:truncate',
         className,
       )}
       {...props}
@@ -53,7 +53,7 @@ export function SelectItem({ className, children, ...props }: ComponentProps<typ
     >
       <S.ItemText>{children}</S.ItemText>
       <S.ItemIndicator className="absolute right-2 inline-flex items-center">
-        <Check className="size-4 text-primaria" aria-hidden />
+        <Check className="size-4 text-primaria-traco" aria-hidden />
       </S.ItemIndicator>
     </S.Item>
   )

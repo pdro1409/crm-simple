@@ -13,6 +13,7 @@ import { Interruptor } from '@/components/ui/switch'
 import { useEuObrigatorio } from '../auth/sessao'
 import { useSomNovasMensagens } from '../alertas/hooks'
 import { Cartao, TituloSecao } from '../config/partes'
+import { LinkTemaDoSistema, SwitchTema } from '../tema/SwitchTema'
 import {
   MAX_NOME,
   MAX_NOME_ASSINATURA,
@@ -57,6 +58,7 @@ export function PerfilPagina() {
           <CartaoEmail />
           <FormAssinatura key={perfil.data.nomeAssinatura ?? ''} perfil={perfil.data} />
           <PreferenciaSom />
+          <PreferenciaTema />
         </>
       )}
     </div>
@@ -435,6 +437,22 @@ function PreferenciaSom() {
           </p>
         </div>
         <Interruptor ligado={som} aoMudar={setSom} aria-labelledby="rotulo-som" />
+      </div>
+    </Cartao>
+  )
+}
+
+/** Tema claro/escuro: segue o sistema até a pessoa escolher; a escolha vale neste navegador. */
+function PreferenciaTema() {
+  return (
+    <Cartao>
+      <div className="flex items-center gap-4 px-5 py-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Tema escuro</p>
+          <p className="text-[13px] text-texto-2">Segue o tema do sistema até você escolher. Vale só neste navegador.</p>
+          <LinkTemaDoSistema />
+        </div>
+        <SwitchTema />
       </div>
     </Cartao>
   )

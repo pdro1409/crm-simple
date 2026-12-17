@@ -42,7 +42,7 @@ export function EstadoErro({
   return (
     <div className={cn('flex flex-col items-center justify-center gap-2 px-6 py-12 text-center', className)} role="alert">
       <div className="mb-1 inline-flex size-11 items-center justify-center rounded-full bg-perigo-suave">
-        <AlertCircle className="size-5 text-perigo" aria-hidden />
+        <AlertCircle className="size-5 text-perigo-traco" aria-hidden />
       </div>
       <p className="text-[13px] text-texto-2">{texto}</p>
       {aoTentar ? (

@@ -68,7 +68,7 @@ export function BotaoMelhorar({
               <span
                 key={pulso}
                 aria-hidden
-                className="pulso-ia pointer-events-none absolute inset-1 rounded-full border-2 border-primaria"
+                className="pulso-ia pointer-events-none absolute inset-1 rounded-full border-2 border-primaria-traco"
                 onAnimationEnd={() => setPulsoTerminado(pulso)}
               />
             ) : null}

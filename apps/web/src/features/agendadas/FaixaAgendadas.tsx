@@ -49,7 +49,7 @@ export function FaixaAgendadas({ conversaId, agora = () => new Date() }: { conve
           temFalha ? 'text-perigo-texto' : 'text-primaria-texto',
         )}
       >
-        {temFalha ? <AlertCircle className="size-4 shrink-0 text-perigo" aria-hidden /> : <CalendarClock className="size-4 shrink-0" aria-hidden />}
+        {temFalha ? <AlertCircle className="size-4 shrink-0 text-perigo-traco" aria-hidden /> : <CalendarClock className="size-4 shrink-0" aria-hidden />}
         <span className="min-w-0 flex-1 truncate font-medium">{resumo}</span>
         <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-texto-3', aberta && 'rotate-180')} />
       </button>
