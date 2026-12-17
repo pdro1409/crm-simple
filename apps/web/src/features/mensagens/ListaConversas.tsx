@@ -189,7 +189,7 @@ export function ListaConversas({
         carregando={finalizarEmMassa.isPending}
         aoConfirmar={finalizarTodas}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto border-t border-borda" role="tabpanel" aria-label={ROTULO_ABA[filtros.aba]}>
+      <div className="relative min-h-0 flex-1 overflow-y-auto border-t border-borda" role="tabpanel" aria-label={ROTULO_ABA[filtros.aba]}>
         {consulta.isPending ? (
           <ul aria-label="Carregando conversas" aria-busy="true">
             {Array.from({ length: 8 }, (_, i) => (
